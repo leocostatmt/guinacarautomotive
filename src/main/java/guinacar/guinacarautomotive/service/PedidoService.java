@@ -40,13 +40,16 @@ public class PedidoService {
     private final PedidoRepository pedidoRepository;
     private final UsuarioRepository usuarioRepository;
     private final EnderecoService enderecoService;
+    private final CupomService cupomService;
 
     public PedidoService(PedidoRepository pedidoRepository,
                          UsuarioRepository usuarioRepository,
-                         EnderecoService enderecoService) {
+                         EnderecoService enderecoService,
+                         CupomService cupomService) {
         this.pedidoRepository = pedidoRepository;
         this.usuarioRepository = usuarioRepository;
         this.enderecoService = enderecoService;
+        this.cupomService = cupomService;
     }
 
     @Transactional
@@ -98,17 +101,31 @@ public class PedidoService {
             pedido.setDestinatario(usuario.getNome());
         }
 
-        // 2. Validação e processamento do pagamento
+        // 2. Validação e aplicação de cupom de desconto (se informado)
+        String cupomCodigo = null;
+        BigDecimal descontoCupom = BigDecimal.ZERO;
+        if (!isBlank(request.getCupomCodigo())) {
+            CupomService.CupomAplicado cupomAplicado = cupomService.aplicarParaPedido(
+                    request.getCupomCodigo(), subtotalCalculado);
+            cupomCodigo = cupomAplicado.codigo();
+            descontoCupom = cupomAplicado.desconto();
+        }
+
+        // 3. Validação e processamento do pagamento
         PagamentoRequest pagamento = request.getPagamento();
         FormaPagamento formaPagamento = parseFormaPagamento(pagamento != null ? pagamento.getFormaPagamento() : null);
-        BigDecimal desconto = formaPagamento == FormaPagamento.PIX
-                ? subtotalCalculado.multiply(DESCONTO_PIX_PERCENTUAL).setScale(2, RoundingMode.HALF_UP)
+        BigDecimal baseAposCupom = subtotalCalculado.subtract(descontoCupom).max(BigDecimal.ZERO);
+        BigDecimal descontoPix = formaPagamento == FormaPagamento.PIX
+                ? baseAposCupom.multiply(DESCONTO_PIX_PERCENTUAL).setScale(2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
+        BigDecimal desconto = descontoCupom.add(descontoPix).setScale(2, RoundingMode.HALF_UP);
         BigDecimal totalFinal = subtotalCalculado.add(frete).subtract(desconto).max(BigDecimal.ZERO);
 
         pedido.setSubtotal(subtotalCalculado.setScale(2, RoundingMode.HALF_UP));
         pedido.setFrete(frete.setScale(2, RoundingMode.HALF_UP));
-        pedido.setDesconto(desconto.setScale(2, RoundingMode.HALF_UP));
+        pedido.setCupomCodigo(cupomCodigo);
+        pedido.setDescontoCupom(descontoCupom.setScale(2, RoundingMode.HALF_UP));
+        pedido.setDesconto(desconto);
         pedido.setTotal(totalFinal.setScale(2, RoundingMode.HALF_UP));
         pedido.setFormaPagamento(formaPagamento);
 
@@ -387,6 +404,8 @@ public class PedidoService {
                 pedido.getSubtotal(),
                 pedido.getFrete(),
                 pedido.getDesconto() != null ? pedido.getDesconto() : BigDecimal.ZERO,
+                pedido.getCupomCodigo(),
+                pedido.getDescontoCupom() != null ? pedido.getDescontoCupom() : BigDecimal.ZERO,
                 pedido.getTotal(),
                 pedido.getCriadoEm(),
                 entregaResp,

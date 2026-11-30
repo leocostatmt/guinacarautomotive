@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
   FaTruck,
@@ -21,12 +21,17 @@ import {
   FaBoxOpen,
   FaMapMarkerAlt,
   FaPlus,
+  FaTicketAlt,
+  FaTimes,
 } from 'react-icons/fa'
 import Breadcrumb from '../components/Breadcrumb'
 import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
+import { validateCoupon } from '../services/productsApi'
 import { formatCurrency } from '../utils/formatCurrency'
 import './Checkout.css'
+
+const PENDING_COUPON_KEY = 'guinacar_pending_coupon'
 
 const STEPS = [
   { id: 1, title: 'Entrega', desc: 'Endereço e frete' },
@@ -121,6 +126,7 @@ export default function Checkout() {
   const { items, subtotal, clearCart } = useCart()
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
 
   const [step, setStep] = useState(1)
   const [cepLoading, setCepLoading] = useState(false)
@@ -129,6 +135,12 @@ export default function Checkout() {
   const [createdOrder, setCreatedOrder] = useState(null)
   const [validatingPayment, setValidatingPayment] = useState(false)
   const [pixSecondsLeft, setPixSecondsLeft] = useState(15 * 60)
+
+  // Cupom de desconto
+  const [couponInput, setCouponInput] = useState('')
+  const [appliedCoupon, setAppliedCoupon] = useState(null)
+  const [couponLoading, setCouponLoading] = useState(false)
+  const [couponError, setCouponError] = useState('')
 
   const [delivery, setDelivery] = useState({
     tipoEntrega: 'PADRAO',
@@ -251,13 +263,73 @@ export default function Checkout() {
     return '5 a 7 dias úteis'
   }, [delivery.tipoEntrega])
 
+  // Carrega cupom trazido do carrinho ou salvo na sessão
+  useEffect(() => {
+    const initialCode =
+      location.state?.coupon?.codigo || sessionStorage.getItem(PENDING_COUPON_KEY)
+    if (!initialCode || subtotal <= 0) return
+    setCouponInput(initialCode)
+    validateCoupon(initialCode, subtotal)
+      .then((data) => {
+        setAppliedCoupon(data)
+        setCouponError('')
+      })
+      .catch(() => {
+        sessionStorage.removeItem(PENDING_COUPON_KEY)
+        setAppliedCoupon(null)
+      })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subtotal])
+
+  const handleApplyCoupon = async (e) => {
+    e.preventDefault()
+    const code = couponInput.trim().toUpperCase().replace(/\s+/g, '')
+    if (!code) {
+      setCouponError('Informe o código do cupom.')
+      return
+    }
+    setCouponLoading(true)
+    setCouponError('')
+    try {
+      const data = await validateCoupon(code, subtotal)
+      setAppliedCoupon(data)
+      setCouponInput(data.codigo)
+      sessionStorage.setItem(PENDING_COUPON_KEY, data.codigo)
+      toast.success(`Cupom ${data.codigo} aplicado!`)
+    } catch (err) {
+      setCouponError(err.message || 'Cupom inválido ou expirado.')
+    } finally {
+      setCouponLoading(false)
+    }
+  }
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null)
+    setCouponInput('')
+    setCouponError('')
+    sessionStorage.removeItem(PENDING_COUPON_KEY)
+    toast.success('Cupom removido.')
+  }
+
+  const couponDiscount = useMemo(() => {
+    return appliedCoupon ? Number(appliedCoupon.descontoCalculado) || 0 : 0
+  }, [appliedCoupon])
+
+  const baseAfterCoupon = useMemo(() => {
+    return Math.max(0, Number((subtotal - couponDiscount).toFixed(2)))
+  }, [subtotal, couponDiscount])
+
   const pixDiscount = useMemo(() => {
-    return payment.formaPagamento === 'PIX' ? Number((subtotal * 0.05).toFixed(2)) : 0
-  }, [payment.formaPagamento, subtotal])
+    return payment.formaPagamento === 'PIX' ? Number((baseAfterCoupon * 0.05).toFixed(2)) : 0
+  }, [payment.formaPagamento, baseAfterCoupon])
+
+  const totalDiscount = useMemo(() => {
+    return Number((couponDiscount + pixDiscount).toFixed(2))
+  }, [couponDiscount, pixDiscount])
 
   const finalTotal = useMemo(() => {
-    return Math.max(0, Number((subtotal + shippingCost - pixDiscount).toFixed(2)))
-  }, [subtotal, shippingCost, pixDiscount])
+    return Math.max(0, Number((subtotal + shippingCost - totalDiscount).toFixed(2)))
+  }, [subtotal, shippingCost, totalDiscount])
 
   const lookupCep = async (rawCep) => {
     const digits = rawCep.replace(/\D/g, '')
@@ -409,7 +481,8 @@ export default function Checkout() {
           itens: items,
           subtotal,
           frete: shippingCost,
-          desconto: pixDiscount,
+          desconto: totalDiscount,
+          cupomCodigo: appliedCoupon?.codigo || null,
           total: finalTotal,
           entrega: {
             ...delivery,
@@ -436,6 +509,8 @@ export default function Checkout() {
       if (response.ok) {
         const orderData = await response.json()
         setCreatedOrder(orderData)
+        sessionStorage.removeItem(PENDING_COUPON_KEY)
+        setAppliedCoupon(null)
         clearCart()
         setStep(4)
         window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -587,6 +662,12 @@ export default function Checkout() {
                 <span>
                   Total: <strong>{formatCurrency(Number(createdOrder.total))}</strong>
                 </span>
+                {createdOrder.cupomCodigo && (
+                  <span>
+                    Cupom: <strong>{createdOrder.cupomCodigo}</strong> (-
+                    {formatCurrency(Number(createdOrder.descontoCupom || 0))})
+                  </span>
+                )}
                 <span>
                   Previsão: <strong>{createdOrder.entrega?.prazoEntrega}</strong>
                 </span>
@@ -1270,11 +1351,67 @@ export default function Checkout() {
                 ))}
               </div>
 
+              <div className="checkout-coupon-box">
+                <label htmlFor="checkout-coupon-input" className="checkout-coupon-label mono">
+                  <FaTicketAlt /> Cupom promocional
+                </label>
+                {appliedCoupon ? (
+                  <div className="checkout-coupon-applied">
+                    <div className="checkout-coupon-applied-info">
+                      <strong className="mono">{appliedCoupon.codigo}</strong>
+                      <span>
+                        {appliedCoupon.descricao ||
+                          `Desconto de ${formatCurrency(couponDiscount)}`}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="checkout-coupon-remove"
+                      onClick={handleRemoveCoupon}
+                      aria-label="Remover cupom"
+                      title="Remover cupom"
+                    >
+                      <FaTimes />
+                    </button>
+                  </div>
+                ) : (
+                  <form className="checkout-coupon-form" onSubmit={handleApplyCoupon}>
+                    <input
+                      id="checkout-coupon-input"
+                      type="text"
+                      className="mono"
+                      style={{ textTransform: 'uppercase' }}
+                      value={couponInput}
+                      onChange={(e) => {
+                        setCouponInput(e.target.value)
+                        setCouponError('')
+                      }}
+                      placeholder="Código do cupom"
+                      maxLength={40}
+                    />
+                    <button
+                      type="submit"
+                      className="btn btn-outline btn-sm"
+                      disabled={couponLoading}
+                    >
+                      {couponLoading ? '...' : 'Aplicar'}
+                    </button>
+                  </form>
+                )}
+                {couponError && <span className="checkout-coupon-error">{couponError}</span>}
+              </div>
+
               <div className="checkout-summary-rows">
                 <div className="checkout-summary-row">
                   <span>Subtotal</span>
                   <span className="mono">{formatCurrency(subtotal)}</span>
                 </div>
+                {couponDiscount > 0 && (
+                  <div className="checkout-summary-row is-discount">
+                    <span>Cupom ({appliedCoupon.codigo})</span>
+                    <span className="mono">- {formatCurrency(couponDiscount)}</span>
+                  </div>
+                )}
                 <div className="checkout-summary-row">
                   <span>Frete ({delivery.tipoEntrega.toLowerCase()})</span>
                   <span className="mono">

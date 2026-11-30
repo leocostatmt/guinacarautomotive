@@ -18,6 +18,8 @@ public record AdminPedidoResponse(
         BigDecimal subtotal,
         BigDecimal frete,
         BigDecimal desconto,
+        String cupomCodigo,
+        BigDecimal descontoCupom,
         BigDecimal total,
         String codigoRastreio,
         String transportadora,

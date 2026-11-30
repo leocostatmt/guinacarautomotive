@@ -185,6 +185,8 @@ public class AdminPedidoService {
                 pedido.getSubtotal(),
                 pedido.getFrete(),
                 pedido.getDesconto() != null ? pedido.getDesconto() : BigDecimal.ZERO,
+                pedido.getCupomCodigo(),
+                pedido.getDescontoCupom() != null ? pedido.getDescontoCupom() : BigDecimal.ZERO,
                 pedido.getTotal(),
                 pedido.getCodigoRastreio(),
                 pedido.getTransportadora(),

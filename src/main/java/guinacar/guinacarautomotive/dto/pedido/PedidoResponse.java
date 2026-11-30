@@ -10,6 +10,8 @@ public record PedidoResponse(
         BigDecimal subtotal,
         BigDecimal frete,
         BigDecimal desconto,
+        String cupomCodigo,
+        BigDecimal descontoCupom,
         BigDecimal total,
         LocalDateTime criadoEm,
         EntregaResponse entrega,

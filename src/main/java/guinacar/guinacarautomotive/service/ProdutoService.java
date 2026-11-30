@@ -16,10 +16,12 @@ import guinacar.guinacarautomotive.model.ModeloVeiculo;
 import guinacar.guinacarautomotive.model.Montadora;
 import guinacar.guinacarautomotive.model.Produto;
 import guinacar.guinacarautomotive.model.ProdutoSpec;
+import guinacar.guinacarautomotive.model.Promocao;
 import guinacar.guinacarautomotive.repository.CategoriaRepository;
 import guinacar.guinacarautomotive.repository.ModeloVeiculoRepository;
 import guinacar.guinacarautomotive.repository.MontadoraRepository;
 import guinacar.guinacarautomotive.repository.ProdutoRepository;
+import guinacar.guinacarautomotive.repository.PromocaoRepository;
 import guinacar.guinacarautomotive.repository.spec.ProdutoSpecifications;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -29,9 +31,12 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.text.Normalizer;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class ProdutoService {
@@ -40,15 +45,21 @@ public class ProdutoService {
     private final CategoriaRepository categoriaRepository;
     private final ModeloVeiculoRepository modeloVeiculoRepository;
     private final MontadoraRepository montadoraRepository;
+    private final PromocaoService promocaoService;
+    private final PromocaoRepository promocaoRepository;
 
     public ProdutoService(ProdutoRepository produtoRepository,
-                          CategoriaRepository categoriaRepository,
-                          ModeloVeiculoRepository modeloVeiculoRepository,
-                          MontadoraRepository montadoraRepository) {
+            CategoriaRepository categoriaRepository,
+            ModeloVeiculoRepository modeloVeiculoRepository,
+            MontadoraRepository montadoraRepository,
+            PromocaoService promocaoService,
+            PromocaoRepository promocaoRepository) {
         this.produtoRepository = produtoRepository;
         this.categoriaRepository = categoriaRepository;
         this.modeloVeiculoRepository = modeloVeiculoRepository;
         this.montadoraRepository = montadoraRepository;
+        this.promocaoService = promocaoService;
+        this.promocaoRepository = promocaoRepository;
     }
 
     @Transactional
@@ -109,6 +120,11 @@ public class ProdutoService {
     public void remover(Long id) {
         Produto produto = produtoRepository.findById(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Produto não encontrado: id " + id));
+        List<Promocao> promocoesVinculadas = promocaoRepository.findByProdutosId(id);
+        for (Promocao promo : promocoesVinculadas) {
+            promo.getProdutos().removeIf(p -> p.getId().equals(id));
+            promocaoRepository.save(promo);
+        }
         produtoRepository.delete(produto);
     }
 
@@ -117,13 +133,13 @@ public class ProdutoService {
         Produto produto = produtoRepository.findBySlug(slug)
                 .filter(Produto::isActive)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Produto não encontrado: " + slug));
-        return toDTO(produto);
+        return toDTO(produto, promocaoService.resolverPromocoesAtivas());
     }
 
     /** Lista produtos ativos para a vitrine pública. */
     @Transactional(readOnly = true)
     public PageResponse<ProdutoDTO> listar(String busca, Long categoriaId, String montadora,
-                                           int page, int size, String ordenar) {
+            int page, int size, String ordenar) {
         Specification<Produto> spec = Specification.where(ProdutoSpecifications.ativos());
 
         if (busca != null && !busca.isBlank()) {
@@ -147,16 +163,21 @@ public class ProdutoService {
         Pageable pageable = PageRequest.of(paginaSegura, tamanhoSeguro, sort);
 
         Page<Produto> resultado = produtoRepository.findAll(spec, pageable);
-        List<ProdutoDTO> conteudo = resultado.getContent().stream().map(this::toDTO).toList();
+        Map<Long, PromocaoService.PromocaoAplicada> promosAtivas = promocaoService.resolverPromocoesAtivas();
+        List<ProdutoDTO> conteudo = resultado.getContent().stream()
+                .map(p -> toDTO(p, promosAtivas))
+                .toList();
 
         return new PageResponse<>(conteudo, resultado.getNumber(), resultado.getSize(),
                 resultado.getTotalElements(), resultado.getTotalPages());
     }
 
-    /** Lista todos os produtos (ativos e inativos) para a Central do Administrador. */
+    /**
+     * Lista todos os produtos (ativos e inativos) para a Central do Administrador.
+     */
     @Transactional(readOnly = true)
     public PageResponse<ProdutoDTO> listarAdmin(String busca, Long categoriaId, Boolean ativo,
-                                                Boolean estoqueBaixo, int page, int size) {
+            Boolean estoqueBaixo, int page, int size) {
         Specification<Produto> spec = (root, query, cb) -> cb.conjunction();
 
         if (busca != null && !busca.isBlank()) {
@@ -177,7 +198,10 @@ public class ProdutoService {
         Pageable pageable = PageRequest.of(paginaSegura, tamanhoSeguro, Sort.by("criadoEm").descending());
 
         Page<Produto> resultado = produtoRepository.findAll(spec, pageable);
-        List<ProdutoDTO> conteudo = resultado.getContent().stream().map(this::toDTO).toList();
+        Map<Long, PromocaoService.PromocaoAplicada> promosAtivas = promocaoService.resolverPromocoesAtivas();
+        List<ProdutoDTO> conteudo = resultado.getContent().stream()
+                .map(p -> toDTO(p, promosAtivas))
+                .toList();
 
         return new PageResponse<>(conteudo, resultado.getNumber(), resultado.getSize(),
                 resultado.getTotalElements(), resultado.getTotalPages());
@@ -203,8 +227,7 @@ public class ProdutoService {
                                 .stream()
                                 .sorted((a, b) -> a.getNome().compareToIgnoreCase(b.getNome()))
                                 .map(mod -> new MontadoraComModelosDTO.ModeloResumoDTO(mod.getId(), mod.getNome()))
-                                .toList()
-                ))
+                                .toList()))
                 .toList();
     }
 
@@ -270,7 +293,8 @@ public class ProdutoService {
         if (request.compatibilidades() != null) {
             produto.limparCompatibilidades();
             for (CompatibilidadeRequest c : request.compatibilidades()) {
-                if (c == null || c.modeloId() == null || c.anoInicio() == null) continue;
+                if (c == null || c.modeloId() == null || c.anoInicio() == null)
+                    continue;
                 if (c.anoFim() != null && c.anoFim() < c.anoInicio()) {
                     throw new RegraNegocioException("O ano final não pode ser menor que o ano inicial na aplicação");
                 }
@@ -295,6 +319,10 @@ public class ProdutoService {
     }
 
     private ProdutoDTO toDTO(Produto p) {
+        return toDTO(p, promocaoService.resolverPromocoesAtivas());
+    }
+
+    private ProdutoDTO toDTO(Produto p, Map<Long, PromocaoService.PromocaoAplicada> promosAtivas) {
         CategoriaResumoDTO categoriaDTO = new CategoriaResumoDTO(
                 p.getCategory().getId(), p.getCategory().getSlug(), p.getCategory().getName());
 
@@ -315,9 +343,18 @@ public class ProdutoService {
                 ? List.copyOf(p.getImages())
                 : (p.getImage() != null && !p.getImage().isBlank() ? List.of(p.getImage()) : List.of());
 
+        PromocaoService.PromocaoAplicada promo = promosAtivas != null ? promosAtivas.get(p.getId()) : null;
+        BigDecimal precoFinal = promo != null ? promo.precoFinal() : p.getPrice();
+        BigDecimal precoOriginal = promo != null ? promo.precoOriginal() : p.getPrice();
+        Integer descontoPercentual = promo != null ? promo.descontoPercentual() : null;
+        String promoBadge = promo != null ? promo.badge() : null;
+        String promoName = promo != null ? promo.nome() : null;
+        LocalDateTime promoEndsAt = promo != null ? promo.terminaEm() : null;
+
         return new ProdutoDTO(
                 p.getId(), p.getSlug(), p.getName(), p.getManufacturer(), p.getDescription(),
-                p.getPrice(), p.getStock(), p.isActive(), p.getImage(), imagensDTO,
+                precoFinal, precoOriginal, descontoPercentual, promoBadge, promoName, promoEndsAt,
+                p.getStock(), p.isActive(), p.getImage(), imagensDTO,
                 categoriaDTO, specsDTO, compatDTO, p.getCriadoEm());
     }
 }

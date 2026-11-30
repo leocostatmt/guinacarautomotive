@@ -8,6 +8,7 @@ public class PedidoRequest {
     private BigDecimal subtotal;
     private BigDecimal frete;
     private BigDecimal desconto;
+    private String cupomCodigo;
     private BigDecimal total;
     private EntregaRequest entrega;
     private PagamentoRequest pagamento;
@@ -20,6 +21,8 @@ public class PedidoRequest {
     public void setFrete(BigDecimal frete) { this.frete = frete; }
     public BigDecimal getDesconto() { return desconto; }
     public void setDesconto(BigDecimal desconto) { this.desconto = desconto; }
+    public String getCupomCodigo() { return cupomCodigo; }
+    public void setCupomCodigo(String cupomCodigo) { this.cupomCodigo = cupomCodigo; }
     public BigDecimal getTotal() { return total; }
     public void setTotal(BigDecimal total) { this.total = total; }
     public EntregaRequest getEntrega() { return entrega; }

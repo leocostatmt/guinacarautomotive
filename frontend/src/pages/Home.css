@@ -1,66 +1,66 @@
 /* =========================================
-   HERO CARROSSEL — LUXURY MOTORSPORT
-   Referência: Porsche / Ferrari / Lamborghini
+   HOME LANDING PAGE — GUINACAR x PORSCHE STYLE
    ========================================= */
 .hero-carousel {
   position: relative;
-  min-height: clamp(540px, 80vh, 760px);
+  min-height: clamp(560px, 86vh, 820px);
   display: flex;
   align-items: stretch;
   overflow: hidden;
+  isolation: isolate;
   background: var(--bg);
-  border-bottom: 1px solid var(--line);
+}
+
+.hero-media-clip {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
 
 .hero-slide-bg {
   position: absolute;
   inset: 0;
-  z-index: 0;
+  width: 100%;
+  height: 100%;
   will-change: transform, opacity;
+  backface-visibility: hidden;
+  transform-origin: center center;
 }
 
 .hero-slide-bg img {
   width: 100%;
   height: 100%;
+  max-width: none;
   object-fit: cover;
   object-position: center center;
+  display: block;
 }
 
-/* Gradiente cinematográfico que garante leitura perfeita à esquerda e revela o carro à direita */
 .hero-vignette {
   position: absolute;
-  inset: 0;
+  inset: -2px;
   z-index: 1;
+  transform: translateZ(0);
   background:
     linear-gradient(
       95deg,
-      rgba(11, 11, 12, 0.96) 0%,
-      rgba(11, 11, 12, 0.84) 38%,
-      rgba(11, 11, 12, 0.42) 68%,
-      rgba(11, 11, 12, 0.18) 100%
+      rgba(11, 11, 12, 0.94) 0%,
+      rgba(11, 11, 12, 0.72) 38%,
+      rgba(11, 11, 12, 0.22) 68%,
+      rgba(11, 11, 12, 0.08) 92%,
+      rgba(11, 11, 12, 0.55) 100%
     ),
     linear-gradient(
       180deg,
-      rgba(11, 11, 12, 0.35) 0%,
-      rgba(11, 11, 12, 0) 25%,
-      rgba(11, 11, 12, 0.88) 100%
+      rgba(11, 11, 12, 0.45) 0%,
+      rgba(11, 11, 12, 0) 18%,
+      rgba(11, 11, 12, 0) 64%,
+      var(--bg) 95%,
+      var(--bg) 100%
     );
-  pointer-events: none;
-}
-
-.hero-stripe {
-  position: absolute;
-  top: -40%;
-  right: -12%;
-  width: 55%;
-  height: 180%;
-  z-index: 1;
-  background: repeating-linear-gradient(
-    115deg,
-    var(--red) 0 2px,
-    transparent 2px 28px
-  );
-  opacity: 0.16;
+  box-shadow: inset 0 0 0 4px var(--bg);
   pointer-events: none;
 }
 
@@ -99,8 +99,8 @@
 }
 
 .hero-title {
-  font-size: clamp(2.15rem, 4.9vw, 3.75rem);
-  line-height: 1.07;
+  font-size: clamp(2.2rem, 5vw, 3.85rem);
+  line-height: 1.06;
   letter-spacing: 0.015em;
   margin: 14px 0 18px;
   text-shadow: 0 6px 28px rgba(0, 0, 0, 0.65);
@@ -152,8 +152,8 @@
 
 .hero-progress-nav {
   display: grid;
-  grid-template-columns: repeat(4, minmax(110px, 165px));
-  gap: 16px;
+  grid-template-columns: repeat(5, minmax(95px, 145px));
+  gap: 14px;
   flex: 1;
 }
 
@@ -219,12 +219,8 @@
 }
 
 @keyframes hero-progress-grow {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
 }
 
 .hero-controls {
@@ -266,15 +262,183 @@
   color: var(--white);
 }
 
-/* ---- Cards de Diferenciais ---- */
+/* =========================================
+   LANDING SECTIONS — RITMO EDITORIAL PORSCHE
+   ========================================= */
+.landing-section {
+  padding-block: 64px;
+}
+
+.landing-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-bottom: 32px;
+}
+
+/* ---- 2. 3-Card Editorial Showcase Tiles ---- */
+.landing-tiles-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.landing-tile {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  aspect-ratio: 16 / 11;
+  overflow: hidden;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  isolation: isolate;
+}
+
+.landing-tile img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.landing-tile:hover img {
+  transform: scale(1.07);
+}
+
+.landing-tile-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(11, 11, 12, 0.12) 0%,
+    rgba(11, 11, 12, 0.55) 55%,
+    rgba(11, 11, 12, 0.94) 100%
+  );
+  transition: opacity 0.3s ease;
+}
+
+.landing-tile-body {
+  position: relative;
+  z-index: 2;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.landing-tile-body h3 {
+  font-size: 1.45rem;
+  color: var(--white);
+}
+
+.landing-tile-body p {
+  margin: 0;
+  font-size: 0.86rem;
+  color: #c7c7ce;
+  line-height: 1.45;
+}
+
+.landing-tile-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--white);
+  transition: color 0.2s ease, gap 0.2s ease;
+}
+
+.landing-tile:hover .landing-tile-link {
+  color: var(--red);
+  gap: 12px;
+}
+
+/* ---- 3. Bloco Split "Encontre sua Peça" ---- */
+.finder-block {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.finder-content {
+  padding: 44px 40px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.finder-title {
+  font-size: clamp(1.7rem, 3vw, 2.5rem);
+  line-height: 1.1;
+  margin: 10px 0 12px;
+}
+
+.finder-desc {
+  color: var(--gray);
+  font-size: 0.94rem;
+  line-height: 1.55;
+  margin: 0 0 26px;
+  max-width: 480px;
+}
+
+.finder-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.finder-form .form-field {
+  margin-bottom: 0;
+}
+
+.finder-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.finder-submit {
+  margin-top: 6px;
+  padding: 14px 26px;
+  align-self: flex-start;
+}
+
+.finder-media {
+  position: relative;
+  min-height: 360px;
+  background: #070708;
+  overflow: hidden;
+}
+
+.finder-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+}
+
+/* ---- 5. Pilares GuinaCar ---- */
+.landing-pillars-section {
+  background: linear-gradient(180deg, rgba(23, 23, 26, 0.55) 0%, rgba(11, 11, 12, 0) 100%);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
 .highlights-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 20px;
 }
 
 .highlight-card {
-  padding: 26px 22px;
+  padding: 28px 22px;
   text-align: left;
   transition: transform 0.2s ease, border-color 0.2s ease;
 }
@@ -284,32 +448,187 @@
   border-color: rgba(224, 18, 42, 0.55);
 }
 
+.highlight-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
 .highlight-icon {
   color: var(--red);
-  font-size: 1.6rem;
-  margin-bottom: 14px;
+  font-size: 1.55rem;
+}
+
+.highlight-num {
+  font-size: 0.78rem;
+  color: var(--gray-dim);
+  letter-spacing: 0.1em;
 }
 
 .highlight-title {
-  font-size: 1.05rem;
+  font-size: 1.08rem;
   margin-bottom: 8px;
 }
 
 .highlight-card p {
   color: var(--gray);
   font-size: 0.88rem;
-  line-height: 1.5;
+  line-height: 1.55;
   margin: 0;
 }
 
+/* ---- 6. Montadoras Strip ---- */
+.brands-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.brand-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 0.92rem;
+  color: var(--white);
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+}
+
+.brand-pill svg {
+  color: var(--gray-dim);
+  font-size: 0.72rem;
+  transition: color 0.18s ease, transform 0.18s ease;
+}
+
+.brand-pill:hover {
+  border-color: var(--red);
+  background: var(--surface-2);
+  transform: translateY(-2px);
+}
+
+.brand-pill:hover svg {
+  color: var(--red);
+  transform: translateX(3px);
+}
+
+/* ---- 7. Manifesto Full-Bleed Banner ---- */
+.manifesto-banner {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  padding-block: 88px;
+  border-top: 1px solid var(--line);
+}
+
+.manifesto-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  z-index: 0;
+}
+
+.manifesto-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    linear-gradient(95deg, rgba(11, 11, 12, 0.94) 0%, rgba(11, 11, 12, 0.78) 52%, rgba(11, 11, 12, 0.55) 100%),
+    linear-gradient(180deg, var(--bg) 0%, transparent 20%, transparent 80%, var(--surface) 100%);
+}
+
+.manifesto-inner {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 48px;
+  align-items: center;
+}
+
+.manifesto-title {
+  font-size: clamp(2rem, 4vw, 3.2rem);
+  line-height: 1.08;
+  margin: 12px 0 18px;
+}
+
+.manifesto-text {
+  color: #cfcfd6;
+  font-size: 1rem;
+  line-height: 1.65;
+  max-width: 540px;
+  margin: 0 0 30px;
+}
+
+.manifesto-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.manifesto-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.manifesto-stat {
+  padding: 24px 22px;
+  background: rgba(11, 11, 12, 0.72);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.manifesto-stat strong {
+  font-size: 2rem;
+  color: var(--red);
+  line-height: 1;
+}
+
+.manifesto-stat span {
+  font-size: 0.82rem;
+  color: var(--gray);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
 /* ---- Responsivo ---- */
+@media (max-width: 1024px) {
+  .landing-tiles-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .brands-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .finder-block,
+  .manifesto-inner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .finder-media {
+    min-height: 260px;
+  }
+}
+
 @media (max-width: 960px) {
   .hero-carousel {
     min-height: 560px;
-  }
-
-  .hero-slide-bg img {
-    object-position: 70% center;
   }
 
   .hero-bottom-bar {
@@ -319,7 +638,7 @@
   }
 
   .hero-progress-nav {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     gap: 10px;
   }
 
@@ -328,17 +647,17 @@
   }
 
   .highlights-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 600px) {
-  .hero-carousel {
-    min-height: 490px;
+@media (max-width: 640px) {
+  .landing-section {
+    padding-block: 42px;
   }
 
-  .hero-slide-bg img {
-    object-position: 75% center;
+  .hero-carousel {
+    min-height: 500px;
   }
 
   .hero-vignette {
@@ -347,7 +666,8 @@
         180deg,
         rgba(11, 11, 12, 0.72) 0%,
         rgba(11, 11, 12, 0.8) 55%,
-        rgba(11, 11, 12, 0.96) 100%
+        var(--bg) 97%,
+        var(--bg) 100%
       );
   }
 
@@ -394,7 +714,7 @@
   }
 
   .hero-progress-nav {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     gap: 8px;
   }
 
@@ -412,12 +732,33 @@
     height: 32px;
   }
 
+  .landing-tiles-grid,
+  .finder-row,
   .highlights-grid {
-    grid-template-columns: 1fr;
-    gap: 14px;
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .highlight-card {
-    padding: 20px 18px;
+  .finder-content {
+    padding: 26px 20px;
+  }
+
+  .finder-submit {
+    width: 100%;
+  }
+
+  .brands-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .manifesto-banner {
+    padding-block: 56px;
+  }
+
+  .manifesto-stat {
+    padding: 18px 16px;
+  }
+
+  .manifesto-stat strong {
+    font-size: 1.6rem;
   }
 }

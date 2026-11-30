@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { FaShoppingCart, FaArrowLeft, FaHeart, FaRegHeart } from 'react-icons/fa'
+import { FaShoppingCart, FaArrowLeft, FaHeart, FaRegHeart, FaTag } from 'react-icons/fa'
 import toast from 'react-hot-toast'
 import Breadcrumb from '../components/Breadcrumb'
 import NotFound from './NotFound'
@@ -63,6 +63,20 @@ export default function ProductDetail() {
 
   const compatList = Array.isArray(product.compatibilidades) ? product.compatibilidades : []
   const compatibleBrands = (product.vehicleBrands || []).map(getBrandBySlug).filter(Boolean)
+  const hasPromo =
+    Number(product.discountPercent) > 0 && Number(product.originalPrice) > Number(product.price)
+  const promoSavings = hasPromo
+    ? Math.max(0, Number(product.originalPrice) - Number(product.price))
+    : 0
+  const promoEndsLabel =
+    hasPromo && product.promoEndsAt
+      ? new Date(product.promoEndsAt).toLocaleDateString('pt-BR', {
+          day: '2-digit',
+          month: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : null
 
   const handleAdd = () => {
     addToCart(product, quantity)
@@ -110,9 +124,38 @@ export default function ProductDetail() {
           </div>
 
           <div className="product-detail-info">
-            <span className="eyebrow mono">{product.manufacturer}</span>
+            <div className="product-detail-top-meta">
+              <span className="eyebrow mono">{product.manufacturer}</span>
+              {hasPromo && (
+                <span className="product-detail-promo-badge mono">
+                  <FaTag /> {product.promoBadge || 'OFERTA'}
+                </span>
+              )}
+            </div>
             <h1 className="product-detail-title">{product.name}</h1>
-            <p className="product-detail-price mono">{formatCurrency(product.price)}</p>
+
+            <div className="product-detail-price-box">
+              {hasPromo && (
+                <span className="product-detail-old-price mono">
+                  {formatCurrency(product.originalPrice)}
+                </span>
+              )}
+              <div className="product-detail-price-row">
+                <p className="product-detail-price mono">{formatCurrency(product.price)}</p>
+                {hasPromo && (
+                  <span className="product-detail-discount-pill mono">
+                    {product.discountPercent}% OFF
+                  </span>
+                )}
+              </div>
+              {hasPromo && (
+                <span className="product-detail-savings">
+                  Você economiza <strong>{formatCurrency(promoSavings)}</strong> nesta oferta
+                  {promoEndsLabel ? ` · Válida até ${promoEndsLabel}` : ''}
+                </span>
+              )}
+            </div>
+
             {product.description && <p className="product-detail-description">{product.description}</p>}
 
             {product.specs && product.specs.length > 0 && (

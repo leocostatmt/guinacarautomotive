@@ -1,6 +1,6 @@
 .contact-layout {
   display: grid;
-  grid-template-columns: 1fr 1.4fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
   gap: 24px;
   margin-top: 24px;
 }
@@ -8,6 +8,7 @@
 .contact-info,
 .contact-form {
   padding: 26px;
+  min-width: 0;
 }
 
 .contact-info h3,
@@ -16,23 +17,113 @@
   margin-bottom: 18px;
 }
 
-.contact-info ul {
+.contact-links-list {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 
-.contact-info li {
+.contact-link-item {
+  width: 100%;
   display: flex;
   align-items: center;
-  gap: 10px;
-  color: var(--gray);
-  font-size: 0.9rem;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--white);
+  text-align: left;
+  transition: border-color 0.18s ease, background 0.18s ease;
 }
 
-.contact-info li svg {
+.contact-link-item:hover,
+.contact-link-item.is-open {
+  border-color: var(--red);
+  background: rgba(224, 18, 42, 0.08);
+}
+
+.contact-link-icon {
   color: var(--red);
+  font-size: 1.05rem;
   flex-shrink: 0;
+}
+
+.contact-link-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.contact-link-text strong {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--white);
+  overflow-wrap: anywhere;
+}
+
+.contact-link-text small {
+  font-size: 0.74rem;
+  color: var(--gray);
+}
+
+.contact-link-arrow {
+  color: var(--gray-dim);
+  font-size: 0.75rem;
+  flex-shrink: 0;
+  transition: transform 0.2s ease, color 0.18s ease;
+}
+
+.contact-link-item:hover .contact-link-arrow {
+  color: var(--red);
+}
+
+.contact-chevron.is-rotated {
+  transform: rotate(180deg);
+  color: var(--red);
+}
+
+.contact-address-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.contact-maps-drawer {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.contact-map-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 11px 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--white);
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  font-size: 0.74rem;
+  letter-spacing: 0.03em;
+  text-align: center;
+  transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+}
+
+.contact-map-btn svg {
+  color: var(--red);
+  font-size: 1.15rem;
+}
+
+.contact-map-btn:hover {
+  border-color: var(--red);
+  background: rgba(224, 18, 42, 0.12);
 }
 
 .contact-form textarea {
@@ -78,6 +169,8 @@
   text-transform: uppercase;
   font-size: 0.9rem;
   letter-spacing: 0.02em;
+  text-align: left;
+  gap: 12px;
 }
 
 .faq-item.is-open .faq-question {
@@ -117,5 +210,24 @@
 }
 
 @media (max-width: 800px) {
-  .contact-layout { grid-template-columns: 1fr; }
+  .contact-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .contact-info,
+  .contact-form {
+    padding: 18px;
+  }
+
+  .contact-maps-drawer {
+    grid-template-columns: 1fr;
+  }
+
+  .contact-map-btn {
+    flex-direction: row;
+    justify-content: center;
+    padding: 11px 14px;
+  }
 }

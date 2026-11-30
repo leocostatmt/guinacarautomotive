@@ -156,7 +156,7 @@ export default function AdminProducts() {
       slug: prod.slug || '',
       manufacturer: prod.manufacturer || '',
       categoryId: prod.category?.id || '',
-      price: String(prod.price ?? ''),
+      price: String(prod.originalPrice ?? prod.price ?? ''),
       stock: prod.stock ?? 0,
       images: imgs,
       description: prod.description || '',
@@ -533,7 +533,21 @@ export default function AdminProducts() {
                           veículos
                         </span>
                       </td>
-                      <td className="mono">{formatCurrency(Number(prod.price))}</td>
+                      <td className="mono">
+                        {prod.discountPercent > 0 ? (
+                          <div className="admin-price-promo">
+                            <span className="admin-price-old">
+                              {formatCurrency(Number(prod.originalPrice))}
+                            </span>
+                            <strong style={{ color: '#4ade80' }}>
+                              {formatCurrency(Number(prod.price))}
+                            </strong>
+                            <span className="admin-price-off">-{prod.discountPercent}%</span>
+                          </div>
+                        ) : (
+                          formatCurrency(Number(prod.price))
+                        )}
+                      </td>
                       <td>
                         <span
                           className={`admin-badge ${prod.stock <= 5 ? 'admin-badge-amber' : 'admin-badge-gray'}`}

@@ -1,10 +1,44 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { FaArrowLeft } from 'react-icons/fa'
-import { FaPhoneAlt, FaWhatsapp, FaEnvelope, FaMapMarkerAlt } from 'react-icons/fa'
+import { useNavigate } from 'react-router-dom'
+import {
+  FaArrowLeft,
+  FaPhoneAlt,
+  FaWhatsapp,
+  FaEnvelope,
+  FaMapMarkerAlt,
+  FaExternalLinkAlt,
+  FaWaze,
+  FaMapMarkedAlt,
+  FaApple,
+  FaChevronDown,
+} from 'react-icons/fa'
 import toast from 'react-hot-toast'
 import Breadcrumb from '../components/Breadcrumb'
 import './Contact.css'
+
+const WHATSAPP_MSG = encodeURIComponent('Olá! Gostaria de atendimento da Guinacar Autopeças.')
+const EMAIL_TO = 'guinacarautomotive@guinacar.com.br'
+const EMAIL_SUBJECT = encodeURIComponent('Atendimento Guinacar Autopeças')
+const STORE_ADDRESS = 'Rua Iguape, 7, Jardim Maria Helena - Barueri/SP'
+const ENCODED_ADDRESS = encodeURIComponent('Rua Iguape, 7, Jardim Maria Helena, Barueri - SP')
+
+const MAP_OPTIONS = [
+  {
+    name: 'Waze',
+    href: `https://waze.com/ul?q=${ENCODED_ADDRESS}&navigate=yes`,
+    icon: FaWaze,
+  },
+  {
+    name: 'Google Maps',
+    href: `https://www.google.com/maps/search/?api=1&query=${ENCODED_ADDRESS}`,
+    icon: FaMapMarkedAlt,
+  },
+  {
+    name: 'Mapas (iPhone)',
+    href: `https://maps.apple.com/?q=${ENCODED_ADDRESS}`,
+    icon: FaApple,
+  },
+]
 
 const faqs = [
   { q: 'Qual o prazo de entrega?', a: 'O prazo médio é de 2 a 7 dias úteis a partir da confirmação do pagamento, dependendo da sua região.' },
@@ -16,6 +50,7 @@ const faqs = [
 export default function Contact() {
   const [form, setForm] = useState({ nome: '', email: '', mensagem: '' })
   const [openFaq, setOpenFaq] = useState(null)
+  const [showMapsMenu, setShowMapsMenu] = useState(false)
 
   const navigate = useNavigate()
 
@@ -36,9 +71,10 @@ export default function Contact() {
       <div className="container page-section">
 
         <button className="btn-voltar" onClick={() => navigate(-1)} aria-label="Voltar para a página anterior">
-          <FaArrowLeft/> Voltar
+          <FaArrowLeft /> Voltar
         </button>
-        
+
+
         <Breadcrumb items={[{ label: 'Contato' }]} />
         <span className="eyebrow">Fale conosco</span>
         <h1 className="section-heading">Central de Ajuda</h1>
@@ -49,12 +85,94 @@ export default function Contact() {
         <div className="contact-layout">
           <div className="contact-info panel">
             <h3>Informações de contato</h3>
-            <ul>
-              <li><FaPhoneAlt /> (11) 99820-9388</li>
-              <li><FaWhatsapp /> (11) 99815-8461</li>
-              <li><FaEnvelope /> guinacarautomotive@guinacar.com.br</li>
-              <li><FaMapMarkerAlt /> Rua Iguape, 7, Jardim Maria Helena - Barueri/SP</li>
-            </ul>
+              <ul className="contact-links-list">
+                <li>
+                  <a
+                    href={`https://wa.me/5511998209388?text=${WHATSAPP_MSG}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="contact-link-item"
+                    title="Conversar no WhatsApp"
+                  >
+                    <FaPhoneAlt className="contact-link-icon" />
+                    <span className="contact-link-text">
+                      <strong>(11) 99820-9388</strong>
+                      <small>Abrir no WhatsApp</small>
+                    </span>
+                    <FaExternalLinkAlt className="contact-link-arrow" />
+                  </a>
+                </li>
+
+                <li>
+                  <a
+                    href={`https://wa.me/5511998158461?text=${WHATSAPP_MSG}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="contact-link-item"
+                    title="Conversar no WhatsApp"
+                  >
+                    <FaWhatsapp className="contact-link-icon" />
+                    <span className="contact-link-text">
+                      <strong>(11) 99815-8461</strong>
+                      <small>Atendimento via WhatsApp</small>
+                    </span>
+                    <FaExternalLinkAlt className="contact-link-arrow" />
+                  </a>
+                </li>
+
+                <li>
+                  <a
+                    href={`mailto:${EMAIL_TO}?subject=${EMAIL_SUBJECT}`}
+                    className="contact-link-item"
+                    title="Enviar e-mail"
+                  >
+                    <FaEnvelope className="contact-link-icon" />
+                    <span className="contact-link-text">
+                      <strong>{EMAIL_TO}</strong>
+                      <small>Enviar e-mail</small>
+                    </span>
+                    <FaExternalLinkAlt className="contact-link-arrow" />
+                  </a>
+                </li>
+
+                <li className="contact-address-block">
+                  <button
+                    type="button"
+                    className={`contact-link-item ${showMapsMenu ? 'is-open' : ''}`}
+                    onClick={() => setShowMapsMenu((v) => !v)}
+                    aria-expanded={showMapsMenu}
+                  >
+                    <FaMapMarkerAlt className="contact-link-icon" />
+                    <span className="contact-link-text">
+                      <strong>{STORE_ADDRESS}</strong>
+                      <small>Toque para abrir no Waze, Google Maps ou Mapas</small>
+                    </span>
+                    <FaChevronDown
+                      className={`contact-link-arrow contact-chevron ${showMapsMenu ? 'is-rotated' : ''}`}
+                    />
+                  </button>
+
+                  {showMapsMenu && (
+                    <div className="contact-maps-drawer">
+                      {MAP_OPTIONS.map((opt) => {
+                        const Icon = opt.icon
+                        return (
+                          <a
+                            key={opt.name}
+                            href={opt.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="contact-map-btn"
+                          >
+                            <Icon />
+                            <span>{opt.name}</span>
+                          </a>
+                        )
+                      })}
+                    </div>
+                  )}
+                </li>
+              </ul>
           </div>
 
           <form className="contact-form panel" onSubmit={handleSubmit}>

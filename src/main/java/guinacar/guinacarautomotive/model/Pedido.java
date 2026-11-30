@@ -45,6 +45,12 @@ public class Pedido {
     @Column(precision = 12, scale = 2)
     private BigDecimal desconto = BigDecimal.ZERO;
 
+    @Column(name = "cupom_codigo", length = 40)
+    private String cupomCodigo;
+
+    @Column(name = "desconto_cupom", precision = 12, scale = 2)
+    private BigDecimal descontoCupom = BigDecimal.ZERO;
+
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal total;
 
@@ -152,6 +158,10 @@ public class Pedido {
     public void setFrete(BigDecimal frete) { this.frete = frete; }
     public BigDecimal getDesconto() { return desconto; }
     public void setDesconto(BigDecimal desconto) { this.desconto = desconto; }
+    public String getCupomCodigo() { return cupomCodigo; }
+    public void setCupomCodigo(String cupomCodigo) { this.cupomCodigo = cupomCodigo; }
+    public BigDecimal getDescontoCupom() { return descontoCupom; }
+    public void setDescontoCupom(BigDecimal descontoCupom) { this.descontoCupom = descontoCupom; }
     public BigDecimal getTotal() { return total; }
     public void setTotal(BigDecimal total) { this.total = total; }
     public String getDestinatario() { return destinatario; }

@@ -6,6 +6,7 @@
    Signature: clipped/chamfered panel corners + diagonal racing stripe
    =================================================================== */
 :root {
+  color-scheme: dark;
   --bg: #0b0b0c;
   --surface: #17171a;
   --surface-2: #212124;
@@ -34,15 +35,32 @@
 html {
   scroll-behavior: smooth;
   overflow-x: clip;
+  width: 100%;
+  background: var(--bg);
 }
 
 body {
   margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100vh;
   background: var(--bg);
   color: var(--white);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
+}
+
+#root {
+  width: 100%;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+main {
+  flex: 1;
+  width: 100%;
 }
 
 a {
@@ -194,6 +212,7 @@ h1, h2, h3, h4 {
   gap: 6px;
   margin-bottom: 18px;
   text-align: left;
+  min-width: 0;
 }
 
 .form-field label {
@@ -205,7 +224,11 @@ h1, h2, h3, h4 {
 }
 
 .form-field input,
-.form-field select {
+.form-field select,
+.form-field textarea {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   background: var(--surface-2);
   border: 1px solid var(--line);
   color: var(--white);

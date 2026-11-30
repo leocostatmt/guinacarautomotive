@@ -31,6 +31,7 @@ import MyFavorites from './pages/MyFavorites'
 import AdminDashboard from './pages/admin/AdminDashboard'
 import AdminOrders from './pages/admin/AdminOrders'
 import AdminProducts from './pages/admin/AdminProducts'
+import AdminPromotions from './pages/admin/AdminPromotions'
 import AdminUsers from './pages/admin/AdminUsers'
 import AdminReports from './pages/admin/AdminReports'
 import NotFound from './pages/NotFound'
@@ -121,6 +122,14 @@ export default function App() {
                 element={
                   <AdminRoute allowedRoles={['ADMIN', 'FUNCIONARIO']}>
                     <AdminProducts />
+                  </AdminRoute>
+                }
+              />
+              <Route
+                path="/admin/promocoes"
+                element={
+                  <AdminRoute allowedRoles={['ADMIN']}>
+                    <AdminPromotions />
                   </AdminRoute>
                 }
               />

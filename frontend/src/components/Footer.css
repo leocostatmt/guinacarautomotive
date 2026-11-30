@@ -1,50 +1,170 @@
+/* =========================================
+   FOOTER — ARQUITETURA PORSCHE x GUINACAR
+   ========================================= */
 .footer {
-  background: var(--surface);
+  width: 100%;
+  background: #0e0e10;
   border-top: 1px solid var(--line);
-  padding-top: 40px;
+  color: var(--white);
 }
 
-.footer-grid {
+/* ---- 1. Região / Idioma ---- */
+.footer-region-bar {
+  border-bottom: 1px solid var(--line);
+  padding-block: 22px;
+}
+
+.footer-region-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.footer-region-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.footer-region-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--gray);
+}
+
+.footer-region-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--white);
+}
+
+.footer-region-value svg {
+  color: var(--red);
+}
+
+.footer-region-note {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--gray-dim);
+}
+
+/* ---- 2. Faixa de Utilidades (Newsletter / Contato / Social) ---- */
+.footer-utility-grid {
   display: grid;
-  grid-template-columns: 1.4fr 1fr 1fr 1.2fr;
-  gap: 36px;
-  padding-bottom: 40px;
+  grid-template-columns: 1.35fr 1.1fr 0.85fr;
+  gap: 40px;
+  padding-block: 44px;
+  border-bottom: 1px solid var(--line);
 }
 
-.footer-brand p {
+.footer-utility-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.footer-utility-col h4 {
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+  color: var(--white);
+}
+
+.footer-utility-col p {
+  margin: 0;
   color: var(--gray);
   font-size: 0.88rem;
-  line-height: 1.6;
-  margin: 16px 0 20px;
-  max-width: 320px;
+  line-height: 1.55;
+}
+
+.footer-newsletter {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.footer-newsletter input {
+  flex: 1 1 0;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--white);
+  padding: 11px 14px;
+  border-radius: var(--radius);
+  font-size: 0.9rem;
+}
+
+.footer-newsletter input:focus {
+  border-color: var(--red);
+  outline: none;
+}
+
+.footer-newsletter .btn {
+  padding: 11px 20px;
+  font-size: 0.82rem;
+  flex-shrink: 0;
+}
+
+.footer-contact-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.footer-contact-ctas .btn {
+  padding: 10px 18px;
+  font-size: 0.82rem;
 }
 
 .footer-social {
   display: flex;
   gap: 10px;
+  margin-top: 6px;
 }
 
 .footer-social a {
-  width: 36px;
-  height: 36px;
+  width: 42px;
+  height: 42px;
   display: grid;
   place-items: center;
-  background: var(--surface-2);
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 50%;
+  border-radius: var(--radius);
   color: var(--white);
-  transition: background 0.15s ease, color 0.15s ease;
+  font-size: 1rem;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
 }
 
 .footer-social a:hover {
   background: var(--red);
   border-color: var(--red);
+  transform: translateY(-2px);
+}
+
+/* ---- 3. Links em Colunas ---- */
+.footer-links-wrap {
+  padding-block: 44px;
+}
+
+.footer-links-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 32px;
 }
 
 .footer-col h4 {
-  font-size: 0.95rem;
-  margin-bottom: 18px;
+  font-size: 0.92rem;
+  margin-bottom: 16px;
   color: var(--white);
+  letter-spacing: 0.05em;
 }
 
 .footer-col ul {
@@ -53,20 +173,18 @@
   gap: 10px;
 }
 
-.footer-col ul li a,
-.footer-col ul li {
+.footer-col ul li a {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
   color: var(--gray);
-  font-size: 0.88rem;
+  font-size: 0.87rem;
+  transition: color 0.16s ease;
+  overflow-wrap: anywhere;
 }
 
 .footer-col ul li a:hover {
-  color: var(--red);
-}
-
-.footer-contact li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  color: var(--white);
 }
 
 .footer-contact svg {
@@ -74,21 +192,10 @@
   flex-shrink: 0;
 }
 
-.footer-about {
-  color: var(--gray);
-  font-size: 0.85rem;
-  line-height: 1.5;
-  margin: 0 0 10px;
-}
-
-.footer-about strong {
-  color: var(--white);
-}
-
-.footer-stripe {
-  opacity: 0.6;
-  margin-top: 20px;
-  margin-bottom: 15px;
+/* ---- 4. Bottom Legal + 5. Wordmark GuinaCar ---- */
+.footer-bottom {
+  border-top: 1px solid var(--line);
+  background: #09090b;
 }
 
 .container-footer-bottom {
@@ -96,21 +203,62 @@
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 18px var(--page-gutter);
-  margin-top: 20px;
+  gap: 10px 20px;
+  padding-block: 22px 10px;
   color: var(--gray-dim);
   font-size: 0.78rem;
 }
 
-@media (max-width: 900px) {
-  .footer-grid {
-    grid-template-columns: 1fr 1fr;
+.footer-wordmark-wrap {
+  padding-block: 28px 42px;
+  text-align: center;
+}
+
+.footer-wordmark {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 5.2vw, 3.6rem);
+  font-weight: 700;
+  letter-spacing: 0.36em;
+  padding-left: 0.36em; /* compensa o letter-spacing final para centralização ótica perfeita */
+  color: var(--white);
+  user-select: none;
+  line-height: 1;
+}
+
+.footer-wordmark span {
+  color: var(--red);
+}
+
+/* ---- Responsivo ---- */
+@media (max-width: 960px) {
+  .footer-utility-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    padding-block: 36px;
+  }
+
+  .footer-links-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px;
   }
 }
 
 @media (max-width: 560px) {
-  .footer-grid {
-    grid-template-columns: 1fr;
+  .footer-newsletter {
+    flex-direction: column;
+  }
+
+  .footer-newsletter .btn {
+    width: 100%;
+  }
+
+  .footer-links-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .footer-wordmark {
+    letter-spacing: 0.24em;
+    padding-left: 0.24em;
   }
 }

@@ -35,6 +35,11 @@ export function normalizeProduct(dto) {
     name: dto.name,
     manufacturer: dto.manufacturer,
     price: Number(dto.price),
+    originalPrice: dto.originalPrice != null ? Number(dto.originalPrice) : Number(dto.price),
+    discountPercent: dto.discountPercent != null ? Number(dto.discountPercent) : null,
+    promoBadge: dto.promoBadge || null,
+    promoName: dto.promoName || null,
+    promoEndsAt: dto.promoEndsAt || null,
     stock: dto.stock ?? 0,
     active: dto.active ?? true,
     category: dto.category?.slug || '',
@@ -46,6 +51,19 @@ export function normalizeProduct(dto) {
     compatibilidades,
     vehicleBrands,
   }
+}
+
+export async function validateCoupon(codigo, subtotal) {
+  const res = await fetch(`${API_BASE}/api/cupons/validar`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ codigo, subtotal }),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.message || 'Cupom inválido ou expirado.')
+  }
+  return data
 }
 
 export async function fetchCatalogProducts() {

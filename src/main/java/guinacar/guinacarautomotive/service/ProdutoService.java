@@ -5,6 +5,7 @@ import guinacar.guinacarautomotive.dto.produto.CategoriaResumoDTO;
 import guinacar.guinacarautomotive.dto.produto.CompatibilidadeDTO;
 import guinacar.guinacarautomotive.dto.produto.CompatibilidadeRequest;
 import guinacar.guinacarautomotive.dto.produto.MontadoraComModelosDTO;
+import guinacar.guinacarautomotive.dto.produto.OpcoesAplicacaoDTO;
 import guinacar.guinacarautomotive.dto.produto.ProdutoDTO;
 import guinacar.guinacarautomotive.dto.produto.ProdutoRequest;
 import guinacar.guinacarautomotive.dto.produto.ProdutoSpecDTO;
@@ -14,12 +15,14 @@ import guinacar.guinacarautomotive.model.Categoria;
 import guinacar.guinacarautomotive.model.Compatibilidade;
 import guinacar.guinacarautomotive.model.ModeloVeiculo;
 import guinacar.guinacarautomotive.model.Montadora;
+import guinacar.guinacarautomotive.model.OpcaoVeiculo;
 import guinacar.guinacarautomotive.model.Produto;
 import guinacar.guinacarautomotive.model.ProdutoSpec;
 import guinacar.guinacarautomotive.model.Promocao;
 import guinacar.guinacarautomotive.repository.CategoriaRepository;
 import guinacar.guinacarautomotive.repository.ModeloVeiculoRepository;
 import guinacar.guinacarautomotive.repository.MontadoraRepository;
+import guinacar.guinacarautomotive.repository.OpcaoVeiculoRepository;
 import guinacar.guinacarautomotive.repository.ProdutoRepository;
 import guinacar.guinacarautomotive.repository.PromocaoRepository;
 import guinacar.guinacarautomotive.repository.spec.ProdutoSpecifications;
@@ -45,6 +48,7 @@ public class ProdutoService {
     private final CategoriaRepository categoriaRepository;
     private final ModeloVeiculoRepository modeloVeiculoRepository;
     private final MontadoraRepository montadoraRepository;
+    private final OpcaoVeiculoRepository opcaoVeiculoRepository;
     private final PromocaoService promocaoService;
     private final PromocaoRepository promocaoRepository;
 
@@ -52,12 +56,14 @@ public class ProdutoService {
             CategoriaRepository categoriaRepository,
             ModeloVeiculoRepository modeloVeiculoRepository,
             MontadoraRepository montadoraRepository,
+            OpcaoVeiculoRepository opcaoVeiculoRepository,
             PromocaoService promocaoService,
             PromocaoRepository promocaoRepository) {
         this.produtoRepository = produtoRepository;
         this.categoriaRepository = categoriaRepository;
         this.modeloVeiculoRepository = modeloVeiculoRepository;
         this.montadoraRepository = montadoraRepository;
+        this.opcaoVeiculoRepository = opcaoVeiculoRepository;
         this.promocaoService = promocaoService;
         this.promocaoRepository = promocaoRepository;
     }
@@ -232,6 +238,71 @@ public class ProdutoService {
     }
 
     @Transactional
+    public MontadoraComModelosDTO criarMontadora(String nomeMontadora) {
+        if (nomeMontadora == null || nomeMontadora.trim().length() < 2) {
+            throw new RegraNegocioException("Informe o nome da montadora");
+        }
+        String limpo = nomeMontadora.trim();
+        if (montadoraRepository.existsByNameIgnoreCase(limpo)) {
+            throw new RegraNegocioException("A montadora '" + limpo + "' já está cadastrada");
+        }
+        String slug = normalizarSlug(null, limpo);
+        if (montadoraRepository.existsBySlug(slug)) {
+            throw new RegraNegocioException("Já existe uma montadora cadastrada com esse nome");
+        }
+        Montadora nova = new Montadora();
+        nova.setName(limpo);
+        nova.setSlug(slug);
+        Montadora salva = montadoraRepository.save(nova);
+        return new MontadoraComModelosDTO(salva.getId(), salva.getSlug(), salva.getName(), List.of());
+    }
+
+    @Transactional(readOnly = true)
+    public OpcoesAplicacaoDTO listarOpcoesAplicacao() {
+        List<String> motorizacoes = opcaoVeiculoRepository
+                .findByTipoOrderByValorAsc(OpcaoVeiculo.TIPO_MOTORIZACAO)
+                .stream()
+                .map(OpcaoVeiculo::getValor)
+                .toList();
+        List<String> versoes = opcaoVeiculoRepository
+                .findByTipoOrderByValorAsc(OpcaoVeiculo.TIPO_VERSAO)
+                .stream()
+                .map(OpcaoVeiculo::getValor)
+                .toList();
+        List<String> sistemas = opcaoVeiculoRepository
+                .findByTipoOrderByValorAsc(OpcaoVeiculo.TIPO_SISTEMA)
+                .stream()
+                .map(OpcaoVeiculo::getValor)
+                .toList();
+        return new OpcoesAplicacaoDTO(motorizacoes, versoes, sistemas);
+    }
+
+    @Transactional
+    public String criarOpcaoAplicacao(String tipoRaw, String valorRaw) {
+        if (tipoRaw == null || tipoRaw.isBlank()) {
+            throw new RegraNegocioException("Tipo de opção inválido");
+        }
+        String tipo = tipoRaw.trim().toUpperCase();
+        if (!OpcaoVeiculo.TIPO_MOTORIZACAO.equals(tipo)
+                && !OpcaoVeiculo.TIPO_VERSAO.equals(tipo)
+                && !OpcaoVeiculo.TIPO_SISTEMA.equals(tipo)) {
+            throw new RegraNegocioException("Tipo de opção não suportado: " + tipo);
+        }
+        if (valorRaw == null || valorRaw.trim().length() < 2) {
+            throw new RegraNegocioException("Informe um valor válido com pelo menos 2 caracteres");
+        }
+        String valor = valorRaw.trim();
+        if (valor.length() > 120) {
+            valor = valor.substring(0, 120);
+        }
+        if (opcaoVeiculoRepository.existsByTipoAndValorIgnoreCase(tipo, valor)) {
+            throw new RegraNegocioException("Esta opção já está cadastrada: " + valor);
+        }
+        OpcaoVeiculo salva = opcaoVeiculoRepository.save(new OpcaoVeiculo(tipo, valor));
+        return salva.getValor();
+    }
+
+    @Transactional
     public MontadoraComModelosDTO.ModeloResumoDTO criarModeloVeiculo(Long montadoraId, String nomeModelo) {
         if (nomeModelo == null || nomeModelo.trim().length() < 2) {
             throw new RegraNegocioException("Informe o nome do modelo do veículo");
@@ -269,14 +340,15 @@ public class ProdutoService {
                 }
             }
         }
-        String capa = request.image() != null && !request.image().isBlank() ? request.image().trim() : null;
-        if (capa != null && !galeria.contains(capa)) {
-            galeria.add(0, capa);
-        } else if (capa == null && !galeria.isEmpty()) {
-            capa = galeria.get(0);
+        String capa = !galeria.isEmpty()
+                ? galeria.get(0)
+                : (request.image() != null && !request.image().isBlank() ? request.image().trim() : null);
+        if (capa != null && galeria.isEmpty()) {
+            galeria.add(capa);
         }
         produto.setImage(capa);
-        produto.setImages(galeria);
+        produto.getImages().clear();
+        produto.getImages().addAll(galeria);
         produto.setCategory(categoria);
 
         List<ProdutoSpec> novasSpecs = new ArrayList<>();
@@ -288,7 +360,8 @@ public class ProdutoService {
                 }
             }
         }
-        produto.setSpecs(novasSpecs);
+        produto.getSpecs().clear();
+        produto.getSpecs().addAll(novasSpecs);
 
         if (request.compatibilidades() != null) {
             produto.limparCompatibilidades();
@@ -306,9 +379,20 @@ public class ProdutoService {
                 compatibilidade.setModelo(modelo);
                 compatibilidade.setAnoInicio(c.anoInicio());
                 compatibilidade.setAnoFim(c.anoFim());
+                compatibilidade.setMotorizacao(limparOpcional(c.motorizacao(), 120));
+                compatibilidade.setVersao(limparOpcional(c.versao(), 120));
+                compatibilidade.setObservacoesTecnicas(limparOpcional(c.observacoesTecnicas(), 250));
                 produto.adicionarCompatibilidade(compatibilidade);
             }
         }
+    }
+
+    private String limparOpcional(String valor, int maxLen) {
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+        String limpo = valor.trim();
+        return limpo.length() > maxLen ? limpo.substring(0, maxLen) : limpo;
     }
 
     private String normalizarSlug(String slugInformado, String nome) {
@@ -336,7 +420,10 @@ public class ProdutoService {
                         c.getModelo().getMontadora().getName(),
                         c.getModelo().getNome(),
                         c.getAnoInicio(),
-                        c.getAnoFim()))
+                        c.getAnoFim(),
+                        c.getMotorizacao(),
+                        c.getVersao(),
+                        c.getObservacoesTecnicas()))
                 .toList();
 
         List<String> imagensDTO = (p.getImages() != null && !p.getImages().isEmpty())

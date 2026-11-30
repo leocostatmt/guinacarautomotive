@@ -176,11 +176,31 @@ export default function ProductDetail() {
               <div className="product-detail-compat">
                 <h3>Aplicações / Compatibilidade com veículos</h3>
                 {compatList.length > 0 ? (
-                  <div className="product-detail-compat-tags">
+                  <div className="product-detail-compat-list">
                     {compatList.map((c, idx) => (
-                      <span key={`${c.modeloId}-${idx}`} className="mono">
-                        {c.montadora} {c.modelo} ({c.anoInicio}–{c.anoFim || 'Atual'})
-                      </span>
+                      <div key={`${c.modeloId}-${idx}`} className="product-detail-compat-card">
+                        <div className="product-detail-compat-head">
+                          <strong>
+                            {c.montadora} {c.modelo}
+                          </strong>
+                          <span className="product-detail-compat-year mono">
+                            {c.anoInicio}–{c.anoFim || 'Atual'}
+                          </span>
+                        </div>
+                        {(c.motorizacao || c.versao || c.observacoesTecnicas) && (
+                          <div className="product-detail-compat-meta">
+                            {c.motorizacao && (
+                              <span className="compat-meta-pill mono">Motor: {c.motorizacao}</span>
+                            )}
+                            {c.versao && (
+                              <span className="compat-meta-pill mono">Versão: {c.versao}</span>
+                            )}
+                            {c.observacoesTecnicas && (
+                              <span className="compat-meta-obs">{c.observacoesTecnicas}</span>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     ))}
                   </div>
                 ) : (

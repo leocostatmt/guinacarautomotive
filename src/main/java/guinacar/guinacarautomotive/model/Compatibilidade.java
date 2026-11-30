@@ -11,12 +11,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 /**
- * "Ficha de aplicação" de uma peça: para qual modelo de veículo ela serve,
- * e em qual faixa de anos (ex.: Onix, 2019 a 2023). anoFim nulo significa
- * "ainda em produção / compatível com o ano atual em diante".
- *
- * Um Produto pode ter várias Compatibilidades (ex.: a mesma pastilha de
- * freio serve para Onix 2019-2023 E para Prisma 2013-2020).
+ * "Ficha de aplicação" completa de uma peça: montadora + modelo + faixa de anos +
+ * motorização/código do motor + versão/acabamento + sistemas e observações técnicas.
  */
 @Entity
 @Table(name = "compatibilidades")
@@ -40,6 +36,15 @@ public class Compatibilidade {
     // Nulo = compatível também com anos futuros (modelo ainda em produção)
     @Column(name = "ano_fim")
     private Integer anoFim;
+
+    @Column(name = "motorizacao", length = 120)
+    private String motorizacao;
+
+    @Column(name = "versao", length = 120)
+    private String versao;
+
+    @Column(name = "observacoes_tecnicas", length = 250)
+    private String observacoesTecnicas;
 
     public Compatibilidade() {
     }
@@ -82,5 +87,29 @@ public class Compatibilidade {
 
     public void setAnoFim(Integer anoFim) {
         this.anoFim = anoFim;
+    }
+
+    public String getMotorizacao() {
+        return motorizacao;
+    }
+
+    public void setMotorizacao(String motorizacao) {
+        this.motorizacao = motorizacao;
+    }
+
+    public String getVersao() {
+        return versao;
+    }
+
+    public void setVersao(String versao) {
+        this.versao = versao;
+    }
+
+    public String getObservacoesTecnicas() {
+        return observacoesTecnicas;
+    }
+
+    public void setObservacoesTecnicas(String observacoesTecnicas) {
+        this.observacoesTecnicas = observacoesTecnicas;
     }
 }

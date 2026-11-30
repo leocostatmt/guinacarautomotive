@@ -3,6 +3,7 @@ package guinacar.guinacarautomotive.controller;
 import guinacar.guinacarautomotive.dto.common.PageResponse;
 import guinacar.guinacarautomotive.dto.produto.CategoriaResumoDTO;
 import guinacar.guinacarautomotive.dto.produto.MontadoraComModelosDTO;
+import guinacar.guinacarautomotive.dto.produto.OpcoesAplicacaoDTO;
 import guinacar.guinacarautomotive.dto.produto.ProdutoDTO;
 import guinacar.guinacarautomotive.dto.produto.ProdutoRequest;
 import guinacar.guinacarautomotive.service.ProdutoService;
@@ -57,6 +58,12 @@ public class AdminProdutoController {
         return ResponseEntity.ok(produtoService.listarMontadorasComModelos());
     }
 
+    @PostMapping("/montadoras")
+    public ResponseEntity<MontadoraComModelosDTO> criarMontadora(@RequestBody Map<String, String> body) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(produtoService.criarMontadora(body.get("nome")));
+    }
+
     @PostMapping("/montadoras/{montadoraId}/modelos")
     public ResponseEntity<MontadoraComModelosDTO.ModeloResumoDTO> criarModelo(
             @PathVariable("montadoraId") Long montadoraId,
@@ -64,6 +71,17 @@ public class AdminProdutoController {
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(produtoService.criarModeloVeiculo(montadoraId, body.get("nome")));
+    }
+
+    @GetMapping("/aplicacoes/opcoes")
+    public ResponseEntity<OpcoesAplicacaoDTO> listarOpcoesAplicacao() {
+        return ResponseEntity.ok(produtoService.listarOpcoesAplicacao());
+    }
+
+    @PostMapping("/aplicacoes/opcoes")
+    public ResponseEntity<Map<String, String>> criarOpcaoAplicacao(@RequestBody Map<String, String> body) {
+        String valor = produtoService.criarOpcaoAplicacao(body.get("tipo"), body.get("valor"));
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("valor", valor));
     }
 
     @PostMapping("/produtos")

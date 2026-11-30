@@ -659,6 +659,10 @@
   max-width: 780px;
 }
 
+.admin-modal-xl {
+  max-width: 880px;
+}
+
 .product-modal-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -751,8 +755,17 @@
 
 .upload-gallery {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
   gap: 12px;
+}
+
+.photo-order-hint {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.photo-order-hint strong {
+  color: var(--white);
 }
 
 .upload-thumb-card {
@@ -763,35 +776,103 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  cursor: grab;
+  transition: border-color 0.16s ease, transform 0.16s ease, opacity 0.16s ease;
+}
+
+.upload-thumb-card:active {
+  cursor: grabbing;
 }
 
 .upload-thumb-card.is-cover {
   border-color: var(--red);
 }
 
+.upload-thumb-card.is-dragging {
+  opacity: 0.45;
+  transform: scale(0.97);
+}
+
+.upload-thumb-card.is-drop-target {
+  border-color: #4ade80;
+  box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.35);
+}
+
+.upload-thumb-media {
+  position: relative;
+}
+
 .upload-thumb-card img {
   width: 100%;
   aspect-ratio: 4 / 3;
   object-fit: cover;
+  display: block;
 }
 
-.upload-cover-badge {
+.upload-pos-badge {
   position: absolute;
   top: 6px;
   left: 6px;
-  background: var(--red);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(11, 11, 12, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   color: var(--white);
   font-size: 0.64rem;
+  font-weight: 700;
   text-transform: uppercase;
-  padding: 2px 7px;
+  padding: 3px 7px;
   border-radius: 2px;
+}
+
+.upload-pos-badge.is-cover {
+  background: var(--red);
+  border-color: var(--red);
+}
+
+.upload-order-bar {
+  padding: 7px 8px 0;
+}
+
+.upload-pos-select {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--white);
+  border-radius: 4px;
+  padding: 5px 8px;
+  font-size: 0.72rem;
+  outline: none;
+}
+
+.upload-pos-select:focus {
+  border-color: var(--red);
 }
 
 .upload-thumb-actions {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 6px;
-  padding: 8px;
+  padding: 7px 8px 8px;
+}
+
+.upload-move-btns {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.inline-add-row {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.inline-add-row input {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .quick-specs-bar {

@@ -209,6 +209,68 @@
   font-size: 0.75rem;
 }
 
+.product-detail-compat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 28px;
+}
+
+.product-detail-compat-card {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.product-detail-compat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.product-detail-compat-head strong {
+  font-size: 0.9rem;
+  color: var(--white);
+}
+
+.product-detail-compat-year {
+  font-size: 0.74rem;
+  color: var(--red);
+  background: rgba(224, 18, 42, 0.14);
+  border: 1px solid rgba(224, 18, 42, 0.35);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.product-detail-compat-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.compat-meta-pill {
+  font-size: 0.72rem;
+  color: var(--white);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+  padding: 2px 8px;
+  border-radius: 3px;
+}
+
+.compat-meta-obs {
+  font-size: 0.76rem;
+  color: var(--gray);
+  width: 100%;
+  margin-top: 2px;
+}
+
 .product-detail-buy {
   display: flex;
   flex-wrap: wrap;

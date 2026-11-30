@@ -9,5 +9,9 @@ public interface MontadoraRepository extends JpaRepository<Montadora, Long> {
 
     Optional<Montadora> findBySlug(String slug);
 
+    Optional<Montadora> findByNameIgnoreCase(String name);
+
     boolean existsBySlug(String slug);
+
+    boolean existsByNameIgnoreCase(String name);
 }

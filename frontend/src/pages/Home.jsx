@@ -1,6 +1,12 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { motion, AnimatePresence } from 'framer-motion'
+import {
+  motion,
+  AnimatePresence,
+  useScroll,
+  useTransform,
+  useReducedMotion,
+} from 'framer-motion'
 import {
   FaShippingFast,
   FaCertificate,
@@ -16,6 +22,14 @@ import {
 } from 'react-icons/fa'
 import ProductCard from '../components/ProductCard'
 import ProductCardSkeleton from '../components/ProductCardSkeleton'
+import {
+  EDITORIAL_EASE,
+  ScrollProgressBar,
+  Reveal,
+  RevealAccentLine,
+  ParallaxImage,
+  AnimatedCounter,
+} from '../components/ScrollMotion'
 import { fetchCatalogProducts } from '../services/productsApi'
 import { categories } from '../data/categories'
 import { brands } from '../data/brands'
@@ -72,8 +86,8 @@ const HERO_SLIDES = [
       'Seu carro não pode ficar parado. Despacho ágil, embalagem reforçada e frete grátis nas compras acima de R$ 300.',
     primaryCta: { label: 'Comprar Agora', to: '/catalogo' },
     secondaryCta: { label: 'Explorar Marcas', to: '/marcas' },
-    image: '/images/hero/hero-gt3-road.jpg',
-    imageAlt: 'Porsche 911 GT3 RS branco com capô de carbono e rodas vermelhas na estrada',
+    image: '/images/hero/hero-envio-full.jpg',
+    imageAlt: 'Van de entrega expressa GuinaCar com turbina em alta velocidade na rodovia',
     badge: 'DESPACHO ÁGIL',
   },
   {
@@ -111,7 +125,7 @@ const SHOWCASE_TILES = [
     title: 'Suspensão & Direção',
     desc: 'Amortecedores pressurizados e componentes de alta carga.',
     to: '/categorias/suspensao',
-    image: '/images/hero/hero-gt3-garage.jpg',
+    image: '/images/hero/hero-suspension-sistem.jpg',
   },
 ]
 
@@ -143,14 +157,45 @@ const PILLARS = [
 ]
 
 const MANIFESTO_STATS = [
-  { value: '15+', label: 'Montadoras atendidas' },
-  { value: '100%', label: 'Peças com garantia' },
-  { value: '24H', label: 'Despacho agilizado' },
-  { value: 'BR', label: 'Entrega nacional' },
+  {
+    to: 15,
+    suffix: '+',
+    tag: 'OEM',
+    label: 'Montadoras atendidas',
+    gauge: 0.9,
+    duration: 1.5,
+  },
+  {
+    to: 100,
+    suffix: '%',
+    tag: 'GARANTIA',
+    label: 'Peças com garantia',
+    gauge: 1,
+    duration: 1.85,
+  },
+  {
+    to: 24,
+    suffix: 'H',
+    tag: 'FULL',
+    label: 'Despacho agilizado',
+    gauge: 0.88,
+    duration: 1.65,
+  },
+  {
+    to: 27,
+    suffix: ' UF',
+    tag: 'BRASIL',
+    label: 'Entrega nacional (BR)',
+    gauge: 1,
+    duration: 1.75,
+  },
 ]
 
 export default function Home() {
   const navigate = useNavigate()
+  const heroRef = useRef(null)
+  const prefersReduced = useReducedMotion()
+
   const [loading, setLoading] = useState(true)
   const [featured, setFeatured] = useState([])
   const [activeSlide, setActiveSlide] = useState(0)
@@ -160,6 +205,15 @@ export default function Home() {
   const [finderBrand, setFinderBrand] = useState('')
   const [finderCategory, setFinderCategory] = useState('')
   const [finderTerm, setFinderTerm] = useState('')
+
+  // Parallax cinematográfico de saída do Hero (GPU-only, zero re-renders)
+  const { scrollYProgress: heroScroll } = useScroll({
+    target: heroRef,
+    offset: ['start start', 'end start'],
+  })
+  const heroStageY = useTransform(heroScroll, [0, 1], [0, 48])
+  const heroStageOpacity = useTransform(heroScroll, [0, 0.85], [1, 0.35])
+  const heroMediaY = useTransform(heroScroll, [0, 1], ['0%', '6%'])
 
   useEffect(() => {
     let active = true
@@ -210,14 +264,25 @@ export default function Home() {
 
   return (
     <div className="page home">
+      {/* Linha de progresso de rolagem fixa sob a Navbar */}
+      <ScrollProgressBar />
+
       {/* 1. HERO CARROSSEL CINEMATOGRÁFICO (8s) */}
-      <section className="hero-carousel" aria-label="Destaques GuinaCar Autopeças">
-        <div className="hero-media-clip" aria-hidden="true">
+      <section
+        ref={heroRef}
+        className="hero-carousel"
+        aria-label="Destaques GuinaCar Autopeças"
+      >
+        <motion.div
+          className="hero-media-clip"
+          style={prefersReduced ? undefined : { y: heroMediaY }}
+          aria-hidden="true"
+        >
           <AnimatePresence mode="sync">
             <motion.div
               key={current.id}
               className="hero-slide-bg"
-              initial={{ opacity: 0, scale: 1.08 }}
+              initial={{ opacity: 0, scale: prefersReduced ? 1 : 1.07 }}
               animate={{ opacity: 1, scale: 1.01 }}
               exit={{ opacity: 0 }}
               transition={{
@@ -228,11 +293,14 @@ export default function Home() {
               <img src={current.image} alt={current.imageAlt} />
             </motion.div>
           </AnimatePresence>
-        </div>
+        </motion.div>
 
         <div className="hero-vignette" aria-hidden="true" />
 
-        <div className="container hero-stage">
+        <motion.div
+          className="container hero-stage"
+          style={prefersReduced ? undefined : { y: heroStageY, opacity: heroStageOpacity }}
+        >
           <div className="hero-inner">
             <AnimatePresence mode="wait">
               <motion.div
@@ -240,7 +308,7 @@ export default function Home() {
                 initial={{ opacity: 0, y: 26 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -16 }}
-                transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                transition={{ duration: 0.6, ease: EDITORIAL_EASE }}
               >
                 <div className="hero-eyebrow-row">
                   <span className="hero-eyebrow-bar" aria-hidden="true" />
@@ -328,23 +396,24 @@ export default function Home() {
               </div>
             </div>
           </div>
-        </div>
+        </motion.div>
       </section>
 
-      {/* 2. DESTAQUES VISUAIS EM 3 COLUNAS (ESTILO TEASERS PORSCHE) */}
+      {/* 2. DESTAQUES VISUAIS EM 3 COLUNAS (ESTILO TEASERS PORSCHE / BMW) */}
       <section className="landing-section">
         <div className="container">
           <div className="landing-tiles-grid">
             {SHOWCASE_TILES.map((tile, i) => (
-              <motion.div
+              <Reveal
                 key={tile.title}
-                initial={{ opacity: 0, y: 24 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.3 }}
-                transition={{ duration: 0.45, delay: i * 0.08 }}
+                y={40}
+                scale={0.97}
+                delay={i * 0.1}
+                duration={0.78}
+                amount={0.2}
               >
                 <Link to={tile.to} className="landing-tile">
-                  <img src={tile.image} alt={tile.title} loading="lazy" />
+                  <img src={tile.image} alt={tile.title} loading="lazy" decoding="async" />
                   <div className="landing-tile-overlay" aria-hidden="true" />
                   <div className="landing-tile-body">
                     <span className="eyebrow">{tile.eyebrow}</span>
@@ -355,113 +424,128 @@ export default function Home() {
                     </span>
                   </div>
                 </Link>
-              </motion.div>
+              </Reveal>
             ))}
           </div>
         </div>
       </section>
 
-      {/* 3. ENCONTRE A PEÇA PARA O SEU VEÍCULO (BLOCO SPLIT EDITORIAL) */}
+      {/* 3. ENCONTRE A PEÇA PARA O SEU VEÍCULO (BLOCO SPLIT EDITORIAL COM PARALLAX) */}
       <section className="landing-section">
         <div className="container">
-          <motion.div
-            className="finder-block panel"
-            initial={{ opacity: 0, y: 24 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: 0.5 }}
-          >
-            <div className="finder-content">
-              <span className="eyebrow">Busca Inteligente · Compatibilidade</span>
-              <h2 className="finder-title">Encontre a peça exata para o seu carro.</h2>
-              <p className="finder-desc">
-                Filtre por montadora, sistema do veículo ou nome da peça e veja imediatamente os
-                componentes compatíveis em estoque.
-              </p>
-
-              <form className="finder-form" onSubmit={handleFinderSubmit}>
-                <div className="form-field">
-                  <label htmlFor="finder-term">Peça ou fabricante</label>
-                  <input
-                    id="finder-term"
-                    type="text"
-                    placeholder="Ex: Pastilha de freio, Farol, Bosch..."
-                    value={finderTerm}
-                    onChange={(e) => setFinderTerm(e.target.value)}
-                  />
+          <Reveal y={36} scale={0.985} duration={0.8} amount={0.18}>
+            <div className="finder-block panel">
+              <div className="finder-content">
+                <div className="section-eyebrow-line">
+                  <RevealAccentLine />
+                  <span className="eyebrow">Busca Inteligente · Compatibilidade</span>
                 </div>
+                <h2 className="finder-title">Encontre a peça exata para o seu carro.</h2>
+                <p className="finder-desc">
+                  Filtre por montadora, sistema do veículo ou nome da peça e veja imediatamente os
+                  componentes compatíveis em estoque.
+                </p>
 
-                <div className="finder-row">
+                <form className="finder-form" onSubmit={handleFinderSubmit}>
                   <div className="form-field">
-                    <label htmlFor="finder-brand">Montadora</label>
-                    <select
-                      id="finder-brand"
-                      value={finderBrand}
-                      onChange={(e) => setFinderBrand(e.target.value)}
-                    >
-                      <option value="">Todas as marcas</option>
-                      {brands.map((b) => (
-                        <option key={b.slug} value={b.slug}>
-                          {b.name}
-                        </option>
-                      ))}
-                    </select>
+                    <label htmlFor="finder-term">Peça ou fabricante</label>
+                    <input
+                      id="finder-term"
+                      type="text"
+                      placeholder="Ex: Pastilha de freio, Farol, Bosch..."
+                      value={finderTerm}
+                      onChange={(e) => setFinderTerm(e.target.value)}
+                    />
                   </div>
 
-                  <div className="form-field">
-                    <label htmlFor="finder-cat">Categoria</label>
-                    <select
-                      id="finder-cat"
-                      value={finderCategory}
-                      onChange={(e) => setFinderCategory(e.target.value)}
-                    >
-                      <option value="">Todas as categorias</option>
-                      {categories.map((c) => (
-                        <option key={c.slug} value={c.slug}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="finder-row">
+                    <div className="form-field">
+                      <label htmlFor="finder-brand">Montadora</label>
+                      <select
+                        id="finder-brand"
+                        value={finderBrand}
+                        onChange={(e) => setFinderBrand(e.target.value)}
+                      >
+                        <option value="">Todas as marcas</option>
+                        {brands.map((b) => (
+                          <option key={b.slug} value={b.slug}>
+                            {b.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="form-field">
+                      <label htmlFor="finder-cat">Categoria</label>
+                      <select
+                        id="finder-cat"
+                        value={finderCategory}
+                        onChange={(e) => setFinderCategory(e.target.value)}
+                      >
+                        <option value="">Todas as categorias</option>
+                        {categories.map((c) => (
+                          <option key={c.slug} value={c.slug}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
-                </div>
 
-                <button type="submit" className="btn btn-primary finder-submit">
-                  <FaSearch /> Buscar Peças Compatíveis
-                </button>
-              </form>
-            </div>
+                  <button type="submit" className="btn btn-primary finder-submit">
+                    <FaSearch /> Buscar Peças Compatíveis
+                  </button>
+                </form>
+              </div>
 
-            <div className="finder-media">
-              <img
-                src="/images/hero/hero-gt3-side-profile.jpg"
-                alt="Porsche 911 GT3 RS perfil lateral"
-                loading="lazy"
+              <ParallaxImage
+                src="/images/hero/hero-v12-ferrari.jpeg"
+                alt="Motor V12 Ferrari de alta performance"
+                wrapperClassName="finder-media"
+                yRange={['-8%', '8%']}
+                scaleRange={[1.12, 1.03]}
               />
             </div>
-          </motion.div>
+          </Reveal>
         </div>
       </section>
 
       {/* 4. PRODUTOS EM DESTAQUE (CATÁLOGO AO VIVO) */}
       <section className="landing-section">
         <div className="container">
-          <div className="landing-section-head">
-            <div>
-              <span className="eyebrow">Selecionados para você</span>
-              <h2 className="section-heading">Produtos em destaque</h2>
-              <p className="section-sub" style={{ marginBottom: 0 }}>
-                Os itens mais procurados da nossa loja, prontos para envio imediato.
-              </p>
+          <Reveal y={28} duration={0.7} amount={0.25}>
+            <div className="landing-section-head">
+              <div>
+                <div className="section-eyebrow-line">
+                  <RevealAccentLine />
+                  <span className="eyebrow">Selecionados para você</span>
+                </div>
+                <h2 className="section-heading">Produtos em destaque</h2>
+                <p className="section-sub" style={{ marginBottom: 0 }}>
+                  Os itens mais procurados da nossa loja, prontos para envio imediato.
+                </p>
+              </div>
+              <Link to="/catalogo" className="btn btn-outline">
+                Ver catálogo completo <FaArrowRight />
+              </Link>
             </div>
-            <Link to="/catalogo" className="btn btn-outline">
-              Ver catálogo completo <FaArrowRight />
-            </Link>
-          </div>
+          </Reveal>
 
           <div className="grid-auto">
             {loading
               ? Array.from({ length: 8 }).map((_, i) => <ProductCardSkeleton key={i} />)
-              : featured.map((product) => <ProductCard key={product.id} product={product} />)}
+              : featured.map((product, i) => (
+                <Reveal
+                  key={product.id}
+                  className="product-reveal-item"
+                  y={28}
+                  delay={Math.min(i * 0.055, 0.35)}
+                  duration={0.62}
+                  amount={0.12}
+                >
+                  <ProductCard product={product} />
+                </Reveal>
+              ))}
           </div>
         </div>
       </section>
@@ -469,30 +553,45 @@ export default function Home() {
       {/* 5. DESCUBRA A EXPERIÊNCIA GUINACAR (PILARES NUMERADOS) */}
       <section className="landing-section landing-pillars-section">
         <div className="container">
-          <div className="landing-section-head">
-            <div>
-              <span className="eyebrow">Padrão GuinaCar</span>
-              <h2 className="section-heading">Por que escolher a GuinaCar</h2>
+          <Reveal y={26} duration={0.7} amount={0.25}>
+            <div className="landing-section-head">
+              <div>
+                <div className="section-eyebrow-line">
+                  <RevealAccentLine />
+                  <span className="eyebrow">Padrão GuinaCar</span>
+                </div>
+                <h2 className="section-heading">Por que escolher a GuinaCar</h2>
+              </div>
             </div>
-          </div>
+          </Reveal>
 
           <div className="highlights-grid">
             {PILLARS.map((p, i) => (
-              <motion.div
+              <Reveal
                 key={p.title}
-                className="highlight-card panel"
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.35 }}
-                transition={{ duration: 0.4, delay: i * 0.08 }}
+                y={34}
+                delay={i * 0.09}
+                duration={0.7}
+                amount={0.2}
+                className="highlight-card-wrap"
               >
-                <div className="highlight-top">
-                  <div className="highlight-icon">{p.icon}</div>
-                  <span className="highlight-num mono">{p.num}</span>
+                <div className="highlight-card panel">
+                  <motion.span
+                    className="highlight-top-rule"
+                    initial={prefersReduced ? false : { scaleX: 0 }}
+                    whileInView={{ scaleX: 1 }}
+                    viewport={{ once: true, amount: 0.35 }}
+                    transition={{ duration: 0.8, delay: 0.15 + i * 0.09, ease: EDITORIAL_EASE }}
+                    aria-hidden="true"
+                  />
+                  <div className="highlight-top">
+                    <div className="highlight-icon">{p.icon}</div>
+                    <span className="highlight-num mono">{p.num}</span>
+                  </div>
+                  <h3 className="highlight-title">{p.title}</h3>
+                  <p>{p.text}</p>
                 </div>
-                <h3 className="highlight-title">{p.title}</h3>
-                <p>{p.text}</p>
-              </motion.div>
+              </Reveal>
             ))}
           </div>
         </div>
@@ -501,73 +600,127 @@ export default function Home() {
       {/* 6. MONTADORAS ATENDIDAS */}
       <section className="landing-section">
         <div className="container">
-          <div className="landing-section-head">
-            <div>
-              <span className="eyebrow">Compatibilidade multimarcas</span>
-              <h2 className="section-heading">Peças para as principais montadoras</h2>
+          <Reveal y={26} duration={0.7} amount={0.25}>
+            <div className="landing-section-head">
+              <div>
+                <div className="section-eyebrow-line">
+                  <RevealAccentLine />
+                  <span className="eyebrow">Compatibilidade multimarcas</span>
+                </div>
+                <h2 className="section-heading">Peças para as principais montadoras</h2>
+              </div>
+              <Link to="/marcas" className="btn btn-outline">
+                Todas as marcas <FaArrowRight />
+              </Link>
             </div>
-            <Link to="/marcas" className="btn btn-outline">
-              Todas as marcas <FaArrowRight />
-            </Link>
-          </div>
+          </Reveal>
 
           <div className="brands-strip">
-            {brands.slice(0, 12).map((b) => (
-              <Link key={b.slug} to={`/marcas/${b.slug}`} className="brand-pill">
-                <span>{b.name}</span>
-                <FaArrowRight />
-              </Link>
+            {brands.slice(0, 12).map((b, i) => (
+              <Reveal
+                key={b.slug}
+                y={18}
+                delay={Math.min(i * 0.035, 0.36)}
+                duration={0.5}
+                amount={0.15}
+              >
+                <Link to={`/marcas/${b.slug}`} className="brand-pill">
+                  <span>{b.name}</span>
+                  <FaArrowRight />
+                </Link>
+              </Reveal>
             ))}
           </div>
         </div>
       </section>
 
-      {/* 7. MANIFESTO EDITORIAL / BANNER FINAL FULL-BLEED */}
+      {/* 7. MANIFESTO EDITORIAL / BANNER FINAL FULL-BLEED COM CONTADORES ANIMADOS */}
       <section className="manifesto-banner">
-        <img
+        <ParallaxImage
           src="/images/hero/hero-gt3-rear-glow.jpg"
           alt="Traseira Porsche 911 GT3 RS"
+          wrapperClassName="manifesto-bg-wrap"
           className="manifesto-bg"
-          loading="lazy"
+          yRange={['-9%', '9%']}
+          scaleRange={[1.14, 1.04]}
         />
         <div className="manifesto-overlay" aria-hidden="true" />
+
         <div className="container manifesto-inner">
-          <motion.div
-            className="manifesto-copy"
-            initial={{ opacity: 0, y: 22 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.35 }}
-            transition={{ duration: 0.5 }}
-          >
-            <span className="eyebrow">Desde a garagem até a estrada</span>
-            <h2 className="manifesto-title">
-              A paixão por carros move cada peça que entregamos.
-            </h2>
-            <p className="manifesto-text">
-              Não vendemos apenas autopeças — cuidamos do desempenho, da segurança e da longevidade
-              do seu veículo com transparência, precisão técnica e atendimento humano de verdade.
-            </p>
-            <div className="manifesto-actions">
-              <Link to="/catalogo" className="btn btn-primary hero-cta">
-                Explorar Catálogo
-              </Link>
-              <a
-                href="https://wa.me/5511998158461?text=Ol%C3%A1!%20Gostaria%20de%20ajuda%20de%20um%20especialista%20da%20GuinaCar."
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-outline hero-cta-secondary"
-              >
-                <FaWhatsapp /> Falar com Especialista
-              </a>
-            </div>
-          </motion.div>
+          <div className="manifesto-copy">
+            <Reveal y={24} duration={0.7} amount={0.25}>
+              <div className="section-eyebrow-line">
+                <RevealAccentLine />
+                <span className="eyebrow">Desde a garagem até a estrada</span>
+              </div>
+            </Reveal>
+
+            <Reveal y={32} delay={0.08} duration={0.8} amount={0.25}>
+              <h2 className="manifesto-title">
+                A paixão por carros move cada peça que entregamos.
+              </h2>
+            </Reveal>
+
+            <Reveal y={24} delay={0.16} duration={0.75} amount={0.25}>
+              <p className="manifesto-text">
+                Não vendemos apenas autopeças — cuidamos do desempenho, da segurança e da longevidade
+                do seu veículo com transparência, precisão técnica e atendimento humano de verdade.
+              </p>
+            </Reveal>
+
+            <Reveal y={20} delay={0.24} duration={0.7} amount={0.25}>
+              <div className="manifesto-actions">
+                <Link to="/catalogo" className="btn btn-primary hero-cta">
+                  Explorar Catálogo
+                </Link>
+                <a
+                  href="https://wa.me/5511998158461?text=Ol%C3%A1!%20Gostaria%20de%20ajuda%20de%20um%20especialista%20da%20GuinaCar."
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-outline hero-cta-secondary"
+                >
+                  <FaWhatsapp /> Falar com Especialista
+                </a>
+              </div>
+            </Reveal>
+          </div>
 
           <div className="manifesto-stats">
-            {MANIFESTO_STATS.map((s) => (
-              <div key={s.label} className="manifesto-stat">
-                <strong className="mono">{s.value}</strong>
-                <span>{s.label}</span>
-              </div>
+            {MANIFESTO_STATS.map((s, i) => (
+              <motion.div
+                key={s.label}
+                className="manifesto-stat"
+                initial={prefersReduced ? false : { opacity: 0, y: 30, scale: 0.96 }}
+                whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                viewport={{ once: true, amount: 0.3 }}
+                transition={{ duration: 0.72, delay: i * 0.11, ease: EDITORIAL_EASE }}
+              >
+                <div className="manifesto-stat-top">
+                  <strong className="mono">
+                    <AnimatedCounter
+                      to={s.to}
+                      suffix={s.suffix}
+                      duration={s.duration}
+                      delay={0.12 + i * 0.12}
+                    />
+                  </strong>
+                  <span className="manifesto-stat-tag mono">{s.tag}</span>
+                </div>
+                <span className="manifesto-stat-label">{s.label}</span>
+                <div className="manifesto-stat-gauge" aria-hidden="true">
+                  <motion.span
+                    className="manifesto-stat-gauge-fill"
+                    initial={prefersReduced ? false : { scaleX: 0 }}
+                    whileInView={{ scaleX: s.gauge }}
+                    viewport={{ once: true, amount: 0.35 }}
+                    transition={{
+                      duration: s.duration,
+                      delay: 0.12 + i * 0.12,
+                      ease: EDITORIAL_EASE,
+                    }}
+                  />
+                </div>
+              </motion.div>
             ))}
           </div>
         </div>

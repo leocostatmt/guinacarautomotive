@@ -193,11 +193,15 @@ export default function Footer() {
           <span className="mono">CNPJ 24.642.205/0001-39</span>
         </div>
 
-        {/* 5. Assinatura Monumental GuinaCar (Inspirada no Wordmark da Porsche) */}
-        <div className="container footer-wordmark-wrap" aria-hidden="true">
-          <div className="footer-wordmark">
-            GUINA<span>CAR</span>
-          </div>
+        {/* 5. Emblema GuinaCar (Pistões Cruzados) */}
+        <div className="container footer-wordmark-wrap">
+          <img
+            src="/images/brand/logo-guinacar-pistons.png"
+            alt="Emblema GuinaCar Automotive"
+            className="footer-emblem-img"
+            loading="lazy"
+            decoding="async"
+          />
         </div>
       </div>
     </footer>

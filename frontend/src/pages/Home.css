@@ -1,6 +1,63 @@
 /* =========================================
    HOME LANDING PAGE — GUINACAR x PORSCHE STYLE
    ========================================= */
+.scroll-telemetry-bar {
+  position: fixed;
+  top: var(--nav-height);
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(224, 18, 42, 0.75) 0%, var(--red) 60%, #ff4d63 100%);
+  transform-origin: left center;
+  z-index: 99;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.section-eyebrow-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.reveal-accent-line {
+  display: inline-block;
+  width: 26px;
+  height: 2px;
+  background: var(--red);
+  transform-origin: left center;
+  will-change: transform;
+}
+
+.parallax-frame {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.parallax-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+.animated-counter {
+  font-variant-numeric: tabular-nums;
+  display: inline-block;
+}
+
+.product-reveal-item {
+  display: flex;
+}
+
+.product-reveal-item > .product-card {
+  width: 100%;
+}
+
 .hero-carousel {
   position: relative;
   min-height: clamp(560px, 86vh, 820px);
@@ -13,10 +70,14 @@
 
 .hero-media-clip {
   position: absolute;
-  inset: 0;
+  top: -7%;
+  left: 0;
+  right: 0;
+  bottom: -2%;
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
+  will-change: transform;
 }
 
 .hero-slide-bg {
@@ -295,6 +356,30 @@
   border: 1px solid var(--line);
   background: var(--surface);
   isolation: isolate;
+  transition: border-color 0.35s ease, transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.landing-tile::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--red);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 3;
+}
+
+.landing-tile:hover {
+  border-color: rgba(224, 18, 42, 0.55);
+  transform: translateY(-4px);
+}
+
+.landing-tile:hover::after {
+  transform: scaleX(1);
 }
 
 .landing-tile img {
@@ -437,14 +522,32 @@
   gap: 20px;
 }
 
+.highlight-card-wrap {
+  height: 100%;
+}
+
 .highlight-card {
+  position: relative;
+  overflow: hidden;
+  height: 100%;
   padding: 28px 22px;
   text-align: left;
-  transition: transform 0.2s ease, border-color 0.2s ease;
+  transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease;
+}
+
+.highlight-top-rule {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--red) 0%, rgba(224, 18, 42, 0.15) 100%);
+  transform-origin: left center;
+  will-change: transform;
 }
 
 .highlight-card:hover {
-  transform: translateY(-4px);
+  transform: translateY(-5px);
   border-color: rgba(224, 18, 42, 0.55);
 }
 
@@ -524,18 +627,24 @@
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  padding-block: 88px;
+  padding-block: 96px;
   border-top: 1px solid var(--line);
 }
 
-.manifesto-bg {
+.manifesto-bg-wrap {
   position: absolute;
-  inset: 0;
+  inset: -8% 0;
+  width: 100%;
+  height: 116%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.manifesto-bg {
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: center center;
-  z-index: 0;
 }
 
 .manifesto-overlay {
@@ -583,27 +692,70 @@
 }
 
 .manifesto-stat {
-  padding: 24px 22px;
-  background: rgba(11, 11, 12, 0.72);
-  backdrop-filter: blur(8px);
+  position: relative;
+  padding: 24px 22px 20px;
+  background: rgba(11, 11, 12, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: var(--radius);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  overflow: hidden;
+  transition: border-color 0.25s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.manifesto-stat:hover {
+  border-color: rgba(224, 18, 42, 0.6);
+  transform: translateY(-3px);
+}
+
+.manifesto-stat-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .manifesto-stat strong {
-  font-size: 2rem;
+  font-size: 2.15rem;
   color: var(--red);
   line-height: 1;
+  letter-spacing: -0.02em;
 }
 
-.manifesto-stat span {
+.manifesto-stat-tag {
+  font-size: 0.64rem;
+  letter-spacing: 0.12em;
+  color: var(--gray-dim);
+  padding: 3px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.manifesto-stat-label {
   font-size: 0.82rem;
   color: var(--gray);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+.manifesto-stat-gauge {
+  margin-top: 6px;
+  width: 100%;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  border-radius: 999px;
+}
+
+.manifesto-stat-gauge-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--red) 0%, #ff4d63 100%);
+  transform-origin: left center;
+  will-change: transform;
 }
 
 /* ---- Responsivo ---- */

@@ -3,6 +3,7 @@ package guinacar.guinacarautomotive.config;
 import guinacar.guinacarautomotive.model.Categoria;
 import guinacar.guinacarautomotive.model.ModeloVeiculo;
 import guinacar.guinacarautomotive.model.Montadora;
+import guinacar.guinacarautomotive.model.OpcaoVeiculo;
 import guinacar.guinacarautomotive.model.Produto;
 import guinacar.guinacarautomotive.model.ProdutoSpec;
 import guinacar.guinacarautomotive.model.Role;
@@ -10,6 +11,7 @@ import guinacar.guinacarautomotive.model.Usuario;
 import guinacar.guinacarautomotive.repository.CategoriaRepository;
 import guinacar.guinacarautomotive.repository.ModeloVeiculoRepository;
 import guinacar.guinacarautomotive.repository.MontadoraRepository;
+import guinacar.guinacarautomotive.repository.OpcaoVeiculoRepository;
 import guinacar.guinacarautomotive.repository.ProdutoRepository;
 import guinacar.guinacarautomotive.repository.UsuarioRepository;
 import org.slf4j.Logger;
@@ -22,6 +24,8 @@ import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.Statement;
+import java.text.Normalizer;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -33,6 +37,7 @@ public class DataSeeder implements CommandLineRunner {
     private final CategoriaRepository categoriaRepository;
     private final MontadoraRepository montadoraRepository;
     private final ModeloVeiculoRepository modeloVeiculoRepository;
+    private final OpcaoVeiculoRepository opcaoVeiculoRepository;
     private final UsuarioRepository usuarioRepository;
     private final ProdutoRepository produtoRepository;
     private final PasswordEncoder passwordEncoder;
@@ -41,6 +46,7 @@ public class DataSeeder implements CommandLineRunner {
     public DataSeeder(CategoriaRepository categoriaRepository,
                       MontadoraRepository montadoraRepository,
                       ModeloVeiculoRepository modeloVeiculoRepository,
+                      OpcaoVeiculoRepository opcaoVeiculoRepository,
                       UsuarioRepository usuarioRepository,
                       ProdutoRepository produtoRepository,
                       PasswordEncoder passwordEncoder,
@@ -48,6 +54,7 @@ public class DataSeeder implements CommandLineRunner {
         this.categoriaRepository = categoriaRepository;
         this.montadoraRepository = montadoraRepository;
         this.modeloVeiculoRepository = modeloVeiculoRepository;
+        this.opcaoVeiculoRepository = opcaoVeiculoRepository;
         this.usuarioRepository = usuarioRepository;
         this.produtoRepository = produtoRepository;
         this.passwordEncoder = passwordEncoder;
@@ -59,9 +66,10 @@ public class DataSeeder implements CommandLineRunner {
         sincronizarConstraintsEnum();
         if (categoriaRepository.count() == 0) {
             seedCategorias();
-            seedMontadorasEModelos();
-            log.info("Seed de categorias e montadoras executado com sucesso.");
+            log.info("Seed de categorias executado com sucesso.");
         }
+        sincronizarMontadorasEModelos();
+        sincronizarOpcoesAplicacao();
         seedAdminPadrao();
         seedProdutosIniciais();
     }
@@ -200,44 +208,250 @@ public class DataSeeder implements CommandLineRunner {
         return c;
     }
 
-    private void seedMontadorasEModelos() {
-        Map<String, List<String>> montadorasEModelos = Map.ofEntries(
-                Map.entry("Chevrolet", List.of("Onix", "Prisma", "Corsa")),
-                Map.entry("Volkswagen", List.of("Gol", "Polo", "Voyage")),
-                Map.entry("Fiat", List.of("Uno", "Palio", "Argo")),
-                Map.entry("Ford", List.of("Ka", "Fiesta", "EcoSport")),
-                Map.entry("Toyota", List.of("Corolla", "Etios")),
-                Map.entry("Honda", List.of("Civic", "Fit")),
-                Map.entry("Hyundai", List.of("HB20", "Creta")),
-                Map.entry("Renault", List.of("Sandero", "Logan")),
-                Map.entry("Nissan", List.of("March", "Versa")),
-                Map.entry("Jeep", List.of("Renegade", "Compass")),
-                Map.entry("Peugeot", List.of("208", "2008")),
-                Map.entry("Citroën", List.of("C3", "C4")),
-                Map.entry("BMW", List.of("Série 3", "X1")),
-                Map.entry("Mercedes-Benz", List.of("Classe A", "Classe C")),
-                Map.entry("Audi", List.of("A3", "A4"))
+    /**
+     * Sincroniza de forma idempotente as principais montadoras e modelos do mercado brasileiro.
+     * Não duplica registros já existentes e adiciona automaticamente novos modelos em bancos já populados.
+     */
+    private void sincronizarMontadorasEModelos() {
+        Map<String, List<String>> catalogo = new LinkedHashMap<>();
+        catalogo.put("Chevrolet", List.of(
+                "Onix", "Onix Plus", "Prisma", "Corsa", "Celta", "Classic", "Agile", "Cobalt",
+                "Cruze", "Spin", "Tracker", "Montana", "S10", "Trailblazer", "Vectra", "Astra",
+                "Meriva", "Zafira", "Equinox", "Camaro"));
+        catalogo.put("Volkswagen", List.of(
+                "Gol", "Polo", "Virtus", "Voyage", "Fox", "CrossFox", "SpaceFox", "Up!",
+                "Golf", "Jetta", "Nivus", "T-Cross", "Taos", "Tiguan", "Saveiro", "Amarok",
+                "Parati", "Santana", "Passat", "Fusca", "Kombi"));
+        catalogo.put("Fiat", List.of(
+                "Uno", "Palio", "Siena", "Grand Siena", "Strada", "Toro", "Argo", "Cronos",
+                "Mobi", "Pulse", "Fastback", "Punto", "Bravo", "Linea", "Stilo", "Idea",
+                "Doblo", "Fiorino", "Ducato"));
+        catalogo.put("Ford", List.of(
+                "Ka", "Ka Sedan", "Fiesta", "New Fiesta", "Focus", "EcoSport", "Fusion",
+                "Ranger", "Territory", "Bronco Sport", "Maverick", "Edge", "Transit", "Courier"));
+        catalogo.put("Toyota", List.of(
+                "Corolla", "Corolla Cross", "Yaris", "Etios", "Hilux", "SW4", "RAV4",
+                "Camry", "Prius"));
+        catalogo.put("Honda", List.of(
+                "Civic", "City", "Fit", "HR-V", "WR-V", "CR-V", "Accord", "ZR-V"));
+        catalogo.put("Hyundai", List.of(
+                "HB20", "HB20S", "Creta", "Tucson", "ix35", "i30", "Elantra", "Azera",
+                "Santa Fe", "HR"));
+        catalogo.put("Renault", List.of(
+                "Sandero", "Logan", "Kwid", "Duster", "Oroch", "Captur", "Kardian",
+                "Clio", "Megane", "Fluence", "Master", "Kangoo"));
+        catalogo.put("Nissan", List.of(
+                "March", "Versa", "Kicks", "Sentra", "Frontier", "Livina", "Tiida", "X-Trail"));
+        catalogo.put("Jeep", List.of(
+                "Renegade", "Compass", "Commander", "Wrangler", "Grand Cherokee", "Cherokee"));
+        catalogo.put("Peugeot", List.of(
+                "208", "2008", "3008", "308", "408", "206", "207", "307", "Partner", "Boxer", "Expert"));
+        catalogo.put("Citroën", List.of(
+                "C3", "C3 Aircross", "C4", "C4 Cactus", "C4 Lounge", "C4 Pallas", "Basalt",
+                "Aircross", "Berlingo", "Jumper", "Jumpy"));
+        catalogo.put("Mitsubishi", List.of(
+                "L200 Triton", "Pajero Sport", "Pajero TR4", "Outlander", "ASX", "Eclipse Cross", "Lancer"));
+        catalogo.put("Kia", List.of(
+                "Sportage", "Cerato", "Soul", "Picanto", "Sorento", "Seltos", "Stonic", "Bongo"));
+        catalogo.put("BMW", List.of(
+                "Série 1", "Série 2", "Série 3", "Série 4", "Série 5", "X1", "X2", "X3",
+                "X4", "X5", "X6", "Z4", "M3"));
+        catalogo.put("Mercedes-Benz", List.of(
+                "Classe A", "Classe B", "Classe C", "Classe E", "CLA", "GLA", "GLB", "GLC",
+                "GLE", "Sprinter"));
+        catalogo.put("Audi", List.of(
+                "A1", "A3", "A4", "A5", "A6", "Q3", "Q5", "Q7", "Q8", "TT", "RS3"));
+        catalogo.put("Porsche", List.of(
+                "911", "Cayenne", "Macan", "Panamera", "718 Boxster", "718 Cayman", "Taycan"));
+        catalogo.put("Caoa Chery", List.of(
+                "Tiggo 2", "Tiggo 3x", "Tiggo 5x", "Tiggo 7", "Tiggo 8", "Arrizo 6"));
+        catalogo.put("BYD", List.of(
+                "Dolphin", "Dolphin Mini", "Song Plus", "Yuan Plus", "Seal", "King"));
+        catalogo.put("RAM", List.of(
+                "Rampage", "RAM 1500", "RAM 2500", "RAM 3500"));
+        catalogo.put("Volvo", List.of(
+                "XC40", "XC60", "XC90", "EX30", "S60"));
+        catalogo.put("Land Rover", List.of(
+                "Range Rover Evoque", "Discovery Sport", "Defender", "Range Rover Velar"));
+        catalogo.put("Suzuki", List.of(
+                "Jimny", "Jimny Sierra", "Vitara", "S-Cross", "Grand Vitara", "Swift"));
+
+        int novasMontadoras = 0;
+        int novosModelos = 0;
+
+        for (Map.Entry<String, List<String>> entry : catalogo.entrySet()) {
+            String nomeMontadora = entry.getKey();
+            String slug = slugify(nomeMontadora);
+
+            Montadora montadora = montadoraRepository.findBySlug(slug)
+                    .or(() -> montadoraRepository.findByNameIgnoreCase(nomeMontadora))
+                    .orElse(null);
+
+            if (montadora == null) {
+                montadora = new Montadora();
+                montadora.setSlug(slug);
+                montadora.setName(nomeMontadora);
+                montadora = montadoraRepository.save(montadora);
+                novasMontadoras++;
+            }
+
+            for (String nomeModelo : entry.getValue()) {
+                if (!modeloVeiculoRepository.existsByMontadoraIdAndNomeIgnoreCase(montadora.getId(), nomeModelo)) {
+                    ModeloVeiculo modelo = new ModeloVeiculo();
+                    modelo.setMontadora(montadora);
+                    modelo.setNome(nomeModelo);
+                    modeloVeiculoRepository.save(modelo);
+                    novosModelos++;
+                }
+            }
+        }
+
+        if (novasMontadoras > 0 || novosModelos > 0) {
+            log.info("Catálogo automotivo sincronizado: +{} montadora(s), +{} modelo(s).", novasMontadoras, novosModelos);
+        }
+    }
+
+    private void sincronizarOpcoesAplicacao() {
+        List<String> motorizacoes = List.of(
+                "Todas as motorizações",
+                "1.0 8V",
+                "1.0 12V (3 Cilindros)",
+                "1.0 16V",
+                "1.0 Flex",
+                "1.0 Fire / Fire Evo",
+                "1.0 Firefly",
+                "1.0 Turbo (TSI / T-GDI / T200 / CSS)",
+                "1.2 Turbo",
+                "1.3 Firefly",
+                "1.3 Turbo (T270 / TCe)",
+                "1.4 8V",
+                "1.4 Flex (SPE/4 / Fire)",
+                "1.4 Turbo (TSI / T-Jet / Ecotec)",
+                "1.5 16V",
+                "1.5 Flex (i-VTEC / Sigma / Dragon)",
+                "1.5 Turbo",
+                "1.6 8V (EA111 / Zetec)",
+                "1.6 16V (EA211 / MSI / SCe / E.torQ)",
+                "1.6 Turbo (THP / T-GDI)",
+                "1.8 16V (E.torQ / i-VTEC / Ecotec / VVT-i)",
+                "1.8 Turbo",
+                "2.0 16V (Duratec / VVT-i / Nu / Flex)",
+                "2.0 Turbo (TSI / TFSI / TwinPower / Hurricane)",
+                "2.0 Turbodiesel",
+                "2.2 Diesel",
+                "2.4 16V",
+                "2.5 Flex / Diesel",
+                "2.8 Turbodiesel",
+                "3.0 V6",
+                "3.0 Turbo / Biturbo",
+                "3.2 Diesel",
+                "3.6 V6",
+                "4.0 V8",
+                "Híbrido (HEV / PHEV)",
+                "Elétrico (EV)"
         );
 
-        montadorasEModelos.forEach((nomeMontadora, modelos) -> {
-            Montadora montadora = new Montadora();
-            montadora.setSlug(slugify(nomeMontadora));
-            montadora.setName(nomeMontadora);
-            montadora = montadoraRepository.save(montadora);
+        List<String> versoes = List.of(
+                "Todas as versões",
+                "Base / Entrada",
+                "LS",
+                "LT",
+                "LTZ",
+                "Premier",
+                "RS",
+                "Activ",
+                "Midnight",
+                "Joy",
+                "Trend / Trendline",
+                "Comfortline",
+                "Highline",
+                "GTS",
+                "GTI",
+                "R-Line",
+                "Robust",
+                "Track",
+                "Drive",
+                "Trekking",
+                "Way",
+                "Attractive",
+                "Essence",
+                "Precision",
+                "Sporting",
+                "Volcano",
+                "Ranch",
+                "Ultra",
+                "GLi",
+                "XEi",
+                "Altis",
+                "GR-Sport",
+                "LX",
+                "EX",
+                "EXL",
+                "Touring",
+                "Sport",
+                "Limited",
+                "Longitude",
+                "Trailhawk",
+                "Cabine Simples",
+                "Cabine Estendida",
+                "Cabine Dupla",
+                "Hatch",
+                "Sedan",
+                "SUV",
+                "SW / Perua",
+                "Furgão / Van"
+        );
 
-            for (String nomeModelo : modelos) {
-                ModeloVeiculo modelo = new ModeloVeiculo();
-                modelo.setMontadora(montadora);
-                modelo.setNome(nomeModelo);
-                modeloVeiculoRepository.save(modelo);
+        List<String> sistemas = List.of(
+                "Com ABS",
+                "Sem ABS",
+                "Câmbio Manual",
+                "Câmbio Automático",
+                "Câmbio Automatizado / CVT",
+                "Direção Hidráulica",
+                "Direção Elétrica",
+                "Direção Mecânica",
+                "Com Ar-Condicionado",
+                "Sem Ar-Condicionado",
+                "Tração 4x2",
+                "Tração 4x4 / AWD",
+                "Freio a Disco Dianteiro",
+                "Freio a Disco Traseiro",
+                "Freio a Tambor Traseiro",
+                "Com Airbag",
+                "Sem Airbag",
+                "Eixo Dianteiro",
+                "Eixo Traseiro",
+                "Lado Esquerdo (Motorista)",
+                "Lado Direito (Passageiro)",
+                "4 Portas",
+                "2 Portas"
+        );
+
+        int inseridas = 0;
+        inseridas += inserirOpcoesSeAusentes(OpcaoVeiculo.TIPO_MOTORIZACAO, motorizacoes);
+        inseridas += inserirOpcoesSeAusentes(OpcaoVeiculo.TIPO_VERSAO, versoes);
+        inseridas += inserirOpcoesSeAusentes(OpcaoVeiculo.TIPO_SISTEMA, sistemas);
+
+        if (inseridas > 0) {
+            log.info("Opções de aplicação (motorizações, versões e sistemas) sincronizadas: +{} registro(s).", inseridas);
+        }
+    }
+
+    private int inserirOpcoesSeAusentes(String tipo, List<String> valores) {
+        int count = 0;
+        for (String valor : valores) {
+            if (!opcaoVeiculoRepository.existsByTipoAndValorIgnoreCase(tipo, valor)) {
+                opcaoVeiculoRepository.save(new OpcaoVeiculo(tipo, valor));
+                count++;
             }
-        });
+        }
+        return count;
     }
 
     private String slugify(String texto) {
-        return texto.toLowerCase()
-                .replace("ë", "e")
-                .replace("é", "e")
-                .replace(" ", "-");
+        String semAcento = Normalizer.normalize(texto.trim().toLowerCase(), Normalizer.Form.NFD)
+                .replaceAll("\\p{InCombiningDiacriticalMarks}+", "");
+        return semAcento.replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
     }
 }

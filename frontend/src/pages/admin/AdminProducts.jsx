@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import toast from 'react-hot-toast'
 import {
   FaPlus,
@@ -15,6 +15,9 @@ import {
   FaImages,
   FaBoxOpen,
   FaLink,
+  FaChevronLeft,
+  FaChevronRight,
+  FaGripVertical,
 } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import { useAuth } from '../../context/AuthContext'
@@ -31,6 +34,12 @@ const QUICK_SPECS = [
   'Peso',
   'Aplicação',
 ]
+
+const CURRENT_YEAR = new Date().getFullYear()
+const YEAR_OPTIONS = Array.from(
+  { length: CURRENT_YEAR + 1 - 1970 + 1 },
+  (_, idx) => CURRENT_YEAR + 1 - idx
+)
 
 const EMPTY_PRODUCT = {
   name: '',
@@ -59,6 +68,11 @@ export default function AdminProducts() {
 
   const [categories, setCategories] = useState([])
   const [montadoras, setMontadoras] = useState([])
+  const [appOptions, setAppOptions] = useState({
+    motorizacoes: [],
+    versoes: [],
+    sistemas: [],
+  })
   const [pageData, setPageData] = useState({ content: [], totalElements: 0, totalPages: 0 })
   const [loading, setLoading] = useState(true)
 
@@ -68,27 +82,50 @@ export default function AdminProducts() {
   const [form, setForm] = useState(EMPTY_PRODUCT)
   const [saving, setSaving] = useState(false)
 
-  // Upload de fotos
+  // Upload e reordenação de fotos
   const [uploading, setUploading] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const [urlInput, setUrlInput] = useState('')
+  const [draggingPhotoIdx, setDraggingPhotoIdx] = useState(null)
+  const [dragTargetPhotoIdx, setDragTargetPhotoIdx] = useState(null)
 
-  // Seletor de Aplicações de Veículos
+  // Seletor Completo de Aplicações de Veículos
   const [selMontadoraId, setSelMontadoraId] = useState('')
   const [selModeloId, setSelModeloId] = useState('')
-  const [selAnoInicio, setSelAnoInicio] = useState(String(new Date().getFullYear() - 5))
+  const [selAnoInicio, setSelAnoInicio] = useState(String(Math.max(2016, CURRENT_YEAR - 6)))
   const [selAnoFim, setSelAnoFim] = useState('')
+  const [selMotorizacao, setSelMotorizacao] = useState('')
+  const [selVersao, setSelVersao] = useState('')
+  const [selObservacoes, setSelObservacoes] = useState('')
+
+  // Criação rápida inline (Montadora, Modelo, Motorização, Versão, Sistema)
+  const [addingMontadora, setAddingMontadora] = useState(false)
+  const [newMontadoraName, setNewMontadoraName] = useState('')
   const [addingModel, setAddingModel] = useState(false)
   const [newModelName, setNewModelName] = useState('')
+  const [addingMotor, setAddingMotor] = useState(false)
+  const [newMotorName, setNewMotorName] = useState('')
+  const [addingVersao, setAddingVersao] = useState(false)
+  const [newVersaoName, setNewVersaoName] = useState('')
+  const [addingSistema, setAddingSistema] = useState(false)
+  const [newSistemaName, setNewSistemaName] = useState('')
 
   const loadAuxData = useCallback(async () => {
     try {
-      const [cats, monts] = await Promise.all([
+      const [cats, monts, opcoes] = await Promise.all([
         adminFetch('/api/admin/categorias'),
         adminFetch('/api/admin/montadoras'),
+        adminFetch('/api/admin/aplicacoes/opcoes'),
       ])
       setCategories(Array.isArray(cats) ? cats : [])
       setMontadoras(Array.isArray(monts) ? monts : [])
+      if (opcoes && typeof opcoes === 'object') {
+        setAppOptions({
+          motorizacoes: Array.isArray(opcoes.motorizacoes) ? opcoes.motorizacoes : [],
+          versoes: Array.isArray(opcoes.versoes) ? opcoes.versoes : [],
+          sistemas: Array.isArray(opcoes.sistemas) ? opcoes.sistemas : [],
+        })
+      }
     } catch {
       // silencioso
     }
@@ -124,6 +161,23 @@ export default function AdminProducts() {
     return () => clearTimeout(t)
   }, [loadProducts])
 
+  const resetApplicationBuilder = () => {
+    if (montadoras.length > 0) {
+      setSelMontadoraId(String(montadoras[0].id))
+      setSelModeloId(montadoras[0].modelos?.[0]?.id ? String(montadoras[0].modelos[0].id) : '')
+    }
+    setSelAnoInicio(String(Math.max(2016, CURRENT_YEAR - 6)))
+    setSelAnoFim('')
+    setSelMotorizacao('')
+    setSelVersao('')
+    setSelObservacoes('')
+    setAddingMontadora(false)
+    setAddingModel(false)
+    setAddingMotor(false)
+    setAddingVersao(false)
+    setAddingSistema(false)
+  }
+
   const openCreateModal = () => {
     setEditingId(null)
     setActiveTab('GERAL')
@@ -134,10 +188,7 @@ export default function AdminProducts() {
       specs: [{ label: '', value: '' }],
       compatibilidades: [],
     })
-    if (montadoras.length > 0) {
-      setSelMontadoraId(String(montadoras[0].id))
-      setSelModeloId(montadoras[0].modelos?.[0]?.id ? String(montadoras[0].modelos[0].id) : '')
-    }
+    resetApplicationBuilder()
     setModalOpen(true)
   }
 
@@ -168,16 +219,16 @@ export default function AdminProducts() {
         modelo: c.modelo,
         anoInicio: c.anoInicio,
         anoFim: c.anoFim,
+        motorizacao: c.motorizacao || '',
+        versao: c.versao || '',
+        observacoesTecnicas: c.observacoesTecnicas || '',
       })),
     })
-    if (montadoras.length > 0) {
-      setSelMontadoraId(String(montadoras[0].id))
-      setSelModeloId(montadoras[0].modelos?.[0]?.id ? String(montadoras[0].modelos[0].id) : '')
-    }
+    resetApplicationBuilder()
     setModalOpen(true)
   }
 
-  // ---- Fotos ----
+  // ---- Fotos e Sequência ----
   const handleFilesSelected = async (fileList) => {
     if (!fileList || fileList.length === 0) return
     setUploading(true)
@@ -218,14 +269,21 @@ export default function AdminProducts() {
     toast.success('Imagem adicionada à galeria!')
   }
 
-  const setCoverImage = (idx) => {
+  const moveImageToPosition = (fromIdx, toIdx) => {
     setForm((prev) => {
+      if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || toIdx >= prev.images.length) {
+        return prev
+      }
       const next = [...prev.images]
-      const [chosen] = next.splice(idx, 1)
-      next.unshift(chosen)
+      const [moved] = next.splice(fromIdx, 1)
+      next.splice(toIdx, 0, moved)
       return { ...prev, images: next }
     })
-    toast.success('Foto principal (capa) atualizada!')
+  }
+
+  const setCoverImage = (idx) => {
+    moveImageToPosition(idx, 0)
+    toast.success('Foto movida para a posição 1 (Capa)!')
   }
 
   const removeImage = (idx) => {
@@ -245,7 +303,6 @@ export default function AdminProducts() {
 
   const addSpecRow = (presetLabel = '') => {
     setForm((prev) => {
-      // Se existir uma linha vazia, preenche ela com o preset
       if (presetLabel) {
         const emptyIdx = prev.specs.findIndex((s) => !s.label.trim() && !s.value.trim())
         if (emptyIdx !== -1) {
@@ -269,68 +326,63 @@ export default function AdminProducts() {
   const currentMontadora = montadoras.find((m) => String(m.id) === String(selMontadoraId))
   const availableModelos = currentMontadora?.modelos || []
 
+  const endYearOptions = useMemo(() => {
+    const startYear = Number(selAnoInicio) || 1970
+    return YEAR_OPTIONS.filter((y) => y >= startYear)
+  }, [selAnoInicio])
+
   const handleMontadoraChange = (newMontId) => {
     setSelMontadoraId(newMontId)
     const found = montadoras.find((m) => String(m.id) === String(newMontId))
     setSelModeloId(found?.modelos?.[0]?.id ? String(found.modelos[0].id) : '')
   }
 
-  const handleAddApplication = () => {
-    if (!selModeloId) {
-      toast.error('Selecione o modelo do veículo.')
-      return
+  const handleAnoInicioChange = (newStart) => {
+    setSelAnoInicio(newStart)
+    if (selAnoFim && Number(selAnoFim) < Number(newStart)) {
+      setSelAnoFim('')
     }
-    const anoIni = Number(selAnoInicio)
-    const anoFim = selAnoFim.trim() ? Number(selAnoFim) : null
-    if (!anoIni || anoIni < 1950 || anoIni > 2035) {
-      toast.error('Informe um ano inicial válido (ex: 2018).')
-      return
-    }
-    if (anoFim !== null && (anoFim < anoIni || anoFim > 2035)) {
-      toast.error('Ano final deve ser maior ou igual ao ano inicial.')
-      return
-    }
-
-    const modeloObj = availableModelos.find((m) => String(m.id) === String(selModeloId))
-    if (!modeloObj || !currentMontadora) return
-
-    const exists = form.compatibilidades.some(
-      (c) =>
-        Number(c.modeloId) === Number(modeloObj.id) &&
-        Number(c.anoInicio) === anoIni &&
-        (c.anoFim ?? null) === anoFim
-    )
-    if (exists) {
-      toast.error('Esta aplicação já foi adicionada.')
-      return
-    }
-
-    setForm((prev) => ({
-      ...prev,
-      compatibilidades: [
-        ...prev.compatibilidades,
-        {
-          modeloId: modeloObj.id,
-          montadora: currentMontadora.name,
-          modelo: modeloObj.nome,
-          anoInicio: anoIni,
-          anoFim,
-        },
-      ],
-    }))
-    toast.success(`Aplicação ${currentMontadora.name} ${modeloObj.nome} adicionada!`)
   }
 
-  const removeApplication = (idx) => {
-    setForm((prev) => ({
-      ...prev,
-      compatibilidades: prev.compatibilidades.filter((_, i) => i !== idx),
-    }))
+  const activeSystemsList = useMemo(() => {
+    return selObservacoes
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+  }, [selObservacoes])
+
+  const toggleSystemChip = (chipValue) => {
+    const exists = activeSystemsList.some((s) => s.toLowerCase() === chipValue.toLowerCase())
+    const nextList = exists
+      ? activeSystemsList.filter((s) => s.toLowerCase() !== chipValue.toLowerCase())
+      : [...activeSystemsList, chipValue]
+    setSelObservacoes(nextList.join(', '))
+  }
+
+  const handleCreateMontadora = async () => {
+    if (newMontadoraName.trim().length < 2) {
+      toast.error('Informe o nome da nova montadora.')
+      return
+    }
+    try {
+      const created = await adminFetch('/api/admin/montadoras', {
+        method: 'POST',
+        body: { nome: newMontadoraName.trim() },
+      })
+      toast.success(`Montadora "${created.name}" cadastrada!`)
+      setNewMontadoraName('')
+      setAddingMontadora(false)
+      await loadAuxData()
+      setSelMontadoraId(String(created.id))
+      setSelModeloId('')
+    } catch (err) {
+      toast.error(err.message || 'Não foi possível cadastrar a montadora')
+    }
   }
 
   const handleCreateVehicleModel = async () => {
     if (!selMontadoraId || newModelName.trim().length < 2) {
-      toast.error('Informe o nome do novo modelo.')
+      toast.error('Selecione a montadora e informe o nome do novo modelo.')
       return
     }
     try {
@@ -346,6 +398,87 @@ export default function AdminProducts() {
     } catch (err) {
       toast.error(err.message || 'Não foi possível cadastrar o modelo')
     }
+  }
+
+  const handleCreateAppOption = async (tipo, valor, onSuccess) => {
+    if (!valor || valor.trim().length < 2) {
+      toast.error('Informe pelo menos 2 caracteres.')
+      return
+    }
+    try {
+      const res = await adminFetch('/api/admin/aplicacoes/opcoes', {
+        method: 'POST',
+        body: { tipo, valor: valor.trim() },
+      })
+      toast.success(`"${res.valor}" salvo no catálogo!`)
+      await loadAuxData()
+      onSuccess(res.valor)
+    } catch (err) {
+      toast.error(err.message || 'Não foi possível salvar a opção')
+    }
+  }
+
+  const handleAddApplication = () => {
+    if (!selModeloId) {
+      toast.error('Selecione o modelo do veículo.')
+      return
+    }
+    const anoIni = Number(selAnoInicio)
+    const anoFim = selAnoFim.trim() ? Number(selAnoFim) : null
+    if (!anoIni || anoIni < 1950 || anoIni > 2035) {
+      toast.error('Selecione um ano inicial válido.')
+      return
+    }
+    if (anoFim !== null && (anoFim < anoIni || anoFim > 2035)) {
+      toast.error('Ano final deve ser maior ou igual ao ano inicial.')
+      return
+    }
+
+    const modeloObj = availableModelos.find((m) => String(m.id) === String(selModeloId))
+    if (!modeloObj || !currentMontadora) return
+
+    const motorLimpo = selMotorizacao.trim()
+    const versaoLimpa = selVersao.trim()
+    const obsLimpa = selObservacoes.trim()
+
+    const exists = form.compatibilidades.some(
+      (c) =>
+        Number(c.modeloId) === Number(modeloObj.id) &&
+        Number(c.anoInicio) === anoIni &&
+        (c.anoFim ?? null) === anoFim &&
+        (c.motorizacao || '') === motorLimpo &&
+        (c.versao || '') === versaoLimpa &&
+        (c.observacoesTecnicas || '') === obsLimpa
+    )
+    if (exists) {
+      toast.error('Esta aplicação exata já foi adicionada.')
+      return
+    }
+
+    setForm((prev) => ({
+      ...prev,
+      compatibilidades: [
+        ...prev.compatibilidades,
+        {
+          modeloId: modeloObj.id,
+          montadora: currentMontadora.name,
+          modelo: modeloObj.nome,
+          anoInicio: anoIni,
+          anoFim,
+          motorizacao: motorLimpo,
+          versao: versaoLimpa,
+          observacoesTecnicas: obsLimpa,
+        },
+      ],
+    }))
+    toast.success(`Aplicação ${currentMontadora.name} ${modeloObj.nome} adicionada!`)
+  }
+
+  const removeApplication = (idx) => {
+    setForm((prev) => ({
+      ...prev,
+      compatibilidades: prev.compatibilidades.filter((_, i) => i !== idx),
+    }))
   }
 
   // ---- Salvar Produto ----
@@ -374,6 +507,9 @@ export default function AdminProducts() {
           modeloId: Number(c.modeloId),
           anoInicio: Number(c.anoInicio),
           anoFim: c.anoFim ? Number(c.anoFim) : null,
+          motorizacao: c.motorizacao?.trim() || null,
+          versao: c.versao?.trim() || null,
+          observacoesTecnicas: c.observacoesTecnicas?.trim() || null,
         })),
       }
 
@@ -423,7 +559,7 @@ export default function AdminProducts() {
     <AdminLayout
       eyebrow="Catálogo & Estoque"
       title="Gestão de Produtos"
-      subtitle="Cadastre peças com galeria de fotos, especificações técnicas e ficha de aplicações de veículos."
+      subtitle="Cadastre peças com galeria ordenada de fotos, especificações técnicas e ficha completa de aplicações de veículos."
       actions={
         <button type="button" className="btn btn-primary" onClick={openCreateModal}>
           <FaPlus /> Novo Produto
@@ -629,7 +765,7 @@ export default function AdminProducts() {
       {/* Modal Criar / Editar Produto com 4 Abas */}
       {modalOpen && (
         <div className="admin-modal-backdrop" onClick={() => setModalOpen(false)}>
-          <div className="admin-modal admin-modal-lg panel" onClick={(e) => e.stopPropagation()}>
+          <div className="admin-modal admin-modal-xl panel" onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-head">
               <h2>{editingId ? 'Editar Produto' : 'Cadastrar Novo Produto'}</h2>
               <button
@@ -799,7 +935,7 @@ export default function AdminProducts() {
                 </div>
               )}
 
-              {/* ABA 2: FOTOS DO PRODUTO */}
+              {/* ABA 2: FOTOS DO PRODUTO COM SELETOR DE SEQUÊNCIA */}
               {activeTab === 'FOTOS' && (
                 <div className="product-tab-section">
                   <div
@@ -847,37 +983,118 @@ export default function AdminProducts() {
 
                   {form.images.length === 0 ? (
                     <p className="admin-subtext">
-                      Nenhuma foto adicionada ainda. A primeira foto será usada como capa do anúncio.
+                      Nenhuma foto adicionada ainda. A 1ª foto da sequência será usada como capa do
+                      anúncio.
                     </p>
                   ) : (
-                    <div className="upload-gallery">
-                      {form.images.map((url, idx) => (
-                        <div key={url + idx} className={`upload-thumb-card ${idx === 0 ? 'is-cover' : ''}`}>
-                          <img src={url} alt={`Foto ${idx + 1}`} />
-                          {idx === 0 && <span className="upload-cover-badge mono">Capa</span>}
-                          <div className="upload-thumb-actions">
-                            {idx !== 0 && (
-                              <button
-                                type="button"
-                                className="admin-icon-btn"
-                                onClick={() => setCoverImage(idx)}
-                                title="Definir como capa"
+                    <>
+                      <p className="admin-subtext photo-order-hint">
+                        Arraste os cards ou escolha a <strong>posição numérica</strong> de cada foto
+                        para definir a sequência exata na vitrine. A posição <strong>#1</strong> é a
+                        capa do produto.
+                      </p>
+
+                      <div className="upload-gallery">
+                        {form.images.map((url, idx) => (
+                          <div
+                            key={`${url}-${idx}`}
+                            draggable
+                            onDragStart={() => setDraggingPhotoIdx(idx)}
+                            onDragOver={(e) => {
+                              e.preventDefault()
+                              if (dragTargetPhotoIdx !== idx) setDragTargetPhotoIdx(idx)
+                            }}
+                            onDragLeave={() => {
+                              if (dragTargetPhotoIdx === idx) setDragTargetPhotoIdx(null)
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault()
+                              if (draggingPhotoIdx !== null && draggingPhotoIdx !== idx) {
+                                moveImageToPosition(draggingPhotoIdx, idx)
+                              }
+                              setDraggingPhotoIdx(null)
+                              setDragTargetPhotoIdx(null)
+                            }}
+                            onDragEnd={() => {
+                              setDraggingPhotoIdx(null)
+                              setDragTargetPhotoIdx(null)
+                            }}
+                            className={`upload-thumb-card ${idx === 0 ? 'is-cover' : ''} ${
+                              draggingPhotoIdx === idx ? 'is-dragging' : ''
+                            } ${dragTargetPhotoIdx === idx && draggingPhotoIdx !== idx ? 'is-drop-target' : ''}`}
+                          >
+                            <div className="upload-thumb-media">
+                              <img src={url} alt={`Foto ${idx + 1}`} />
+                              <span
+                                className={`upload-pos-badge mono ${idx === 0 ? 'is-cover' : ''}`}
                               >
-                                <FaStar /> Capa
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="admin-icon-btn"
-                              onClick={() => removeImage(idx)}
-                              title="Remover foto"
-                            >
-                              <FaTrash />
-                            </button>
+                                <FaGripVertical /> #{idx + 1}
+                                {idx === 0 ? ' · CAPA' : ''}
+                              </span>
+                            </div>
+
+                            <div className="upload-order-bar">
+                              <select
+                                className="upload-pos-select mono"
+                                value={idx}
+                                aria-label={`Posição da foto ${idx + 1}`}
+                                onChange={(e) => moveImageToPosition(idx, Number(e.target.value))}
+                              >
+                                {form.images.map((_, pos) => (
+                                  <option key={pos} value={pos}>
+                                    {pos === 0 ? 'Posição 1 (Capa)' : `Posição ${pos + 1}`}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            <div className="upload-thumb-actions">
+                              <div className="upload-move-btns">
+                                <button
+                                  type="button"
+                                  className="admin-icon-btn"
+                                  disabled={idx === 0}
+                                  onClick={() => moveImageToPosition(idx, idx - 1)}
+                                  title="Mover para posição anterior"
+                                >
+                                  <FaChevronLeft />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="admin-icon-btn"
+                                  disabled={idx === form.images.length - 1}
+                                  onClick={() => moveImageToPosition(idx, idx + 1)}
+                                  title="Mover para próxima posição"
+                                >
+                                  <FaChevronRight />
+                                </button>
+                              </div>
+
+                              <div className="upload-move-btns">
+                                {idx !== 0 && (
+                                  <button
+                                    type="button"
+                                    className="admin-icon-btn"
+                                    onClick={() => setCoverImage(idx)}
+                                    title="Definir como capa (Posição 1)"
+                                  >
+                                    <FaStar />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="admin-icon-btn"
+                                  onClick={() => removeImage(idx)}
+                                  title="Remover foto"
+                                >
+                                  <FaTrash />
+                                </button>
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    </>
                   )}
                 </div>
               )}
@@ -941,30 +1158,58 @@ export default function AdminProducts() {
                 </div>
               )}
 
-              {/* ABA 4: APLICAÇÕES DE VEÍCULOS */}
+              {/* ABA 4: APLICAÇÕES COMPLETAS DE VEÍCULOS */}
               {activeTab === 'APLICACOES' && (
                 <div className="product-tab-section">
                   <div className="application-builder">
                     <div className="admin-form-grid">
+                      {/* 1. Montadora */}
                       <div className="form-field">
-                        <label htmlFor="app-montadora">Montadora</label>
-                        <select
-                          id="app-montadora"
-                          value={selMontadoraId}
-                          onChange={(e) => handleMontadoraChange(e.target.value)}
-                        >
-                          <option value="">Selecione a montadora...</option>
-                          {montadoras.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.name}
-                            </option>
-                          ))}
-                        </select>
+                        <label htmlFor="app-montadora">
+                          Marca do Veículo (Montadora) *{' '}
+                          <button
+                            type="button"
+                            className="inline-link-btn"
+                            onClick={() => setAddingMontadora((v) => !v)}
+                          >
+                            {addingMontadora ? 'Cancelar' : '+ Nova montadora'}
+                          </button>
+                        </label>
+                        {addingMontadora ? (
+                          <div className="inline-add-row">
+                            <input
+                              value={newMontadoraName}
+                              onChange={(e) => setNewMontadoraName(e.target.value)}
+                              placeholder="Ex: Subaru, Jaguar, GWM..."
+                            />
+                            <button
+                              type="button"
+                              className="admin-icon-btn is-primary"
+                              onClick={handleCreateMontadora}
+                            >
+                              Salvar
+                            </button>
+                          </div>
+                        ) : (
+                          <select
+                            id="app-montadora"
+                            value={selMontadoraId}
+                            onChange={(e) => handleMontadoraChange(e.target.value)}
+                          >
+                            <option value="">Selecione a montadora...</option>
+                            {montadoras.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                       </div>
 
+                      {/* 2. Modelo */}
                       <div className="form-field">
                         <label htmlFor="app-modelo">
-                          Modelo do Veículo{' '}
+                          Modelo *{' '}
                           <button
                             type="button"
                             className="inline-link-btn"
@@ -974,11 +1219,11 @@ export default function AdminProducts() {
                           </button>
                         </label>
                         {addingModel ? (
-                          <div style={{ display: 'flex', gap: 6 }}>
+                          <div className="inline-add-row">
                             <input
                               value={newModelName}
                               onChange={(e) => setNewModelName(e.target.value)}
-                              placeholder="Ex: Tracker, T-Cross..."
+                              placeholder="Ex: Tracker, T-Cross, Pulse..."
                             />
                             <button
                               type="button"
@@ -1004,39 +1249,209 @@ export default function AdminProducts() {
                         )}
                       </div>
 
+                      {/* 3. Ano Inicial (Selecionável) */}
                       <div className="form-field">
                         <label htmlFor="app-ano-ini">Ano Inicial *</label>
-                        <input
+                        <select
                           id="app-ano-ini"
-                          type="number"
-                          min="1950"
-                          max="2035"
                           className="mono"
                           value={selAnoInicio}
-                          onChange={(e) => setSelAnoInicio(e.target.value)}
-                          placeholder="2019"
-                        />
+                          onChange={(e) => handleAnoInicioChange(e.target.value)}
+                        >
+                          {YEAR_OPTIONS.map((y) => (
+                            <option key={y} value={String(y)}>
+                              {y}
+                            </option>
+                          ))}
+                        </select>
                       </div>
 
+                      {/* 4. Ano Final (Selecionável ou Atual) */}
                       <div className="form-field">
-                        <label htmlFor="app-ano-fim">Ano Final (vazio = Atual)</label>
-                        <input
+                        <label htmlFor="app-ano-fim">Ano Final</label>
+                        <select
                           id="app-ano-fim"
-                          type="number"
-                          min="1950"
-                          max="2035"
                           className="mono"
                           value={selAnoFim}
                           onChange={(e) => setSelAnoFim(e.target.value)}
-                          placeholder="Ex: 2024 ou deixe vazio"
+                        >
+                          <option value="">Atual (em produção)</option>
+                          {endYearOptions.map((y) => (
+                            <option key={y} value={String(y)}>
+                              {y}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* 5. Motorização e Código do Motor */}
+                      <div className="form-field">
+                        <label htmlFor="app-motor">
+                          Motorização / Código do Motor{' '}
+                          <button
+                            type="button"
+                            className="inline-link-btn"
+                            onClick={() => setAddingMotor((v) => !v)}
+                          >
+                            {addingMotor ? 'Cancelar' : '+ Nova motorização'}
+                          </button>
+                        </label>
+                        {addingMotor ? (
+                          <div className="inline-add-row">
+                            <input
+                              value={newMotorName}
+                              onChange={(e) => setNewMotorName(e.target.value)}
+                              placeholder="Ex: 1.6 16V EA111, 2.0 Turbo..."
+                            />
+                            <button
+                              type="button"
+                              className="admin-icon-btn is-primary"
+                              onClick={() =>
+                                handleCreateAppOption('MOTORIZACAO', newMotorName, (val) => {
+                                  setSelMotorizacao(val)
+                                  setNewMotorName('')
+                                  setAddingMotor(false)
+                                })
+                              }
+                            >
+                              Salvar
+                            </button>
+                          </div>
+                        ) : (
+                          <select
+                            id="app-motor"
+                            value={selMotorizacao}
+                            onChange={(e) => setSelMotorizacao(e.target.value)}
+                          >
+                            <option value="">Qualquer motorização (opcional)</option>
+                            {appOptions.motorizacoes.map((m) => (
+                              <option key={m} value={m}>
+                                {m}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+
+                      {/* 6. Versão / Acabamento */}
+                      <div className="form-field">
+                        <label htmlFor="app-versao">
+                          Versão / Acabamento{' '}
+                          <button
+                            type="button"
+                            className="inline-link-btn"
+                            onClick={() => setAddingVersao((v) => !v)}
+                          >
+                            {addingVersao ? 'Cancelar' : '+ Nova versão'}
+                          </button>
+                        </label>
+                        {addingVersao ? (
+                          <div className="inline-add-row">
+                            <input
+                              value={newVersaoName}
+                              onChange={(e) => setNewVersaoName(e.target.value)}
+                              placeholder="Ex: LTZ, Highline, Cabine Dupla..."
+                            />
+                            <button
+                              type="button"
+                              className="admin-icon-btn is-primary"
+                              onClick={() =>
+                                handleCreateAppOption('VERSAO', newVersaoName, (val) => {
+                                  setSelVersao(val)
+                                  setNewVersaoName('')
+                                  setAddingVersao(false)
+                                })
+                              }
+                            >
+                              Salvar
+                            </button>
+                          </div>
+                        ) : (
+                          <select
+                            id="app-versao"
+                            value={selVersao}
+                            onChange={(e) => setSelVersao(e.target.value)}
+                          >
+                            <option value="">Qualquer versão (opcional)</option>
+                            {appOptions.versoes.map((v) => (
+                              <option key={v} value={v}>
+                                {v}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+
+                      {/* 7. Sistemas e Observações Técnicas */}
+                      <div className="form-field admin-form-full">
+                        <label htmlFor="app-obs">
+                          Sistemas e Observações Técnicas{' '}
+                          <button
+                            type="button"
+                            className="inline-link-btn"
+                            onClick={() => setAddingSistema((v) => !v)}
+                          >
+                            {addingSistema ? 'Cancelar' : '+ Novo sistema'}
+                          </button>
+                        </label>
+
+                        {addingSistema && (
+                          <div className="inline-add-row" style={{ marginBottom: 8 }}>
+                            <input
+                              value={newSistemaName}
+                              onChange={(e) => setNewSistemaName(e.target.value)}
+                              placeholder="Ex: Freio Eletrônico EPB, Suspensão Multi-Link..."
+                            />
+                            <button
+                              type="button"
+                              className="admin-icon-btn is-primary"
+                              onClick={() =>
+                                handleCreateAppOption('SISTEMA', newSistemaName, (val) => {
+                                  toggleSystemChip(val)
+                                  setNewSistemaName('')
+                                  setAddingSistema(false)
+                                })
+                              }
+                            >
+                              Salvar
+                            </button>
+                          </div>
+                        )}
+
+                        <input
+                          id="app-obs"
+                          value={selObservacoes}
+                          onChange={(e) => setSelObservacoes(e.target.value)}
+                          placeholder="Ex: Com ABS, Câmbio Automático, Direção Hidráulica (ou clique nos chips abaixo)"
                         />
+
+                        {appOptions.sistemas.length > 0 && (
+                          <div className="quick-specs-chips" style={{ marginTop: 8 }}>
+                            {appOptions.sistemas.map((sis) => {
+                              const isSelected = activeSystemsList.some(
+                                (s) => s.toLowerCase() === sis.toLowerCase()
+                              )
+                              return (
+                                <button
+                                  key={sis}
+                                  type="button"
+                                  className={`quick-spec-chip ${isSelected ? 'is-selected' : ''}`}
+                                  onClick={() => toggleSystemChip(sis)}
+                                >
+                                  {isSelected ? '✓ ' : '+ '}
+                                  {sis}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        )}
                       </div>
                     </div>
 
                     <button
                       type="button"
                       className="btn btn-outline"
-                      style={{ marginTop: 12 }}
+                      style={{ marginTop: 14 }}
                       onClick={handleAddApplication}
                     >
                       <FaPlus /> Adicionar Aplicação
@@ -1045,17 +1460,19 @@ export default function AdminProducts() {
 
                   {form.compatibilidades.length === 0 ? (
                     <p className="admin-subtext">
-                      Nenhuma aplicação de veículo vinculada ainda. Adicione acima os carros
-                      compatíveis com esta peça.
+                      Nenhuma aplicação de veículo vinculada ainda. Preencha acima os dados do
+                      veículo compatível com esta peça.
                     </p>
                   ) : (
                     <div className="admin-table-wrap">
                       <table className="admin-table">
                         <thead>
                           <tr>
-                            <th>Montadora</th>
-                            <th>Modelo</th>
-                            <th>Anos Compatíveis</th>
+                            <th>Montadora / Modelo</th>
+                            <th>Anos</th>
+                            <th>Motorização</th>
+                            <th>Versão</th>
+                            <th>Sistemas / Obs.</th>
                             <th></th>
                           </tr>
                         </thead>
@@ -1063,11 +1480,16 @@ export default function AdminProducts() {
                           {form.compatibilidades.map((c, idx) => (
                             <tr key={`${c.modeloId}-${c.anoInicio}-${idx}`}>
                               <td>
-                                <strong>{c.montadora}</strong>
+                                <strong>{c.montadora}</strong>{' '}
+                                <span style={{ color: 'var(--gray)' }}>{c.modelo}</span>
                               </td>
-                              <td>{c.modelo}</td>
-                              <td className="mono">
+                              <td className="mono" style={{ whiteSpace: 'nowrap' }}>
                                 {c.anoInicio} — {c.anoFim ? c.anoFim : 'Atual'}
+                              </td>
+                              <td>{c.motorizacao || <span className="admin-subtext">—</span>}</td>
+                              <td>{c.versao || <span className="admin-subtext">—</span>}</td>
+                              <td>
+                                {c.observacoesTecnicas || <span className="admin-subtext">—</span>}
                               </td>
                               <td style={{ textAlign: 'right' }}>
                                 <button
@@ -1096,7 +1518,7 @@ export default function AdminProducts() {
                 >
                   Cancelar
                 </button>
-                <button type="submit" className="btn btn-primary" disabled={saving || uploading}>
+                <button type="submit" className="btn btn-primary" disabled={saving}>
                   {saving ? 'Salvando...' : editingId ? 'Salvar Alterações' : 'Cadastrar Produto'}
                 </button>
               </div>

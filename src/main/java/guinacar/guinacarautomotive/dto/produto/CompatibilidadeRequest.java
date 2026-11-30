@@ -3,7 +3,7 @@ package guinacar.guinacarautomotive.dto.produto;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 
-/** Uma ficha de aplicação enviada ao criar/editar um produto: para qual modelo e faixa de anos ele serve. */
+/** Ficha completa de aplicação enviada ao criar/editar um produto. */
 public record CompatibilidadeRequest(
         @NotNull(message = "O modelo do veículo é obrigatório") Long modeloId,
 
@@ -12,6 +12,10 @@ public record CompatibilidadeRequest(
         Integer anoInicio,
 
         // Nulo = compatível também com anos futuros (modelo ainda em produção)
-        Integer anoFim
+        Integer anoFim,
+
+        String motorizacao,
+        String versao,
+        String observacoesTecnicas
 ) {
 }

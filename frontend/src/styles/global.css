@@ -24,6 +24,7 @@
   --radius: 4px;
   --chamfer: 14px;
   --nav-height: 72px;
+  --page-gutter: clamp(20px, 3.5vw, 36px);
 }
 
 * {
@@ -32,6 +33,7 @@
 
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 
 body {
@@ -40,6 +42,7 @@ body {
   color: var(--white);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
 }
 
 a {
@@ -76,9 +79,10 @@ h1, h2, h3, h4 {
 }
 
 .container {
+  width: 100%;
   max-width: 1240px;
   margin: 0 auto;
-  padding: 0 20px;
+  padding-inline: var(--page-gutter);
 }
 
 .mono {
@@ -170,7 +174,7 @@ h1, h2, h3, h4 {
 }
 
 .page-section {
-  padding: 56px 0;
+  padding-block: 56px;
 }
 
 .section-heading {
@@ -247,5 +251,23 @@ h1, h2, h3, h4 {
 }
 
 @media (max-width: 640px) {
-  .page-section { padding: 36px 0; }
+  :root {
+    --nav-height: 62px;
+    --page-gutter: 20px;
+  }
+  .page-section {
+    padding-block: 28px 40px;
+  }
+  .section-sub {
+    margin-bottom: 22px;
+    font-size: 0.92rem;
+  }
+  .btn {
+    padding: 11px 18px;
+    font-size: 0.84rem;
+  }
+  .grid-auto {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 16px;
+  }
 }

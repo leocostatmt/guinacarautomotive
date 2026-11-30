@@ -151,10 +151,10 @@ export default function ProductDetail() {
             )}
 
             <div className="product-detail-buy">
-              <div className="cart-item-qty">
-                <button onClick={() => setQuantity((q) => Math.max(1, q - 1))} aria-label="Diminuir quantidade">−</button>
+              <div className="product-qty">
+                <button type="button" onClick={() => setQuantity((q) => Math.max(1, q - 1))} aria-label="Diminuir quantidade">−</button>
                 <span className="mono">{quantity}</span>
-                <button onClick={() => setQuantity((q) => q + 1)} aria-label="Aumentar quantidade">+</button>
+                <button type="button" onClick={() => setQuantity((q) => q + 1)} aria-label="Aumentar quantidade">+</button>
               </div>
               <button className="btn btn-primary" onClick={handleAdd}>
                 <FaShoppingCart /> Adicionar ao carrinho

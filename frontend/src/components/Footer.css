@@ -97,7 +97,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 18px 20px;
+  padding: 18px var(--page-gutter);
   margin-top: 20px;
   color: var(--gray-dim);
   font-size: 0.78rem;

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { NavLink, Link, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { FaShoppingCart, FaBars, FaTimes, FaUser, FaUserPlus, FaSignOutAlt, FaRegUserCircle, FaBoxOpen, FaHeart, FaShieldAlt } from 'react-icons/fa'
@@ -18,14 +18,27 @@ const links = [
 
 export default function Navbar() {
   const [open, setOpen] = useState(false)
+  const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const dropdownRef = useRef(null)
   const { itemCount } = useCart()
   const { isLoggedIn, user, logout } = useAuth()
   const navigate = useNavigate()
 
   const close = () => setOpen(false)
 
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setUserMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideClick)
+    return () => document.removeEventListener('mousedown', handleOutsideClick)
+  }, [])
+
   const handleLogout = () => {
     logout()
+    setUserMenuOpen(false)
     close()
     toast.success('Você saiu da conta com sucesso.')
     navigate('/')
@@ -53,14 +66,23 @@ export default function Navbar() {
 
             {/* DROPDOWN MINHA CONTA (Visível apenas quando autenticado com perfil validado) */}
             {showUserMenu && (
-              <div className="user-dropdown-container">
-                <div className="user-dropdown-trigger">
-                  <span>Olá, {primeiroNome}</span>
+              <div
+                ref={dropdownRef}
+                className={`user-dropdown-container ${userMenuOpen ? 'is-open' : ''}`}
+              >
+                <button
+                  type="button"
+                  className="user-dropdown-trigger"
+                  onClick={() => setUserMenuOpen((v) => !v)}
+                  aria-expanded={userMenuOpen}
+                  aria-label={`Conta de ${primeiroNome}`}
+                >
+                  <span className="user-dropdown-name">Olá, {primeiroNome}</span>
                   <FaRegUserCircle size={20} />
-                </div>
+                </button>
 
-                {/* Menu que aparece no Hover */}
-                <div className="user-dropdown-menu">
+                {/* Menu que aparece no Hover (desktop) ou Toque (mobile/tablet) */}
+                <div className="user-dropdown-menu" onClick={() => setUserMenuOpen(false)}>
                   {isStaff && (
                     <Link to={adminHome} style={{ color: '#e0122a', fontWeight: 700 }}>
                       Central Admin

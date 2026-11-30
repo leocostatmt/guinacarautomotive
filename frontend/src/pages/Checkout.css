@@ -204,6 +204,7 @@
 
 .col-12 { grid-column: span 12; }
 .col-8 { grid-column: span 8; }
+.col-7 { grid-column: span 7; }
 .col-6 { grid-column: span 6; }
 .col-5 { grid-column: span 5; }
 .col-4 { grid-column: span 4; }
@@ -896,11 +897,25 @@
 }
 
 @media (max-width: 600px) {
-  .checkout-card {
-    padding: 20px;
+  .checkout-stepper {
+    gap: 8px;
+    margin: 18px 0 22px;
   }
 
-  .col-8, .col-6, .col-5, .col-4, .col-3 {
+  .checkout-step {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .checkout-step-label span {
+    display: none;
+  }
+
+  .checkout-card {
+    padding: 18px;
+  }
+
+  .col-8, .col-7, .col-6, .col-5, .col-4, .col-3 {
     grid-column: span 12;
   }
 

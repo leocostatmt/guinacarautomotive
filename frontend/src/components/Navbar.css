@@ -226,14 +226,24 @@
   text-transform: uppercase;
   cursor: pointer;
   padding: 10px 0;
+  background: transparent;
+  border: none;
+  white-space: nowrap;
   transition: color 0.2s ease;
+}
+
+.user-dropdown-name {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .user-dropdown-trigger:hover {
   color: var(--white);
 }
 
-/* Oculto por padrão, desliza e aparece no hover */
+/* Oculto por padrão, desliza e aparece no hover ou toque (.is-open) */
 .user-dropdown-menu {
   position: absolute;
   top: 100%; 
@@ -252,8 +262,9 @@
   z-index: 200;
 }
 
-/* Ativador do Hover */
-.user-dropdown-container:hover .user-dropdown-menu {
+/* Ativador do Hover ou Clique em telas touch */
+.user-dropdown-container:hover .user-dropdown-menu,
+.user-dropdown-container.is-open .user-dropdown-menu {
   opacity: 1;
   visibility: visible;
   transform: translateY(0);
@@ -281,4 +292,29 @@
   background-color: #f5f5f5;
   padding-left: 28px; /* Pequeno efeito charmoso pro lado */
   color: var(--red); /* Pode manter preto ou usar o vermelho da sua marca */
+}
+
+@media (max-width: 640px) {
+  .navbar-inner {
+    gap: 12px;
+  }
+
+  .navbar-actions {
+    gap: 14px;
+  }
+
+  .user-dropdown-name {
+    max-width: 92px;
+    font-size: 0.78rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .user-dropdown-name {
+    display: none;
+  }
+
+  .navbar-actions {
+    gap: 12px;
+  }
 }

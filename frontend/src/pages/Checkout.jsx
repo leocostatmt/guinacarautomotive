@@ -82,27 +82,27 @@ function luhnCheck(number) {
 function PixQrSvg() {
   // Visual QR code pattern for PIX checkout display
   const cells = [
-    [1,1,1,1,1,1,1,0,1,0,1,1,0,0,1,1,1,1,1,1,1],
-    [1,0,0,0,0,0,1,0,0,1,0,1,1,0,1,0,0,0,0,0,1],
-    [1,0,1,1,1,0,1,0,1,1,1,0,0,0,1,0,1,1,1,0,1],
-    [1,0,1,1,1,0,1,0,0,0,1,1,1,0,1,0,1,1,1,0,1],
-    [1,0,1,1,1,0,1,0,1,0,0,1,0,0,1,0,1,1,1,0,1],
-    [1,0,0,0,0,0,1,0,1,1,0,0,1,0,1,0,0,0,0,0,1],
-    [1,1,1,1,1,1,1,0,1,0,1,0,1,0,1,1,1,1,1,1,1],
-    [0,0,0,0,0,0,0,0,1,1,0,1,0,0,0,0,0,0,0,0,0],
-    [1,1,0,1,1,0,1,1,0,1,1,0,1,1,1,0,1,0,1,1,0],
-    [0,1,1,0,0,1,0,1,1,0,0,1,0,1,0,1,1,1,0,0,1],
-    [1,0,1,1,0,1,1,0,1,1,1,0,1,0,1,1,0,1,1,0,1],
-    [0,1,0,0,1,0,0,1,0,1,0,1,1,1,0,0,1,0,0,1,0],
-    [1,1,1,0,1,1,1,0,1,0,1,1,0,1,1,1,0,1,1,0,1],
-    [0,0,0,0,0,0,0,0,1,1,0,0,1,0,1,0,1,1,0,1,0],
-    [1,1,1,1,1,1,1,0,0,1,1,1,0,1,0,1,1,0,1,0,1],
-    [1,0,0,0,0,0,1,0,1,0,0,1,1,0,1,1,0,1,0,1,0],
-    [1,0,1,1,1,0,1,0,1,1,1,0,0,1,0,0,1,1,1,0,1],
-    [1,0,1,1,1,0,1,0,0,1,0,1,1,0,1,1,0,0,1,1,0],
-    [1,0,1,1,1,0,1,0,1,0,1,0,1,1,0,1,1,1,0,0,1],
-    [1,0,0,0,0,0,1,0,1,1,0,1,0,0,1,0,0,1,1,1,0],
-    [1,1,1,1,1,1,1,0,0,1,1,0,1,1,0,1,1,0,1,0,1],
+    [1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1],
+    [1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 1],
+    [1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1],
+    [1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1],
+    [1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 1, 1, 0, 1],
+    [1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1],
+    [1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1],
+    [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0],
+    [0, 1, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 1, 1, 0, 0, 1],
+    [1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0, 1],
+    [0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 1, 1, 0, 0, 1, 0, 0, 1, 0],
+    [1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 0, 1],
+    [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0],
+    [1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1],
+    [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 0],
+    [1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1, 1, 0, 1],
+    [1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 0, 0, 1, 1, 0],
+    [1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 1, 1, 0, 0, 1],
+    [1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 0, 1, 1, 1, 0],
+    [1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1],
   ]
 
   return (
@@ -190,7 +190,7 @@ export default function Checkout() {
           }))
         }
       })
-      .catch(() => {})
+      .catch(() => { })
 
     return () => {
       active = false
@@ -528,7 +528,7 @@ export default function Checkout() {
       <div className="container page-section">
         <Breadcrumb items={[{ label: 'Carrinho', to: '/carrinho' }, { label: 'Checkout' }]} />
         <span className="eyebrow">Finalização segura</span>
-        <h1 className="section-heading">Checkout GuinaCar</h1>
+        <h1 className="section-heading">Checkout Guinacar</h1>
 
         {/* Stepper */}
         <div className="checkout-stepper">
@@ -755,9 +755,9 @@ export default function Checkout() {
 
                     {delivery.tipoEntrega === 'RETIRADA' ? (
                       <div className="col-12 store-pickup-box">
-                        <strong>Loja Física GuinaCar Autopeças — Centro Automotivo</strong>
-                        <span>Av. Automotiva, 1450 — São Paulo / SP</span>
-                        <span>Segunda a Sábado, das 08h às 19h. Apresente documento com foto.</span>
+                        <strong>Loja Física Guinacar Autopeças — Centro Automotivo</strong>
+                        <span>Rua Iguape, 7 — Barueri / SP</span>
+                        <span>Segunda a Sábado, das 08h às 18h. Apresente documento com foto.</span>
                       </div>
                     ) : (
                       <>
@@ -1172,7 +1172,7 @@ export default function Checkout() {
                         <strong style={{ color: 'var(--white)' }}>{delivery.destinatario}</strong>
                       </span>
                       {delivery.tipoEntrega === 'RETIRADA' ? (
-                        <span>Retirada na Loja Física GuinaCar (São Paulo/SP)</span>
+                        <span>Retirada na Loja Física Guinacar (Barueri/SP)</span>
                       ) : (
                         <>
                           <span>
@@ -1303,7 +1303,7 @@ export default function Checkout() {
               <div className="checkout-trust">
                 <div>
                   <FaShieldAlt />
-                  <span>Compra Garantida GuinaCar com garantia de fábrica</span>
+                  <span>Compra Garantida Guinacar com garantia de fábrica</span>
                 </div>
                 <div>
                   <FaLock />

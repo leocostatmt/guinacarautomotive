@@ -120,3 +120,19 @@
   padding: 10px 8px;
   font-size: 0.75rem;
 }
+
+@media (max-width: 480px) {
+  .product-card-body {
+    padding: 14px;
+  }
+
+  .product-card-actions {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .product-card-actions .btn {
+    width: 100%;
+    padding: 10px 12px;
+  }
+}

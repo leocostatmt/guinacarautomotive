@@ -7,7 +7,7 @@
 .auth-container {
   display: flex;
   justify-content: center;
-  padding: 48px 20px;
+  padding: 48px var(--page-gutter);
   margin-bottom: 40px;
   width: 100%;
 }

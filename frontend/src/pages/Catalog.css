@@ -1,9 +1,69 @@
+.catalog-vehicle-bar {
+  padding: 20px 22px;
+  margin: 24px 0 14px;
+  border-left: 3px solid var(--red);
+}
+
+.catalog-vehicle-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.catalog-vehicle-bar-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 0.95rem;
+  color: var(--white);
+}
+
+.catalog-vehicle-bar-head strong svg {
+  color: var(--red);
+}
+
+.catalog-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--gray);
+  padding: 5px 10px;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.catalog-clear-btn:hover {
+  border-color: var(--red);
+  color: var(--white);
+}
+
+.catalog-vehicle-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.catalog-vehicle-grid .form-field {
+  margin-bottom: 0;
+}
+
 .catalog-filters {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: 2fr 1fr 1fr;
   gap: 18px;
-  padding: 22px;
-  margin: 28px 0 20px;
+  padding: 20px 22px;
+  margin: 0 0 20px;
 }
 
 .catalog-filters .form-field {
@@ -53,9 +113,11 @@
 }
 
 @media (max-width: 900px) {
-  .catalog-filters { grid-template-columns: repeat(2, 1fr); }
+  .catalog-vehicle-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .catalog-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 560px) {
-  .catalog-filters { grid-template-columns: 1fr; }
+  .catalog-vehicle-grid,
+  .catalog-filters { grid-template-columns: minmax(0, 1fr); }
 }

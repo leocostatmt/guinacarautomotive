@@ -227,6 +227,47 @@
   color: #fca5a5;
 }
 
+.cart-shipping-quotes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.cart-shipping-quotes li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 0.76rem;
+}
+
+.cart-shipping-quotes li span:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.cart-shipping-quotes li strong {
+  color: var(--white);
+  font-weight: 600;
+}
+
+.cart-shipping-quotes li small {
+  color: var(--gray);
+  font-size: 0.7rem;
+}
+
+.cart-shipping-quotes .is-free {
+  color: #4ade80;
+  font-weight: 600;
+}
+
 .cart-summary-discount {
   color: #4ade80;
 }

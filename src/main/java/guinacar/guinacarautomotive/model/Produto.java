@@ -61,6 +61,19 @@ public class Produto {
     @Column(nullable = false)
     private Integer stock = 0;
 
+    // Dimensões e peso para cálculo real de frete (Melhor Envio / Correios / Transportadoras)
+    @Column(name = "peso_kg", precision = 8, scale = 3)
+    private BigDecimal pesoKg = new BigDecimal("1.000");
+
+    @Column(name = "altura_cm")
+    private Integer alturaCm = 15;
+
+    @Column(name = "largura_cm")
+    private Integer larguraCm = 20;
+
+    @Column(name = "comprimento_cm")
+    private Integer comprimentoCm = 25;
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -173,6 +186,38 @@ public class Produto {
 
     public void setStock(Integer stock) {
         this.stock = stock;
+    }
+
+    public BigDecimal getPesoKg() {
+        return pesoKg;
+    }
+
+    public void setPesoKg(BigDecimal pesoKg) {
+        this.pesoKg = pesoKg;
+    }
+
+    public Integer getAlturaCm() {
+        return alturaCm;
+    }
+
+    public void setAlturaCm(Integer alturaCm) {
+        this.alturaCm = alturaCm;
+    }
+
+    public Integer getLarguraCm() {
+        return larguraCm;
+    }
+
+    public void setLarguraCm(Integer larguraCm) {
+        this.larguraCm = larguraCm;
+    }
+
+    public Integer getComprimentoCm() {
+        return comprimentoCm;
+    }
+
+    public void setComprimentoCm(Integer comprimentoCm) {
+        this.comprimentoCm = comprimentoCm;
     }
 
     public boolean isActive() {

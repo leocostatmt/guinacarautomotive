@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { API_BASE_URL } from '../services/api';
 
 const AuthContext = createContext();
 
@@ -23,7 +24,7 @@ export function AuthProvider({ children }) {
     }
     setLoadingUser(true);
     try {
-      const response = await fetch('http://localhost:8081/api/auth/me', {
+      const response = await fetch(`${API_BASE_URL}/api/auth/me`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
 

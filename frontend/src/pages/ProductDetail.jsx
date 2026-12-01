@@ -1,16 +1,29 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { FaShoppingCart, FaArrowLeft, FaHeart, FaRegHeart, FaTag } from 'react-icons/fa'
+import {
+  FaShoppingCart,
+  FaArrowLeft,
+  FaHeart,
+  FaRegHeart,
+  FaTag,
+  FaTruck,
+  FaStore,
+} from 'react-icons/fa'
 import toast from 'react-hot-toast'
 import Breadcrumb from '../components/Breadcrumb'
 import NotFound from './NotFound'
 import { useCart } from '../context/CartContext'
 import { useFavorites } from '../context/FavoritesContext'
-import { fetchProductBySlug } from '../services/productsApi'
+import { fetchProductBySlug, quoteShipping } from '../services/productsApi'
 import { getCategoryBySlug } from '../data/categories'
 import { getBrandBySlug } from '../data/brands'
 import { formatCurrency } from '../utils/formatCurrency'
 import './ProductDetail.css'
+
+function formatCepMask(value = '') {
+  const digits = value.replace(/\D/g, '').slice(0, 8)
+  return digits.length > 5 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : digits
+}
 
 export default function ProductDetail() {
   const { id } = useParams()
@@ -22,6 +35,11 @@ export default function ProductDetail() {
   const [loading, setLoading] = useState(true)
   const [selectedImg, setSelectedImg] = useState('')
   const [quantity, setQuantity] = useState(1)
+
+  const [cepInput, setCepInput] = useState('')
+  const [shippingLoading, setShippingLoading] = useState(false)
+  const [shippingError, setShippingError] = useState('')
+  const [shippingQuotes, setShippingQuotes] = useState([])
 
   useEffect(() => {
     let active = true
@@ -78,9 +96,40 @@ export default function ProductDetail() {
         })
       : null
 
+  const stockCount = typeof product.stock === 'number' ? product.stock : 99
+  const isOutOfStock = stockCount <= 0
+  const isLowStock = stockCount > 0 && stockCount <= 5
+
   const handleAdd = () => {
-    addToCart(product, quantity)
-    toast.success(`${quantity}x ${product.name} adicionado ao carrinho`)
+    if (isOutOfStock) {
+      toast.error('Produto esgotado no momento.')
+      return
+    }
+    const safeQty = Math.min(quantity, stockCount)
+    addToCart(product, safeQty)
+    toast.success(`${safeQty}x ${product.name} adicionado ao carrinho`)
+  }
+
+  const handleQuoteShipping = async (e) => {
+    e.preventDefault()
+    const cepLimpo = cepInput.replace(/\D/g, '')
+    if (cepLimpo.length !== 8) {
+      setShippingError('Informe um CEP válido com 8 dígitos.')
+      return
+    }
+    setShippingLoading(true)
+    setShippingError('')
+    try {
+      const opcoes = await quoteShipping(cepLimpo, [
+        { produtoSlug: product.slug || product.id, quantidade: quantity },
+      ])
+      setShippingQuotes(opcoes)
+    } catch (err) {
+      setShippingQuotes([])
+      setShippingError(err.message || 'Não foi possível calcular o frete agora.')
+    } finally {
+      setShippingLoading(false)
+    }
   }
 
   return (
@@ -213,14 +262,40 @@ export default function ProductDetail() {
               </div>
             )}
 
+            <div className="product-detail-stock-row">
+              {isOutOfStock ? (
+                <span className="product-stock-pill is-out mono">Produto esgotado no momento</span>
+              ) : isLowStock ? (
+                <span className="product-stock-pill is-low mono">
+                  Restam apenas {stockCount} {stockCount === 1 ? 'unidade' : 'unidades'} em estoque
+                </span>
+              ) : (
+                <span className="product-stock-pill is-ok mono">Em estoque · Envio imediato</span>
+              )}
+            </div>
+
             <div className="product-detail-buy">
               <div className="product-qty">
-                <button type="button" onClick={() => setQuantity((q) => Math.max(1, q - 1))} aria-label="Diminuir quantidade">−</button>
-                <span className="mono">{quantity}</span>
-                <button type="button" onClick={() => setQuantity((q) => q + 1)} aria-label="Aumentar quantidade">+</button>
+                <button
+                  type="button"
+                  disabled={isOutOfStock || quantity <= 1}
+                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                  aria-label="Diminuir quantidade"
+                >
+                  −
+                </button>
+                <span className="mono">{isOutOfStock ? 0 : quantity}</span>
+                <button
+                  type="button"
+                  disabled={isOutOfStock || quantity >= stockCount}
+                  onClick={() => setQuantity((q) => Math.min(stockCount, q + 1))}
+                  aria-label="Aumentar quantidade"
+                >
+                  +
+                </button>
               </div>
-              <button className="btn btn-primary" onClick={handleAdd}>
-                <FaShoppingCart /> Adicionar ao carrinho
+              <button className="btn btn-primary" onClick={handleAdd} disabled={isOutOfStock}>
+                <FaShoppingCart /> {isOutOfStock ? 'Produto esgotado' : 'Adicionar ao carrinho'}
               </button>
               <button
                 type="button"
@@ -231,6 +306,53 @@ export default function ProductDetail() {
                 {favorited ? <FaHeart style={{ color: 'var(--red)' }} /> : <FaRegHeart />}
                 {favorited ? 'Favoritado' : 'Favoritar'}
               </button>
+            </div>
+
+            {/* Simulador de Frete (Melhor Envio) */}
+            <div className="product-shipping-box">
+              <div className="product-shipping-head">
+                <strong>
+                  <FaTruck /> Calcular frete e prazo
+                </strong>
+                <span className="mono">Frete grátis a partir de R$ 300</span>
+              </div>
+              <form className="product-shipping-form" onSubmit={handleQuoteShipping}>
+                <input
+                  type="text"
+                  className="mono"
+                  value={cepInput}
+                  onChange={(e) => {
+                    setCepInput(formatCepMask(e.target.value))
+                    setShippingError('')
+                  }}
+                  placeholder="Digite seu CEP (00000-000)"
+                  maxLength={9}
+                  aria-label="CEP para cálculo de frete"
+                />
+                <button type="submit" className="btn btn-outline" disabled={shippingLoading}>
+                  {shippingLoading ? 'Calculando...' : 'Calcular'}
+                </button>
+              </form>
+              {shippingError && <span className="product-shipping-error">{shippingError}</span>}
+              {shippingQuotes.length > 0 && (
+                <ul className="product-shipping-results">
+                  {shippingQuotes.map((opt) => (
+                    <li key={opt.id}>
+                      <div className="product-shipping-opt-info">
+                        <strong>
+                          {opt.tipoEntrega === 'RETIRADA' ? <FaStore /> : <FaTruck />} {opt.nome}
+                        </strong>
+                        <span>{opt.prazoTexto}</span>
+                      </div>
+                      <span
+                        className={`product-shipping-opt-price mono ${Number(opt.valor) === 0 ? 'is-free' : ''}`}
+                      >
+                        {Number(opt.valor) === 0 ? 'Grátis' : formatCurrency(Number(opt.valor))}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </div>
         </div>

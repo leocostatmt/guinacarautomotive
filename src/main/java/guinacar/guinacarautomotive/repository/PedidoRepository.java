@@ -1,6 +1,7 @@
 package guinacar.guinacarautomotive.repository;
 
 import guinacar.guinacarautomotive.model.Pedido;
+import guinacar.guinacarautomotive.model.StatusPagamento;
 import guinacar.guinacarautomotive.model.StatusPedido;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -25,6 +26,22 @@ public interface PedidoRepository extends JpaRepository<Pedido, Long> {
 
     @EntityGraph(attributePaths = {"itens", "usuario"})
     Optional<Pedido> findWithDetailsById(Long id);
+
+    @EntityGraph(attributePaths = {"itens", "usuario"})
+    Optional<Pedido> findByGatewayPaymentId(String gatewayPaymentId);
+
+    @EntityGraph(attributePaths = {"itens", "usuario"})
+    Optional<Pedido> findByMelhorEnvioOrderId(String melhorEnvioOrderId);
+
+    @EntityGraph(attributePaths = {"itens", "usuario"})
+    Optional<Pedido> findByCodigoRastreioIgnoreCase(String codigoRastreio);
+
+    @EntityGraph(attributePaths = {"itens", "usuario"})
+    List<Pedido> findByStatusAndStatusPagamentoAndPagamentoExpiraEmBefore(
+            StatusPedido status,
+            StatusPagamento statusPagamento,
+            LocalDateTime limite
+    );
 
     @EntityGraph(attributePaths = {"itens", "usuario"})
     List<Pedido> findTop6ByOrderByCriadoEmDesc();

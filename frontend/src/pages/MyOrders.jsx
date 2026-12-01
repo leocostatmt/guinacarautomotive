@@ -1,11 +1,22 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { FaBoxOpen, FaRedo, FaTimesCircle, FaWrench, FaCheckCircle } from 'react-icons/fa'
+import {
+  FaBoxOpen,
+  FaRedo,
+  FaTimesCircle,
+  FaWrench,
+  FaCheckCircle,
+  FaTruck,
+  FaCopy,
+  FaExternalLinkAlt,
+  FaCheck,
+  FaTicketAlt,
+} from 'react-icons/fa'
 import AccountLayout from '../components/AccountLayout'
 import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
-import { getProductById } from '../data/products'
+import { API_BASE_URL } from '../services/api'
 import { formatCurrency } from '../utils/formatCurrency'
 
 const STATUS_LABELS = {
@@ -22,6 +33,22 @@ const PAYMENT_LABELS = {
   PIX: 'PIX',
   CARTAO_CREDITO: 'Cartão de Crédito',
   BOLETO: 'Boleto Bancário',
+}
+
+const TIMELINE_STEPS = [
+  { key: 'AGUARDANDO_PAGAMENTO', label: 'Pedido criado' },
+  { key: 'CONFIRMADO', label: 'Pagamento aprovado' },
+  { key: 'EM_SEPARACAO', label: 'Em separação' },
+  { key: 'ENVIADO', label: 'Enviado' },
+  { key: 'ENTREGUE', label: 'Entregue' },
+]
+
+const STATUS_STEP_INDEX = {
+  AGUARDANDO_PAGAMENTO: 0,
+  CONFIRMADO: 1,
+  EM_SEPARACAO: 2,
+  ENVIADO: 3,
+  ENTREGUE: 4,
 }
 
 function formatDateTime(isoString) {
@@ -52,7 +79,7 @@ export default function MyOrders() {
     setLoading(true)
     try {
       const token = localStorage.getItem('token')
-      const res = await fetch('http://localhost:8081/api/pedidos', {
+      const res = await fetch(`${API_BASE_URL}/api/pedidos`, {
         headers: { Authorization: `Bearer ${token}` },
       })
 
@@ -83,9 +110,8 @@ export default function MyOrders() {
 
   const handleReorder = (order) => {
     order.itens.forEach((item) => {
-      const catalogProduct = getProductById(item.produtoSlug)
       addToCart(
-        catalogProduct || {
+        {
           id: item.produtoSlug,
           name: item.nome,
           price: Number(item.precoUnitario),
@@ -102,7 +128,7 @@ export default function MyOrders() {
     setConfirmingId(orderId)
     try {
       const token = localStorage.getItem('token')
-      const res = await fetch(`http://localhost:8081/api/pedidos/${orderId}/confirmar-pagamento`, {
+      const res = await fetch(`${API_BASE_URL}/api/pedidos/${orderId}/confirmar-pagamento`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       })
@@ -125,7 +151,7 @@ export default function MyOrders() {
     setCancelingId(orderId)
     try {
       const token = localStorage.getItem('token')
-      const res = await fetch(`http://localhost:8081/api/pedidos/${orderId}/cancelar`, {
+      const res = await fetch(`${API_BASE_URL}/api/pedidos/${orderId}/cancelar`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${token}` },
       })
@@ -146,6 +172,13 @@ export default function MyOrders() {
     }
   }
 
+  const handleCopyTracking = (code) => {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(code)
+      toast.success(`Código ${code} copiado!`)
+    }
+  }
+
   const filteredOrders =
     statusFilter === 'TODOS'
       ? orders
@@ -155,7 +188,7 @@ export default function MyOrders() {
     <AccountLayout
       eyebrow="Histórico de compras"
       title="Meus Pedidos"
-      subtitle="Acompanhe o status das suas compras, pagamentos e entregas em tempo real."
+      subtitle="Acompanhe o status das suas compras, pagamentos e rastreamento de entregas em tempo real."
       breadcrumbLabel="Meus Pedidos"
     >
       <div className="orders-filters">
@@ -213,6 +246,8 @@ export default function MyOrders() {
             const isPendingPayment =
               order.status === 'AGUARDANDO_PAGAMENTO' &&
               order.pagamento?.statusPagamento === 'PENDENTE'
+            const isCanceled = order.status === 'CANCELADO'
+            const currentStepIdx = STATUS_STEP_INDEX[order.status] ?? 0
 
             return (
               <article key={order.id} className="order-card panel">
@@ -234,6 +269,67 @@ export default function MyOrders() {
                   </span>
                 </div>
 
+                {/* Linha do tempo visual de entrega */}
+                {!isCanceled && (
+                  <div className="order-timeline" aria-label="Andamento do pedido">
+                    {TIMELINE_STEPS.map((st, idx) => {
+                      const isDone = idx < currentStepIdx || order.status === 'ENTREGUE'
+                      const isCurrent = idx === currentStepIdx && order.status !== 'ENTREGUE'
+                      return (
+                        <div
+                          key={st.key}
+                          className={`order-timeline-step ${isDone ? 'is-done' : ''} ${isCurrent ? 'is-current' : ''}`}
+                        >
+                          <span className="order-timeline-dot">
+                            {isDone ? <FaCheck size={9} /> : idx + 1}
+                          </span>
+                          <span className="order-timeline-label">{st.label}</span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+
+                {/* Card de Rastreamento de Entrega */}
+                {(order.codigoRastreio || order.transportadora) && (
+                  <div className="order-tracking-box">
+                    <div className="order-tracking-left">
+                      <FaTruck className="order-tracking-icon" />
+                      <div>
+                        <span className="order-tracking-carrier mono">
+                          {order.transportadora || 'Transportadora GuinaCar'}
+                          {order.enviadoEm && ` · Enviado em ${formatDateTime(order.enviadoEm)}`}
+                          {order.entregueEm && ` · Entregue em ${formatDateTime(order.entregueEm)}`}
+                        </span>
+                        {order.codigoRastreio && (
+                          <strong className="order-tracking-code mono">
+                            Rastreio: {order.codigoRastreio}
+                          </strong>
+                        )}
+                      </div>
+                    </div>
+                    {order.codigoRastreio && (
+                      <div className="order-tracking-actions">
+                        <button
+                          type="button"
+                          className="order-tracking-btn mono"
+                          onClick={() => handleCopyTracking(order.codigoRastreio)}
+                        >
+                          <FaCopy /> Copiar
+                        </button>
+                        <a
+                          href={`https://www.linkcorreios.com.br/?id=${encodeURIComponent(order.codigoRastreio)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="order-tracking-btn is-primary mono"
+                        >
+                          Rastrear <FaExternalLinkAlt size={10} />
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {order.entrega?.logradouro && (
                   <div className="order-meta-bar mono">
                     <span>
@@ -245,37 +341,28 @@ export default function MyOrders() {
                 )}
 
                 <div className="order-items">
-                  {order.itens.map((item) => {
-                    const catalogProduct = getProductById(item.produtoSlug)
-                    const thumb = item.imagem || catalogProduct?.image
-
-                    return (
-                      <div key={item.id} className="order-item-row">
-                        {thumb ? (
-                          <img src={thumb} alt={item.nome} className="order-item-thumb" />
-                        ) : (
-                          <div className="order-item-thumb-placeholder">
-                            <FaWrench />
-                          </div>
-                        )}
-                        <div className="order-item-info">
-                          {catalogProduct ? (
-                            <Link to={`/produto/${item.produtoSlug}`} className="order-item-name">
-                              {item.nome}
-                            </Link>
-                          ) : (
-                            <span className="order-item-name">{item.nome}</span>
-                          )}
-                          <span className="order-item-qty mono">
-                            {item.quantidade}x {formatCurrency(Number(item.precoUnitario))}
-                          </span>
+                  {order.itens.map((item) => (
+                    <div key={item.id} className="order-item-row">
+                      {item.imagem ? (
+                        <img src={item.imagem} alt={item.nome} className="order-item-thumb" />
+                      ) : (
+                        <div className="order-item-thumb-placeholder">
+                          <FaWrench />
                         </div>
-                        <span className="order-item-subtotal mono">
-                          {formatCurrency(Number(item.precoUnitario) * item.quantidade)}
+                      )}
+                      <div className="order-item-info">
+                        <Link to={`/produto/${item.produtoSlug}`} className="order-item-name">
+                          {item.nome}
+                        </Link>
+                        <span className="order-item-qty mono">
+                          {item.quantidade}x {formatCurrency(Number(item.precoUnitario))}
                         </span>
                       </div>
-                    )
-                  })}
+                      <span className="order-item-subtotal mono">
+                        {formatCurrency(Number(item.precoUnitario) * item.quantidade)}
+                      </span>
+                    </div>
+                  ))}
                 </div>
 
                 <div className="order-card-footer">
@@ -287,6 +374,11 @@ export default function MyOrders() {
                         ? 'Grátis'
                         : formatCurrency(Number(order.frete))}
                     </span>
+                    {order.cupomCodigo && (
+                      <span className="order-coupon-pill">
+                        <FaTicketAlt /> {order.cupomCodigo}
+                      </span>
+                    )}
                     {Number(order.desconto) > 0 && (
                       <span style={{ color: '#4ade80' }}>
                         Desconto: - {formatCurrency(Number(order.desconto))}

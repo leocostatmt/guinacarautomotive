@@ -184,6 +184,36 @@
   font-size: 0.75rem;
 }
 
+.product-card-actions .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.is-soldout-img {
+  filter: grayscale(0.75) brightness(0.7);
+}
+
+.product-card-soldout-tag {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  background: rgba(15, 15, 18, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #f87171;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 5px 10px;
+  border-radius: 2px;
+}
+
+.product-card-lowstock {
+  font-size: 0.7rem;
+  color: #fbbf24;
+  margin-top: 2px;
+}
+
 @media (max-width: 480px) {
   .product-card-body {
     padding: 14px;

@@ -271,6 +271,37 @@
   margin-top: 2px;
 }
 
+.product-detail-stock-row {
+  margin-bottom: 14px;
+}
+
+.product-stock-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.product-stock-pill.is-ok {
+  color: #4ade80;
+  background: rgba(34, 197, 94, 0.12);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+}
+
+.product-stock-pill.is-low {
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+}
+
+.product-stock-pill.is-out {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.12);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+}
+
 .product-detail-buy {
   display: flex;
   flex-wrap: wrap;
@@ -304,6 +335,135 @@
   color: var(--red);
 }
 
+/* ---- Simulador de Frete por CEP ---- */
+.product-shipping-box {
+  margin-top: 24px;
+  padding: 16px 18px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.product-shipping-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.product-shipping-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  font-size: 0.92rem;
+  letter-spacing: 0.04em;
+  color: var(--white);
+}
+
+.product-shipping-head strong svg {
+  color: var(--red);
+}
+
+.product-shipping-head span {
+  font-size: 0.72rem;
+  color: #4ade80;
+}
+
+.product-shipping-form {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.product-shipping-form input {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 42px;
+  padding: 0 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--white);
+  font-size: 0.9rem;
+}
+
+.product-shipping-form input:focus {
+  outline: none;
+  border-color: var(--red);
+}
+
+.product-shipping-form .btn {
+  height: 42px;
+  padding: 0 18px;
+  flex-shrink: 0;
+}
+
+.product-shipping-error {
+  font-size: 0.8rem;
+  color: #f87171;
+}
+
+.product-shipping-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.product-shipping-results li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.product-shipping-opt-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.product-shipping-opt-info strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  color: var(--white);
+}
+
+.product-shipping-opt-info strong svg {
+  color: var(--red);
+  flex-shrink: 0;
+}
+
+.product-shipping-opt-info span {
+  font-size: 0.75rem;
+  color: var(--gray);
+}
+
+.product-shipping-opt-price {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--white);
+  flex-shrink: 0;
+}
+
+.product-shipping-opt-price.is-free {
+  color: #4ade80;
+}
+
 @media (max-width: 960px) {
   .product-detail {
     gap: 28px;
@@ -332,7 +492,38 @@
     height: 50px;
   }
 
-  .product-detail-buy {
+  .product-detail-stock-row {
+  margin-bottom: 14px;
+}
+
+.product-stock-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.product-stock-pill.is-ok {
+  color: #4ade80;
+  background: rgba(34, 197, 94, 0.12);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+}
+
+.product-stock-pill.is-low {
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+}
+
+.product-stock-pill.is-out {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.12);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+}
+
+.product-detail-buy {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     gap: 10px;

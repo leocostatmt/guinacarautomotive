@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { motion } from 'framer-motion'
 import { useAuth } from '../context/AuthContext'
+import { API_BASE_URL } from '../services/api'
 import { FaEye, FaEyeSlash } from 'react-icons/fa' // Importação dos ícones
 import './AuthPages.css'
 
@@ -35,7 +36,7 @@ export default function Login() {
     setIsLoading(true) 
 
     try {
-      const response = await fetch('http://localhost:8081/api/auth/login', {
+      const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

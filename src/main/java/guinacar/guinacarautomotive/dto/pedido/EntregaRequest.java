@@ -11,6 +11,8 @@ public class EntregaRequest {
     private String estado;
     private String tipoEntrega;
     private String prazoEntrega;
+    private String servicoFreteId;
+    private String transportadora;
 
     public String getDestinatario() { return destinatario; }
     public void setDestinatario(String destinatario) { this.destinatario = destinatario; }
@@ -32,4 +34,8 @@ public class EntregaRequest {
     public void setTipoEntrega(String tipoEntrega) { this.tipoEntrega = tipoEntrega; }
     public String getPrazoEntrega() { return prazoEntrega; }
     public void setPrazoEntrega(String prazoEntrega) { this.prazoEntrega = prazoEntrega; }
+    public String getServicoFreteId() { return servicoFreteId; }
+    public void setServicoFreteId(String servicoFreteId) { this.servicoFreteId = servicoFreteId; }
+    public String getTransportadora() { return transportadora; }
+    public void setTransportadora(String transportadora) { this.transportadora = transportadora; }
 }

@@ -22,9 +22,11 @@ import ProductDetail from './pages/ProductDetail'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import ForgotPassword from './pages/ForgotPassword'
+import ResetPassword from './pages/ResetPassword'
 import Cart from './pages/Cart'
 import Checkout from './pages/Checkout'
 import Contact from './pages/Contact'
+import LegalPage from './pages/LegalPage'
 import MyAccount from './pages/MyAccount'
 import MyOrders from './pages/MyOrders'
 import MyFavorites from './pages/MyFavorites'
@@ -65,6 +67,7 @@ export default function App() {
               <Route path="/login" element={<Login />} />
               <Route path="/cadastro" element={<Register />} />
               <Route path="/recuperar-senha" element={<ForgotPassword />} />
+              <Route path="/redefinir-senha" element={<ResetPassword />} />
               <Route path="/carrinho" element={<Cart />} />
               <Route
                 path="/checkout"
@@ -75,6 +78,10 @@ export default function App() {
                 }
               />
               <Route path="/contato" element={<Contact />} />
+              <Route path="/politica-de-trocas" element={<LegalPage type="trocas" />} />
+              <Route path="/politica-de-privacidade" element={<LegalPage type="privacidade" />} />
+              <Route path="/termos-de-uso" element={<LegalPage type="termos" />} />
+              <Route path="/sobre" element={<LegalPage type="sobre" />} />
               <Route
                 path="/minha-conta"
                 element={

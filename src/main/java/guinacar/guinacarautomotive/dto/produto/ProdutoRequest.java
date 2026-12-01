@@ -24,6 +24,18 @@ public record ProdutoRequest(
         @Min(value = 0, message = "O estoque não pode ser negativo")
         Integer stock,
 
+        @DecimalMin(value = "0.05", message = "O peso mínimo é 0,05 kg")
+        BigDecimal pesoKg,
+
+        @Min(value = 1, message = "Altura mínima de 1 cm")
+        Integer alturaCm,
+
+        @Min(value = 1, message = "Largura mínima de 1 cm")
+        Integer larguraCm,
+
+        @Min(value = 1, message = "Comprimento mínimo de 1 cm")
+        Integer comprimentoCm,
+
         Boolean active,
         String image,
         List<String> images,

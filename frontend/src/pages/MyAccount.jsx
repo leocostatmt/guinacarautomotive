@@ -20,6 +20,7 @@ import AccountLayout from '../components/AccountLayout'
 import { useAuth } from '../context/AuthContext'
 import { useFavorites } from '../context/FavoritesContext'
 import { useCart } from '../context/CartContext'
+import { API_BASE_URL } from '../services/api'
 
 function formatCpf(cpf = '') {
   const digits = cpf.replace(/\D/g, '')
@@ -100,7 +101,7 @@ export default function MyAccount() {
     setLoadingAddresses(true)
     try {
       const token = localStorage.getItem('token')
-      const res = await fetch('http://localhost:8081/api/conta/enderecos', {
+      const res = await fetch(`${API_BASE_URL}/api/conta/enderecos`, {
         headers: { Authorization: `Bearer ${token}` },
       })
       if (res.ok) {
@@ -213,8 +214,8 @@ export default function MyAccount() {
     try {
       const token = localStorage.getItem('token')
       const url = editingAddressId
-        ? `http://localhost:8081/api/conta/enderecos/${editingAddressId}`
-        : 'http://localhost:8081/api/conta/enderecos'
+        ? `${API_BASE_URL}/api/conta/enderecos/${editingAddressId}`
+        : `${API_BASE_URL}/api/conta/enderecos`
       const res = await fetch(url, {
         method: editingAddressId ? 'PUT' : 'POST',
         headers: {
@@ -254,7 +255,7 @@ export default function MyAccount() {
   const handleSetPrincipal = async (id) => {
     try {
       const token = localStorage.getItem('token')
-      const res = await fetch(`http://localhost:8081/api/conta/enderecos/${id}/principal`, {
+      const res = await fetch(`${API_BASE_URL}/api/conta/enderecos/${id}/principal`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${token}` },
       })
@@ -271,7 +272,7 @@ export default function MyAccount() {
   const handleDeleteAddress = async (id) => {
     try {
       const token = localStorage.getItem('token')
-      const res = await fetch(`http://localhost:8081/api/conta/enderecos/${id}`, {
+      const res = await fetch(`${API_BASE_URL}/api/conta/enderecos/${id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       })
@@ -305,7 +306,7 @@ export default function MyAccount() {
     setSavingProfile(true)
     try {
       const token = localStorage.getItem('token')
-      const res = await fetch('http://localhost:8081/api/conta/perfil', {
+      const res = await fetch(`${API_BASE_URL}/api/conta/perfil`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -368,7 +369,7 @@ export default function MyAccount() {
     setSavingPassword(true)
     try {
       const token = localStorage.getItem('token')
-      const res = await fetch('http://localhost:8081/api/conta/senha', {
+      const res = await fetch(`${API_BASE_URL}/api/conta/senha`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

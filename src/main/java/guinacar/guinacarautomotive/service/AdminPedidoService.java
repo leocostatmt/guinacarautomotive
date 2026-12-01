@@ -9,10 +9,12 @@ import guinacar.guinacarautomotive.dto.pedido.ItemPedidoResponse;
 import guinacar.guinacarautomotive.dto.pedido.PagamentoResponse;
 import guinacar.guinacarautomotive.exception.RecursoNaoEncontradoException;
 import guinacar.guinacarautomotive.exception.RegraNegocioException;
+import guinacar.guinacarautomotive.model.ItemPedido;
 import guinacar.guinacarautomotive.model.Pedido;
 import guinacar.guinacarautomotive.model.StatusPagamento;
 import guinacar.guinacarautomotive.model.StatusPedido;
 import guinacar.guinacarautomotive.repository.PedidoRepository;
+import guinacar.guinacarautomotive.repository.ProdutoRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -29,9 +31,21 @@ import java.util.UUID;
 public class AdminPedidoService {
 
     private final PedidoRepository pedidoRepository;
+    private final ProdutoRepository produtoRepository;
+    private final CupomService cupomService;
+    private final MercadoPagoService mercadoPagoService;
+    private final EmailService emailService;
 
-    public AdminPedidoService(PedidoRepository pedidoRepository) {
+    public AdminPedidoService(PedidoRepository pedidoRepository,
+                              ProdutoRepository produtoRepository,
+                              CupomService cupomService,
+                              MercadoPagoService mercadoPagoService,
+                              EmailService emailService) {
         this.pedidoRepository = pedidoRepository;
+        this.produtoRepository = produtoRepository;
+        this.cupomService = cupomService;
+        this.mercadoPagoService = mercadoPagoService;
+        this.emailService = emailService;
     }
 
     @Transactional(readOnly = true)
@@ -73,6 +87,7 @@ public class AdminPedidoService {
             throw new RegraNegocioException("Status inválido: " + request.status());
         }
 
+        StatusPedido statusAnterior = pedido.getStatus();
         pedido.setStatus(novoStatus);
 
         if (request.codigoRastreio() != null && !request.codigoRastreio().isBlank()) {
@@ -100,11 +115,39 @@ public class AdminPedidoService {
                 pedido.setEnviadoEm(LocalDateTime.now());
             }
             pedido.setEntregueEm(LocalDateTime.now());
-        } else if (novoStatus == StatusPedido.CANCELADO && pedido.getStatusPagamento() == StatusPagamento.APROVADO) {
-            pedido.setStatusPagamento(StatusPagamento.ESTORNADO);
+        } else if (novoStatus == StatusPedido.CANCELADO && statusAnterior != StatusPedido.CANCELADO) {
+            if (pedido.getStatusPagamento() == StatusPagamento.APROVADO) {
+                if ("MERCADO_PAGO".equalsIgnoreCase(pedido.getGatewayPagamento())
+                        && pedido.getGatewayPaymentId() != null && !pedido.getGatewayPaymentId().isBlank()) {
+                    mercadoPagoService.estornarPagamento(pedido.getGatewayPaymentId());
+                }
+                pedido.setStatusPagamento(StatusPagamento.ESTORNADO);
+            } else if (pedido.getCupomCodigo() != null) {
+                cupomService.estornarUsoSeAplicavel(pedido.getCupomCodigo());
+            }
+            for (ItemPedido item : pedido.getItens()) {
+                if (item.getProdutoSlug() == null || item.getQuantidade() == null || item.getQuantidade() <= 0) {
+                    continue;
+                }
+                produtoRepository.findBySlug(item.getProdutoSlug()).ifPresent(produto -> {
+                    int atual = produto.getStock() != null ? produto.getStock() : 0;
+                    produto.setStock(atual + item.getQuantidade());
+                    produtoRepository.save(produto);
+                });
+            }
         }
 
-        return toResponse(pedidoRepository.save(pedido));
+        Pedido salvo = pedidoRepository.save(pedido);
+        if (novoStatus == StatusPedido.CONFIRMADO && statusAnterior != StatusPedido.CONFIRMADO) {
+            emailService.enviarEmailPagamentoAprovado(salvo);
+        } else if (novoStatus == StatusPedido.ENVIADO && statusAnterior != StatusPedido.ENVIADO) {
+            emailService.enviarEmailPedidoEnviado(salvo);
+        } else if (novoStatus == StatusPedido.ENTREGUE && statusAnterior != StatusPedido.ENTREGUE) {
+            emailService.enviarEmailPedidoEntregue(salvo);
+        } else if (novoStatus == StatusPedido.CANCELADO && statusAnterior != StatusPedido.CANCELADO) {
+            emailService.enviarEmailPedidoCancelado(salvo);
+        }
+        return toResponse(salvo);
     }
 
     @Transactional
@@ -131,7 +174,9 @@ public class AdminPedidoService {
         pedido.setStatus(StatusPedido.ENVIADO);
         pedido.setEnviadoEm(LocalDateTime.now());
 
-        return toResponse(pedidoRepository.save(pedido));
+        Pedido despachado = pedidoRepository.save(pedido);
+        emailService.enviarEmailPedidoEnviado(despachado);
+        return toResponse(despachado);
     }
 
     private String gerarCodigoRastreio() {
@@ -163,6 +208,9 @@ public class AdminPedidoService {
                 pedido.getPrazoEntrega()
         );
 
+        boolean simulado = !"MERCADO_PAGO".equalsIgnoreCase(pedido.getGatewayPagamento())
+                && mercadoPagoService.isConfirmacaoSimuladaPermitida();
+
         PagamentoResponse pagamentoResp = new PagamentoResponse(
                 pedido.getFormaPagamento() != null ? pedido.getFormaPagamento().name() : null,
                 pedido.getStatusPagamento() != null ? pedido.getStatusPagamento().name() : null,
@@ -172,7 +220,13 @@ public class AdminPedidoService {
                 pedido.getCodigoTransacao(),
                 pedido.getCodigoPix(),
                 pedido.getLinhaDigitavelBoleto(),
-                pedido.getPagoEm()
+                pedido.getPagoEm(),
+                pedido.getGatewayPagamento(),
+                pedido.getGatewayPaymentId(),
+                pedido.getPixQrCodeBase64(),
+                pedido.getBoletoUrl(),
+                pedido.getPagamentoExpiraEm(),
+                simulado
         );
 
         return new AdminPedidoResponse(

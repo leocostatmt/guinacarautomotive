@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import toast from 'react-hot-toast'
-import { FaTruck, FaBoxOpen, FaEye, FaTimes, FaPaperPlane } from 'react-icons/fa'
+import { FaTruck, FaBoxOpen, FaEye, FaTimes, FaPaperPlane, FaPrint } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import { adminFetch } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
@@ -22,6 +22,126 @@ function formatDate(iso) {
   return Number.isNaN(d.getTime())
     ? iso
     : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+function escapeHtml(str = '') {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+function printPackingSlip(order) {
+  if (!order) return
+  const win = window.open('', '_blank', 'width=820,height=900')
+  if (!win) {
+    toast.error('Permita pop-ups no navegador para imprimir o romaneio.')
+    return
+  }
+  const num = `#${String(order.id).padStart(4, '0')}`
+  const entrega = order.entrega || {}
+  const enderecoHtml =
+    entrega.tipoEntrega === 'RETIRADA'
+      ? '<strong>RETIRADA NA LOJA FÍSICA</strong> — Rua Iguape, 7 · Barueri/SP'
+      : `<strong>${escapeHtml(entrega.destinatario || order.clienteNome)}</strong><br/>
+         ${escapeHtml(entrega.logradouro || '')}, ${escapeHtml(entrega.numero || '')}${entrega.complemento ? ' — ' + escapeHtml(entrega.complemento) : ''}<br/>
+         ${escapeHtml(entrega.bairro || '')} — ${escapeHtml(entrega.cidade || '')}/${escapeHtml(entrega.estado || '')} · CEP: ${escapeHtml(entrega.cep || '')}`
+
+  const rowsHtml = (order.itens || [])
+    .map(
+      (item) => `
+      <tr>
+        <td style="text-align:center;width:36px;">☐</td>
+        <td><strong>${escapeHtml(item.nome)}</strong><br/><small style="color:#555">${escapeHtml(item.produtoSlug || '')}</small></td>
+        <td style="text-align:center;font-weight:700;">${item.quantidade}x</td>
+        <td style="text-align:right;">${formatCurrency(Number(item.precoUnitario))}</td>
+        <td style="text-align:right;font-weight:700;">${formatCurrency(Number(item.precoUnitario) * item.quantidade)}</td>
+      </tr>`
+    )
+    .join('')
+
+  win.document.write(`<!doctype html>
+  <html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Romaneio de Separação — Pedido ${num}</title>
+    <style>
+      body { font-family: Arial, sans-serif; color: #111; margin: 24px; font-size: 13px; }
+      .head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #111; padding-bottom: 12px; margin-bottom: 16px; }
+      .brand h1 { margin: 0; font-size: 20px; letter-spacing: 1px; }
+      .brand p { margin: 3px 0 0; color: #444; font-size: 11px; }
+      .order-box { text-align: right; }
+      .order-box strong { font-size: 18px; display: block; }
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
+      .card { border: 1px solid #ccc; border-radius: 6px; padding: 12px; }
+      .card h3 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; color: #666; letter-spacing: 0.6px; }
+      table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+      th, td { border: 1px solid #ccc; padding: 8px; }
+      th { background: #f3f3f3; text-align: left; font-size: 11px; text-transform: uppercase; }
+      .totals { display: flex; justify-content: flex-end; gap: 24px; font-size: 14px; border-top: 2px solid #111; padding-top: 10px; }
+      .sign { margin-top: 28px; display: flex; justify-content: space-between; gap: 24px; }
+      .sign div { flex: 1; border-top: 1px solid #333; padding-top: 6px; font-size: 11px; color: #444; text-align: center; }
+      @media print { body { margin: 12px; } }
+    </style>
+  </head>
+  <body>
+    <div class="head">
+      <div class="brand">
+        <h1>GUINACAR AUTOPEÇAS</h1>
+        <p>CNPJ: 24.642.205/0001-39 · Rua Iguape, 7 — Jardim Maria Helena, Barueri/SP</p>
+        <p>WhatsApp: (11) 99815-8461 · guinacarautomotive@guinacar.com.br</p>
+      </div>
+      <div class="order-box">
+        <strong>ROMANEIO ${num}</strong>
+        <span>Data: ${formatDate(order.criadoEm)}</span><br/>
+        <span>Status: ${escapeHtml(order.status)}</span>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h3>Cliente</h3>
+        <strong>${escapeHtml(order.clienteNome)}</strong><br/>
+        ${escapeHtml(order.clienteEmail)}<br/>
+        Tel: ${escapeHtml(order.clienteTelefone || '—')}<br/>
+        Pagamento: ${escapeHtml(order.pagamento?.formaPagamento || '—')} (${escapeHtml(order.pagamento?.statusPagamento || '—')})
+      </div>
+      <div class="card">
+        <h3>Destinatário &amp; Transporte</h3>
+        ${enderecoHtml}<br/>
+        Transportadora: <strong>${escapeHtml(order.transportadora || entrega.tipoEntrega || '—')}</strong><br/>
+        Rastreio: <strong>${escapeHtml(order.codigoRastreio || 'A gerar')}</strong>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="text-align:center;">OK</th>
+          <th>Peça / SKU</th>
+          <th style="text-align:center;">Qtd</th>
+          <th style="text-align:right;">Unitário</th>
+          <th style="text-align:right;">Subtotal</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+
+    <div class="totals">
+      <span>Subtotal: <strong>${formatCurrency(Number(order.subtotal))}</strong></span>
+      <span>Frete: <strong>${formatCurrency(Number(order.frete))}</strong></span>
+      <span>Total: <strong>${formatCurrency(Number(order.total))}</strong></span>
+    </div>
+
+    <div class="sign">
+      <div>Separado e conferido por (Estoque)</div>
+      <div>Recebido / Coletado em ____/____/______</div>
+    </div>
+    <script>window.onload = function(){ window.print(); }</script>
+  </body>
+  </html>`)
+  win.document.close()
 }
 
 export default function AdminOrders() {
@@ -238,6 +358,14 @@ export default function AdminOrders() {
                             <button
                               type="button"
                               className="admin-icon-btn"
+                              onClick={() => printPackingSlip(order)}
+                              title="Imprimir romaneio de separação"
+                            >
+                              <FaPrint /> Romaneio
+                            </button>
+                            <button
+                              type="button"
+                              className="admin-icon-btn"
                               onClick={() => setDetailOrder(order)}
                             >
                               <FaEye /> Detalhes
@@ -386,6 +514,18 @@ export default function AdminOrders() {
                 <span>Subtotal: {formatCurrency(Number(detailOrder.subtotal))}</span>
                 <span>Frete: {formatCurrency(Number(detailOrder.frete))}</span>
                 <strong style={{ color: 'var(--red)' }}>Total: {formatCurrency(Number(detailOrder.total))}</strong>
+              </div>
+              <div className="admin-modal-footer" style={{ paddingTop: 10 }}>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => printPackingSlip(detailOrder)}
+                >
+                  <FaPrint /> Imprimir Romaneio / Separação
+                </button>
+                <button type="button" className="btn btn-primary" onClick={() => setDetailOrder(null)}>
+                  Fechar
+                </button>
               </div>
             </div>
           </div>

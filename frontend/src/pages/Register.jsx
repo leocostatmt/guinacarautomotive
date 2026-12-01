@@ -3,9 +3,49 @@ import { Link, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { motion } from 'framer-motion'
 import { FaEye, FaEyeSlash } from 'react-icons/fa' // Importação dos ícones
+import { API_BASE_URL } from '../services/api'
 import './AuthPages.css'
 
-const initialForm = { nome: '', cpf: '', telefone: '', email: '', senha: '', confirmarSenha: '' }
+const initialForm = {
+  nome: '',
+  cpf: '',
+  telefone: '',
+  email: '',
+  senha: '',
+  confirmarSenha: '',
+  aceitaTermos: false,
+}
+
+function formatCpfMask(value = '') {
+  const d = value.replace(/\D/g, '').slice(0, 11)
+  return d
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d{1,2})$/, '$1-$2')
+}
+
+function formatPhoneMask(value = '') {
+  const d = value.replace(/\D/g, '').slice(0, 11)
+  if (d.length <= 10) {
+    return d.replace(/(\d{2})(\d)/, '($1) $2').replace(/(\d{4})(\d)/, '$1-$2')
+  }
+  return d.replace(/(\d{2})(\d)/, '($1) $2').replace(/(\d{5})(\d)/, '$1-$2')
+}
+
+function isValidCpf(raw = '') {
+  const cpf = raw.replace(/\D/g, '')
+  if (cpf.length !== 11 || /^(\d)\1{10}$/.test(cpf)) return false
+  let sum = 0
+  for (let i = 0; i < 9; i++) sum += Number(cpf[i]) * (10 - i)
+  let d1 = 11 - (sum % 11)
+  if (d1 >= 10) d1 = 0
+  if (d1 !== Number(cpf[9])) return false
+  sum = 0
+  for (let i = 0; i < 10; i++) sum += Number(cpf[i]) * (11 - i)
+  let d2 = 11 - (sum % 11)
+  if (d2 >= 10) d2 = 0
+  return d2 === Number(cpf[10])
+}
 
 export default function Register() {
   const navigate = useNavigate()
@@ -17,15 +57,22 @@ export default function Register() {
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
 
-  const handleChange = (e) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }))
+  const handleChange = (e) => {
+    const { name, value, type, checked } = e.target
+    let nextValue = type === 'checkbox' ? checked : value
+    if (name === 'cpf') nextValue = formatCpfMask(value)
+    if (name === 'telefone') nextValue = formatPhoneMask(value)
+    setForm((f) => ({ ...f, [name]: nextValue }))
+    setErrors((prev) => ({ ...prev, [name]: undefined }))
+  }
 
   const validate = () => {
     const next = {}
     if (form.nome.trim().split(' ').filter(Boolean).length < 2) {
       next.nome = 'Informe seu nome completo.'
     }
-    if (form.cpf.replace(/\D/g, '').length !== 11) {
-      next.cpf = 'CPF deve conter 11 dígitos.'
+    if (!isValidCpf(form.cpf)) {
+      next.cpf = 'Informe um CPF válido.'
     }
     if (form.telefone.replace(/\D/g, '').length < 10) {
       next.telefone = 'Informe um telefone válido com DDD.'
@@ -33,11 +80,16 @@ export default function Register() {
     if (!/^\S+@\S+\.\S+$/.test(form.email)) {
       next.email = 'Informe um e-mail válido.'
     }
-    if (form.senha.length < 6) {
-      next.senha = 'A senha deve ter no mínimo 6 caracteres.'
+    if (form.senha.length < 8) {
+      next.senha = 'A senha deve ter no mínimo 8 caracteres.'
+    } else if (!/[A-Z]/.test(form.senha) || !/[a-z]/.test(form.senha) || !/\d/.test(form.senha)) {
+      next.senha = 'A senha deve conter letra maiúscula, minúscula e número.'
     }
     if (form.confirmarSenha !== form.senha) {
       next.confirmarSenha = 'As senhas não coincidem.'
+    }
+    if (!form.aceitaTermos) {
+      next.aceitaTermos = 'Você precisa aceitar os Termos de Uso e a Política de Privacidade.'
     }
     setErrors(next)
     return Object.keys(next).length === 0
@@ -50,7 +102,7 @@ export default function Register() {
     setIsLoading(true)
 
     try {
-      const response = await fetch('http://localhost:8081/api/auth/cadastro', {
+      const response = await fetch(`${API_BASE_URL}/api/auth/cadastro`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -181,6 +233,42 @@ export default function Register() {
                 </button>
               </div>
               {errors.confirmarSenha && <span className="form-error">{errors.confirmarSenha}</span>}
+            </div>
+
+            <div className="form-field">
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 10,
+                  textTransform: 'none',
+                  fontSize: '0.82rem',
+                  color: 'var(--gray)',
+                  cursor: 'pointer',
+                  lineHeight: 1.45,
+                }}
+              >
+                <input
+                  type="checkbox"
+                  name="aceitaTermos"
+                  checked={form.aceitaTermos}
+                  onChange={handleChange}
+                  disabled={isLoading}
+                  style={{ width: 16, height: 16, marginTop: 2, accentColor: 'var(--red)', flexShrink: 0 }}
+                />
+                <span>
+                  Li e concordo com os{' '}
+                  <Link to="/termos-de-uso" style={{ color: 'var(--white)', textDecoration: 'underline' }}>
+                    Termos de Uso
+                  </Link>{' '}
+                  e a{' '}
+                  <Link to="/politica-de-privacidade" style={{ color: 'var(--white)', textDecoration: 'underline' }}>
+                    Política de Privacidade (LGPD)
+                  </Link>
+                  .
+                </span>
+              </label>
+              {errors.aceitaTermos && <span className="form-error">{errors.aceitaTermos}</span>}
             </div>
 
             <button type="submit" className="btn btn-primary btn-block" disabled={isLoading}>

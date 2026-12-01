@@ -1,4 +1,6 @@
-const API_BASE = 'http://localhost:8081'
+import { API_BASE_URL } from './api'
+
+const API_BASE = API_BASE_URL
 
 export class ApiError extends Error {
   constructor(message, status, fieldErrors = null) {

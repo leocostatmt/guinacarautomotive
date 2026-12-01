@@ -12,6 +12,9 @@ import {
 // Curva editorial de alta precisão (inspirada em Apple / Porsche)
 export const EDITORIAL_EASE = [0.16, 1, 0.3, 1]
 
+// Linha de disparo ~25% acima da borda inferior da tela para o surgimento acontecer bem visível
+export const REVEAL_VIEWPORT_MARGIN = '0px 0px -25% 0px'
+
 /**
  * Barra ultrafina de telemetria de rolagem fixa logo abaixo da Navbar.
  * Usa apenas transform: scaleX (100% GPU, zero reflow).
@@ -44,10 +47,11 @@ export function Reveal({
   className = '',
   delay = 0,
   duration = 0.72,
-  y = 32,
+  y = 40,
   x = 0,
   scale = 1,
-  amount = 0.2,
+  amount = 'some',
+  margin = REVEAL_VIEWPORT_MARGIN,
 }) {
   const prefersReduced = useReducedMotion()
 
@@ -60,7 +64,7 @@ export function Reveal({
       className={className}
       initial={{ opacity: 0, y, x, scale }}
       whileInView={{ opacity: 1, y: 0, x: 0, scale: 1 }}
-      viewport={{ once: true, amount }}
+      viewport={{ once: true, amount, margin }}
       transition={{ duration, delay, ease: EDITORIAL_EASE }}
     >
       {children}
@@ -71,7 +75,11 @@ export function Reveal({
 /**
  * Linha divisória vermelha animada (expande horizontalmente ao entrar na tela).
  */
-export function RevealAccentLine({ className = '', delay = 0.1 }) {
+export function RevealAccentLine({
+  className = '',
+  delay = 0.1,
+  margin = REVEAL_VIEWPORT_MARGIN,
+}) {
   const prefersReduced = useReducedMotion()
 
   if (prefersReduced) {
@@ -83,7 +91,7 @@ export function RevealAccentLine({ className = '', delay = 0.1 }) {
       className={`reveal-accent-line ${className}`}
       initial={{ scaleX: 0 }}
       whileInView={{ scaleX: 1 }}
-      viewport={{ once: true, amount: 0.5 }}
+      viewport={{ once: true, amount: 'some', margin }}
       transition={{ duration: 0.85, delay, ease: EDITORIAL_EASE }}
       aria-hidden="true"
     />
@@ -142,9 +150,10 @@ export function AnimatedCounter({
   delay = 0,
   decimals = 0,
   className = '',
+  margin = REVEAL_VIEWPORT_MARGIN,
 }) {
   const ref = useRef(null)
-  const isInView = useInView(ref, { once: true, amount: 0.35 })
+  const isInView = useInView(ref, { once: true, amount: 'some', margin })
   const prefersReduced = useReducedMotion()
 
   const formatNumber = (val) => {

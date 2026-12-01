@@ -28,17 +28,20 @@ public class AuthService {
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
     private final PasswordPolicyValidator passwordPolicyValidator;
+    private final CpfValidator cpfValidator;
     private final JwtService jwtService;
     private final EmailService emailService;
 
     public AuthService(UsuarioRepository usuarioRepository,
                         PasswordEncoder passwordEncoder,
                         PasswordPolicyValidator passwordPolicyValidator,
+                        CpfValidator cpfValidator,
                         JwtService jwtService,
                         EmailService emailService) {
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
         this.passwordPolicyValidator = passwordPolicyValidator;
+        this.cpfValidator = cpfValidator;
         this.jwtService = jwtService;
         this.emailService = emailService;
     }
@@ -51,6 +54,8 @@ public class AuthService {
 
         String cpfNormalizado = request.cpf().replaceAll("\\D", "");
         String telefoneNormalizado = request.telefone().replaceAll("\\D", "");
+
+        cpfValidator.validarOuLancar(cpfNormalizado);
 
         if (usuarioRepository.existsByEmail(request.email())) {
             throw new RegraNegocioException("Este e-mail já está cadastrado");

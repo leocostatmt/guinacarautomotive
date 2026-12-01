@@ -16,6 +16,7 @@ import guinacar.guinacarautomotive.repository.ProdutoRepository;
 import guinacar.guinacarautomotive.repository.UsuarioRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -42,6 +43,8 @@ public class DataSeeder implements CommandLineRunner {
     private final ProdutoRepository produtoRepository;
     private final PasswordEncoder passwordEncoder;
     private final DataSource dataSource;
+    private final String adminInitialEmail;
+    private final String adminInitialPassword;
 
     public DataSeeder(CategoriaRepository categoriaRepository,
                       MontadoraRepository montadoraRepository,
@@ -50,7 +53,9 @@ public class DataSeeder implements CommandLineRunner {
                       UsuarioRepository usuarioRepository,
                       ProdutoRepository produtoRepository,
                       PasswordEncoder passwordEncoder,
-                      DataSource dataSource) {
+                      DataSource dataSource,
+                      @Value("${app.admin.initial-email:admin@guinacar.com.br}") String adminInitialEmail,
+                      @Value("${app.admin.initial-password:Admin@123}") String adminInitialPassword) {
         this.categoriaRepository = categoriaRepository;
         this.montadoraRepository = montadoraRepository;
         this.modeloVeiculoRepository = modeloVeiculoRepository;
@@ -59,6 +64,8 @@ public class DataSeeder implements CommandLineRunner {
         this.produtoRepository = produtoRepository;
         this.passwordEncoder = passwordEncoder;
         this.dataSource = dataSource;
+        this.adminInitialEmail = adminInitialEmail;
+        this.adminInitialPassword = adminInitialPassword;
     }
 
     @Override
@@ -102,14 +109,14 @@ public class DataSeeder implements CommandLineRunner {
         if (usuarioRepository.existsByRole(Role.ADMIN)) {
             return;
         }
-        String emailAdmin = "admin@guinacar.com.br";
+        String emailAdmin = adminInitialEmail;
         if (usuarioRepository.existsByEmail(emailAdmin)) {
             return;
         }
         Usuario admin = new Usuario();
         admin.setNome("Administrador GuinaCar");
         admin.setEmail(emailAdmin);
-        admin.setSenha(passwordEncoder.encode("Admin@123"));
+        admin.setSenha(passwordEncoder.encode(adminInitialPassword));
         admin.setCpf("52998224725");
         admin.setTelefone("11999990000");
         admin.setRole(Role.ADMIN);
@@ -117,7 +124,7 @@ public class DataSeeder implements CommandLineRunner {
         admin.setDepartamento("Diretoria");
         admin.setAtivo(true);
         usuarioRepository.save(admin);
-        log.info("Conta ADMIN padrão criada -> email: {} | senha: {}", emailAdmin, "Admin@123");
+        log.info("Conta ADMIN inicial criada -> email: {} (senha definida por ambiente)", emailAdmin);
     }
 
     private void seedProdutosIniciais() {

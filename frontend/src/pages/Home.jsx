@@ -24,6 +24,7 @@ import ProductCard from '../components/ProductCard'
 import ProductCardSkeleton from '../components/ProductCardSkeleton'
 import {
   EDITORIAL_EASE,
+  REVEAL_VIEWPORT_MARGIN,
   ScrollProgressBar,
   Reveal,
   RevealAccentLine,
@@ -406,11 +407,10 @@ export default function Home() {
             {SHOWCASE_TILES.map((tile, i) => (
               <Reveal
                 key={tile.title}
-                y={40}
+                y={46}
                 scale={0.97}
                 delay={i * 0.1}
                 duration={0.78}
-                amount={0.2}
               >
                 <Link to={tile.to} className="landing-tile">
                   <img src={tile.image} alt={tile.title} loading="lazy" decoding="async" />
@@ -433,7 +433,7 @@ export default function Home() {
       {/* 3. ENCONTRE A PEÇA PARA O SEU VEÍCULO (BLOCO SPLIT EDITORIAL COM PARALLAX) */}
       <section className="landing-section">
         <div className="container">
-          <Reveal y={36} scale={0.985} duration={0.8} amount={0.18}>
+          <Reveal y={44} scale={0.985} duration={0.8}>
             <div className="finder-block panel">
               <div className="finder-content">
                 <div className="section-eyebrow-line">
@@ -513,7 +513,7 @@ export default function Home() {
       {/* 4. PRODUTOS EM DESTAQUE (CATÁLOGO AO VIVO) */}
       <section className="landing-section">
         <div className="container">
-          <Reveal y={28} duration={0.7} amount={0.25}>
+          <Reveal y={32} duration={0.7}>
             <div className="landing-section-head">
               <div>
                 <div className="section-eyebrow-line">
@@ -538,10 +538,9 @@ export default function Home() {
                 <Reveal
                   key={product.id}
                   className="product-reveal-item"
-                  y={28}
+                  y={36}
                   delay={Math.min(i * 0.055, 0.35)}
-                  duration={0.62}
-                  amount={0.12}
+                  duration={0.65}
                 >
                   <ProductCard product={product} />
                 </Reveal>
@@ -553,7 +552,7 @@ export default function Home() {
       {/* 5. DESCUBRA A EXPERIÊNCIA GUINACAR (PILARES NUMERADOS) */}
       <section className="landing-section landing-pillars-section">
         <div className="container">
-          <Reveal y={26} duration={0.7} amount={0.25}>
+          <Reveal y={32} duration={0.7}>
             <div className="landing-section-head">
               <div>
                 <div className="section-eyebrow-line">
@@ -569,10 +568,9 @@ export default function Home() {
             {PILLARS.map((p, i) => (
               <Reveal
                 key={p.title}
-                y={34}
+                y={40}
                 delay={i * 0.09}
-                duration={0.7}
-                amount={0.2}
+                duration={0.72}
                 className="highlight-card-wrap"
               >
                 <div className="highlight-card panel">
@@ -580,7 +578,7 @@ export default function Home() {
                     className="highlight-top-rule"
                     initial={prefersReduced ? false : { scaleX: 0 }}
                     whileInView={{ scaleX: 1 }}
-                    viewport={{ once: true, amount: 0.35 }}
+                    viewport={{ once: true, amount: 'some', margin: REVEAL_VIEWPORT_MARGIN }}
                     transition={{ duration: 0.8, delay: 0.15 + i * 0.09, ease: EDITORIAL_EASE }}
                     aria-hidden="true"
                   />
@@ -600,7 +598,7 @@ export default function Home() {
       {/* 6. MONTADORAS ATENDIDAS */}
       <section className="landing-section">
         <div className="container">
-          <Reveal y={26} duration={0.7} amount={0.25}>
+          <Reveal y={32} duration={0.7}>
             <div className="landing-section-head">
               <div>
                 <div className="section-eyebrow-line">
@@ -619,10 +617,9 @@ export default function Home() {
             {brands.slice(0, 12).map((b, i) => (
               <Reveal
                 key={b.slug}
-                y={18}
+                y={24}
                 delay={Math.min(i * 0.035, 0.36)}
-                duration={0.5}
-                amount={0.15}
+                duration={0.55}
               >
                 <Link to={`/marcas/${b.slug}`} className="brand-pill">
                   <span>{b.name}</span>
@@ -648,27 +645,27 @@ export default function Home() {
 
         <div className="container manifesto-inner">
           <div className="manifesto-copy">
-            <Reveal y={24} duration={0.7} amount={0.25}>
+            <Reveal y={28} duration={0.7}>
               <div className="section-eyebrow-line">
                 <RevealAccentLine />
                 <span className="eyebrow">Desde a garagem até a estrada</span>
               </div>
             </Reveal>
 
-            <Reveal y={32} delay={0.08} duration={0.8} amount={0.25}>
+            <Reveal y={36} delay={0.08} duration={0.8}>
               <h2 className="manifesto-title">
                 A paixão por carros move cada peça que entregamos.
               </h2>
             </Reveal>
 
-            <Reveal y={24} delay={0.16} duration={0.75} amount={0.25}>
+            <Reveal y={28} delay={0.16} duration={0.75}>
               <p className="manifesto-text">
                 Não vendemos apenas autopeças — cuidamos do desempenho, da segurança e da longevidade
                 do seu veículo com transparência, precisão técnica e atendimento humano de verdade.
               </p>
             </Reveal>
 
-            <Reveal y={20} delay={0.24} duration={0.7} amount={0.25}>
+            <Reveal y={24} delay={0.24} duration={0.7}>
               <div className="manifesto-actions">
                 <Link to="/catalogo" className="btn btn-primary hero-cta">
                   Explorar Catálogo
@@ -690,9 +687,9 @@ export default function Home() {
               <motion.div
                 key={s.label}
                 className="manifesto-stat"
-                initial={prefersReduced ? false : { opacity: 0, y: 30, scale: 0.96 }}
+                initial={prefersReduced ? false : { opacity: 0, y: 36, scale: 0.96 }}
                 whileInView={{ opacity: 1, y: 0, scale: 1 }}
-                viewport={{ once: true, amount: 0.3 }}
+                viewport={{ once: true, amount: 'some', margin: REVEAL_VIEWPORT_MARGIN }}
                 transition={{ duration: 0.72, delay: i * 0.11, ease: EDITORIAL_EASE }}
               >
                 <div className="manifesto-stat-top">
@@ -712,7 +709,7 @@ export default function Home() {
                     className="manifesto-stat-gauge-fill"
                     initial={prefersReduced ? false : { scaleX: 0 }}
                     whileInView={{ scaleX: s.gauge }}
-                    viewport={{ once: true, amount: 0.35 }}
+                    viewport={{ once: true, amount: 'some', margin: REVEAL_VIEWPORT_MARGIN }}
                     transition={{
                       duration: s.duration,
                       delay: 0.12 + i * 0.12,

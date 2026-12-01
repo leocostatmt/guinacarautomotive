@@ -1,5 +1,6 @@
 package guinacar.guinacarautomotive.service;
 
+import guinacar.guinacarautomotive.dto.frete.OpcaoFreteResponse;
 import guinacar.guinacarautomotive.dto.pedido.EntregaRequest;
 import guinacar.guinacarautomotive.dto.pedido.EntregaResponse;
 import guinacar.guinacarautomotive.dto.pedido.ItemPedidoRequest;
@@ -13,11 +14,13 @@ import guinacar.guinacarautomotive.exception.RegraNegocioException;
 import guinacar.guinacarautomotive.model.FormaPagamento;
 import guinacar.guinacarautomotive.model.ItemPedido;
 import guinacar.guinacarautomotive.model.Pedido;
+import guinacar.guinacarautomotive.model.Produto;
 import guinacar.guinacarautomotive.model.StatusPagamento;
 import guinacar.guinacarautomotive.model.StatusPedido;
 import guinacar.guinacarautomotive.model.TipoEntrega;
 import guinacar.guinacarautomotive.model.Usuario;
 import guinacar.guinacarautomotive.repository.PedidoRepository;
+import guinacar.guinacarautomotive.repository.ProdutoRepository;
 import guinacar.guinacarautomotive.repository.UsuarioRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,30 +29,44 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
 public class PedidoService {
 
-    private static final BigDecimal FRETE_GRATIS_LIMITE = new BigDecimal("300.00");
-    private static final BigDecimal FRETE_PADRAO = new BigDecimal("24.90");
-    private static final BigDecimal FRETE_EXPRESSA = new BigDecimal("44.90");
     private static final BigDecimal DESCONTO_PIX_PERCENTUAL = new BigDecimal("0.05");
 
     private final PedidoRepository pedidoRepository;
     private final UsuarioRepository usuarioRepository;
+    private final ProdutoRepository produtoRepository;
     private final EnderecoService enderecoService;
     private final CupomService cupomService;
+    private final PromocaoService promocaoService;
+    private final MelhorEnvioService melhorEnvioService;
+    private final MercadoPagoService mercadoPagoService;
+    private final EmailService emailService;
 
     public PedidoService(PedidoRepository pedidoRepository,
                          UsuarioRepository usuarioRepository,
+                         ProdutoRepository produtoRepository,
                          EnderecoService enderecoService,
-                         CupomService cupomService) {
+                         CupomService cupomService,
+                         PromocaoService promocaoService,
+                         MelhorEnvioService melhorEnvioService,
+                         MercadoPagoService mercadoPagoService,
+                         EmailService emailService) {
         this.pedidoRepository = pedidoRepository;
         this.usuarioRepository = usuarioRepository;
+        this.produtoRepository = produtoRepository;
         this.enderecoService = enderecoService;
         this.cupomService = cupomService;
+        this.promocaoService = promocaoService;
+        this.melhorEnvioService = melhorEnvioService;
+        this.mercadoPagoService = mercadoPagoService;
+        this.emailService = emailService;
     }
 
     @Transactional
@@ -61,33 +78,71 @@ public class PedidoService {
         Usuario usuario = usuarioRepository.findById(usuarioId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário não encontrado"));
 
+        // Consolida quantidades por produto para impedir duplicidade no payload
+        Map<String, Integer> quantidadesPorSlug = new LinkedHashMap<>();
+        for (ItemPedidoRequest itemReq : request.getItens()) {
+            if (itemReq == null || isBlank(itemReq.getId())) {
+                throw new RegraNegocioException("Item de pedido inválido");
+            }
+            int qtd = itemReq.getQuantity() != null && itemReq.getQuantity() > 0 ? itemReq.getQuantity() : 0;
+            if (qtd <= 0) {
+                throw new RegraNegocioException("A quantidade de cada item deve ser maior que zero");
+            }
+            String slug = itemReq.getId().trim();
+            quantidadesPorSlug.merge(slug, qtd, Integer::sum);
+        }
+
+        Map<Long, PromocaoService.PromocaoAplicada> promosAtivas = promocaoService.resolverPromocoesAtivas();
         BigDecimal subtotalCalculado = BigDecimal.ZERO;
         Pedido pedido = new Pedido();
         pedido.setUsuario(usuario);
 
-        for (ItemPedidoRequest itemReq : request.getItens()) {
-            int qtd = itemReq.getQuantity() != null && itemReq.getQuantity() > 0 ? itemReq.getQuantity() : 1;
-            BigDecimal preco = itemReq.getPrice() != null ? itemReq.getPrice() : BigDecimal.ZERO;
-            subtotalCalculado = subtotalCalculado.add(preco.multiply(BigDecimal.valueOf(qtd)));
+        for (Map.Entry<String, Integer> entry : quantidadesPorSlug.entrySet()) {
+            String slug = entry.getKey();
+            int qtd = entry.getValue();
+
+            Produto produto = produtoRepository.findBySlug(slug)
+                    .orElseThrow(() -> new RegraNegocioException(
+                            "O produto '" + slug + "' não foi encontrado no catálogo atual"));
+
+            if (!produto.isActive()) {
+                throw new RegraNegocioException(
+                        "O produto '" + produto.getName() + "' não está mais disponível para compra");
+            }
+
+            int estoqueAtual = produto.getStock() != null ? produto.getStock() : 0;
+            if (estoqueAtual < qtd) {
+                throw new RegraNegocioException(
+                        estoqueAtual == 0
+                                ? "O produto '" + produto.getName() + "' está esgotado no momento"
+                                : "Estoque insuficiente para '" + produto.getName() + "'. Disponível: " + estoqueAtual + " unidade(s)");
+            }
+
+            // Preço calculado EXCLUSIVAMENTE no servidor (com promoção vigente, se houver)
+            PromocaoService.PromocaoAplicada promo = promosAtivas.get(produto.getId());
+            BigDecimal precoUnitario = (promo != null ? promo.precoFinal() : produto.getPrice())
+                    .setScale(2, RoundingMode.HALF_UP);
+
+            // Baixa atômica de estoque (protegida por @Version contra concorrência)
+            produto.setStock(estoqueAtual - qtd);
+            produtoRepository.save(produto);
+
+            subtotalCalculado = subtotalCalculado.add(precoUnitario.multiply(BigDecimal.valueOf(qtd)));
 
             ItemPedido item = new ItemPedido();
-            item.setProdutoSlug(itemReq.getId() != null ? itemReq.getId() : "produto");
-            item.setNome(itemReq.getName() != null ? itemReq.getName() : "Produto");
-            item.setImagem(itemReq.getImage());
+            item.setProdutoSlug(produto.getSlug());
+            item.setNome(produto.getName());
+            item.setImagem(produto.getImage());
             item.setQuantidade(qtd);
-            item.setPrecoUnitario(preco);
+            item.setPrecoUnitario(precoUnitario);
             pedido.adicionarItem(item);
         }
 
-        // 1. Validação e preenchimento da entrega
+        // 1. Validação e preenchimento da entrega + cotação oficial de frete (Melhor Envio / fallback)
         EntregaRequest entrega = request.getEntrega();
-        TipoEntrega tipoEntrega = parseTipoEntrega(entrega != null ? entrega.getTipoEntrega() : null);
-        BigDecimal frete = calcularFrete(tipoEntrega, subtotalCalculado);
-
-        pedido.setTipoEntrega(tipoEntrega);
-        pedido.setPrazoEntrega(obterPrazoEntrega(tipoEntrega));
+        TipoEntrega tipoEntregaSolicitado = parseTipoEntrega(entrega != null ? entrega.getTipoEntrega() : null);
         if (entrega != null) {
-            validarEntrega(entrega, tipoEntrega);
+            validarEntrega(entrega, tipoEntregaSolicitado);
             pedido.setDestinatario(
                     entrega.getDestinatario() != null ? entrega.getDestinatario().trim() : usuario.getNome());
             pedido.setCep(entrega.getCep() != null ? entrega.getCep().replaceAll("\\D", "") : null);
@@ -100,6 +155,22 @@ public class PedidoService {
         } else {
             pedido.setDestinatario(usuario.getNome());
         }
+
+        OpcaoFreteResponse freteResolvido = melhorEnvioService.resolverFreteParaPedido(
+                pedido.getCep(),
+                tipoEntregaSolicitado.name(),
+                entrega != null ? entrega.getServicoFreteId() : null,
+                quantidadesPorSlug,
+                subtotalCalculado
+        );
+
+        TipoEntrega tipoEntrega = parseTipoEntrega(freteResolvido.tipoEntrega());
+        BigDecimal frete = freteResolvido.valor() != null ? freteResolvido.valor() : BigDecimal.ZERO;
+
+        pedido.setTipoEntrega(tipoEntrega);
+        pedido.setPrazoEntrega(freteResolvido.prazoTexto());
+        pedido.setServicoFreteId(freteResolvido.id());
+        pedido.setTransportadora(freteResolvido.transportadora());
 
         // 2. Validação e aplicação de cupom de desconto (se informado)
         String cupomCodigo = null;
@@ -132,15 +203,27 @@ public class PedidoService {
         String codigoTransacao = "GC-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
         pedido.setCodigoTransacao(codigoTransacao);
 
-        processarPagamento(pedido, pagamento, formaPagamento, totalFinal, codigoTransacao);
-
-        Pedido salvo = pedidoRepository.save(pedido);
+        Pedido salvo;
+        if (mercadoPagoService.isAtivo()) {
+            // Persiste primeiro para obter o ID como external_reference; em caso de recusa, @Transactional desfaz tudo.
+            pedido.setGatewayPagamento("MERCADO_PAGO");
+            pedido.setStatus(StatusPedido.AGUARDANDO_PAGAMENTO);
+            pedido.setStatusPagamento(StatusPagamento.PENDENTE);
+            salvo = pedidoRepository.saveAndFlush(pedido);
+            mercadoPagoService.processarCobranca(salvo, usuario, pagamento, totalFinal);
+            salvo = pedidoRepository.save(salvo);
+        } else {
+            pedido.setGatewayPagamento("SIMULADO");
+            processarPagamentoSimulado(pedido, pagamento, formaPagamento, totalFinal, codigoTransacao);
+            salvo = pedidoRepository.save(pedido);
+        }
 
         // Salva automaticamente o endereço na conta do usuário (ex.: primeira compra ou endereço novo)
         if (tipoEntrega != TipoEntrega.RETIRADA && entrega != null) {
             enderecoService.salvarAutomaticoSeNovo(usuario, entrega);
         }
 
+        emailService.enviarEmailPedidoCriado(salvo);
         return toResponse(salvo);
     }
 
@@ -152,10 +235,23 @@ public class PedidoService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public PedidoResponse buscarPorIdEUsuario(Long usuarioId, Long pedidoId) {
+        Pedido pedido = pedidoRepository.findByIdAndUsuarioId(pedidoId, usuarioId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Pedido não encontrado"));
+        return toResponse(pedido);
+    }
+
     @Transactional
     public PedidoResponse confirmarPagamento(Long usuarioId, Long pedidoId) {
         Pedido pedido = pedidoRepository.findByIdAndUsuarioId(pedidoId, usuarioId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Pedido não encontrado"));
+
+        if (!mercadoPagoService.isConfirmacaoSimuladaPermitida()
+                || "MERCADO_PAGO".equalsIgnoreCase(pedido.getGatewayPagamento())) {
+            throw new RegraNegocioException(
+                    "A confirmação manual está desabilitada. O pagamento é confirmado automaticamente pelo Mercado Pago.");
+        }
 
         if (pedido.getStatus() == StatusPedido.CANCELADO) {
             throw new RegraNegocioException("Não é possível confirmar o pagamento de um pedido cancelado");
@@ -168,7 +264,9 @@ public class PedidoService {
         pedido.setStatus(StatusPedido.CONFIRMADO);
         pedido.setPagoEm(LocalDateTime.now());
 
-        return toResponse(pedidoRepository.save(pedido));
+        Pedido atualizado = pedidoRepository.save(pedido);
+        emailService.enviarEmailPagamentoAprovado(atualizado);
+        return toResponse(atualizado);
     }
 
     @Transactional
@@ -185,9 +283,33 @@ public class PedidoService {
 
         pedido.setStatus(StatusPedido.CANCELADO);
         if (pedido.getStatusPagamento() == StatusPagamento.APROVADO) {
+            if ("MERCADO_PAGO".equalsIgnoreCase(pedido.getGatewayPagamento()) && !isBlank(pedido.getGatewayPaymentId())) {
+                mercadoPagoService.estornarPagamento(pedido.getGatewayPaymentId());
+            }
             pedido.setStatusPagamento(StatusPagamento.ESTORNADO);
+        } else if (pedido.getCupomCodigo() != null) {
+            cupomService.estornarUsoSeAplicavel(pedido.getCupomCodigo());
         }
-        return toResponse(pedidoRepository.save(pedido));
+        estornarEstoquePedido(pedido);
+        Pedido salvo = pedidoRepository.save(pedido);
+        emailService.enviarEmailPedidoCancelado(salvo);
+        return toResponse(salvo);
+    }
+
+    private void estornarEstoquePedido(Pedido pedido) {
+        if (pedido.getItens() == null) {
+            return;
+        }
+        for (ItemPedido item : pedido.getItens()) {
+            if (isBlank(item.getProdutoSlug()) || item.getQuantidade() == null || item.getQuantidade() <= 0) {
+                continue;
+            }
+            produtoRepository.findBySlug(item.getProdutoSlug()).ifPresent(produto -> {
+                int atual = produto.getStock() != null ? produto.getStock() : 0;
+                produto.setStock(atual + item.getQuantidade());
+                produtoRepository.save(produto);
+            });
+        }
     }
 
     private void validarEntrega(EntregaRequest entrega, TipoEntrega tipoEntrega) {
@@ -208,7 +330,7 @@ public class PedidoService {
         }
     }
 
-    private void processarPagamento(Pedido pedido,
+    private void processarPagamentoSimulado(Pedido pedido,
             PagamentoRequest pagamento,
             FormaPagamento forma,
             BigDecimal totalFinal,
@@ -257,12 +379,14 @@ public class PedidoService {
                 pedido.setStatusPagamento(StatusPagamento.PENDENTE);
                 pedido.setStatus(StatusPedido.AGUARDANDO_PAGAMENTO);
                 pedido.setCodigoPix(gerarPayloadPix(codigoTransacao, totalFinal));
+                pedido.setPagamentoExpiraEm(LocalDateTime.now().plusMinutes(30));
             }
             case BOLETO -> {
                 pedido.setParcelas(1);
                 pedido.setStatusPagamento(StatusPagamento.PENDENTE);
                 pedido.setStatus(StatusPedido.AGUARDANDO_PAGAMENTO);
                 pedido.setLinhaDigitavelBoleto(gerarLinhaDigitavel(totalFinal));
+                pedido.setPagamentoExpiraEm(LocalDateTime.now().plusDays(3));
             }
         }
     }
@@ -285,22 +409,6 @@ public class PedidoService {
         } catch (IllegalArgumentException e) {
             throw new RegraNegocioException("Forma de pagamento inválida");
         }
-    }
-
-    private BigDecimal calcularFrete(TipoEntrega tipo, BigDecimal subtotal) {
-        return switch (tipo) {
-            case RETIRADA -> BigDecimal.ZERO;
-            case EXPRESSA -> FRETE_EXPRESSA;
-            case PADRAO -> subtotal.compareTo(FRETE_GRATIS_LIMITE) >= 0 ? BigDecimal.ZERO : FRETE_PADRAO;
-        };
-    }
-
-    private String obterPrazoEntrega(TipoEntrega tipo) {
-        return switch (tipo) {
-            case RETIRADA -> "Pronto para retirada em até 2 horas úteis";
-            case EXPRESSA -> "1 a 2 dias úteis";
-            case PADRAO -> "5 a 7 dias úteis";
-        };
     }
 
     private boolean validarLuhn(String digits) {
@@ -387,6 +495,9 @@ public class PedidoService {
                 pedido.getTipoEntrega() != null ? pedido.getTipoEntrega().name() : null,
                 pedido.getPrazoEntrega());
 
+        boolean simulado = !"MERCADO_PAGO".equalsIgnoreCase(pedido.getGatewayPagamento())
+                && mercadoPagoService.isConfirmacaoSimuladaPermitida();
+
         PagamentoResponse pagamentoResp = new PagamentoResponse(
                 pedido.getFormaPagamento() != null ? pedido.getFormaPagamento().name() : null,
                 pedido.getStatusPagamento() != null ? pedido.getStatusPagamento().name() : null,
@@ -396,7 +507,13 @@ public class PedidoService {
                 pedido.getCodigoTransacao(),
                 pedido.getCodigoPix(),
                 pedido.getLinhaDigitavelBoleto(),
-                pedido.getPagoEm());
+                pedido.getPagoEm(),
+                pedido.getGatewayPagamento(),
+                pedido.getGatewayPaymentId(),
+                pedido.getPixQrCodeBase64(),
+                pedido.getBoletoUrl(),
+                pedido.getPagamentoExpiraEm(),
+                simulado);
 
         return new PedidoResponse(
                 pedido.getId(),
@@ -407,6 +524,10 @@ public class PedidoService {
                 pedido.getCupomCodigo(),
                 pedido.getDescontoCupom() != null ? pedido.getDescontoCupom() : BigDecimal.ZERO,
                 pedido.getTotal(),
+                pedido.getCodigoRastreio(),
+                pedido.getTransportadora(),
+                pedido.getEnviadoEm(),
+                pedido.getEntregueEm(),
                 pedido.getCriadoEm(),
                 entregaResp,
                 pagamentoResp,

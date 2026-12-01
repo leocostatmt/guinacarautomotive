@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useAuth } from './AuthContext'
+import { API_BASE_URL } from '../services/api'
 
 const CartContext = createContext(null)
 const GUEST_CART_KEY = 'guinacar:cart:guest'
@@ -73,12 +74,12 @@ export function CartProvider({ children }) {
     if (!token) return
     try {
       if (nextItems.length === 0) {
-        await fetch('http://localhost:8081/api/carrinho', {
+        await fetch(`${API_BASE_URL}/api/carrinho`, {
           method: 'DELETE',
           headers: { Authorization: `Bearer ${token}` },
         })
       } else {
-        await fetch('http://localhost:8081/api/carrinho', {
+        const res = await fetch(`${API_BASE_URL}/api/carrinho`, {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
@@ -86,6 +87,14 @@ export function CartProvider({ children }) {
           },
           body: JSON.stringify(nextItems),
         })
+        if (res.ok) {
+          const synced = await res.json().catch(() => null)
+          if (Array.isArray(synced)) {
+            const normalized = normalizeItems(synced)
+            itemsRef.current = normalized
+            setItems(normalized)
+          }
+        }
       }
     } catch (err) {
       console.error('Erro ao sincronizar carrinho com o servidor:', err)
@@ -113,7 +122,7 @@ export function CartProvider({ children }) {
     let active = true
     const guestItems = readGuestCart()
 
-    fetch('http://localhost:8081/api/carrinho', {
+    fetch(`${API_BASE_URL}/api/carrinho`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then((res) => (res.ok ? res.json() : []))

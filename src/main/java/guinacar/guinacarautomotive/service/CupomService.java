@@ -108,6 +108,23 @@ public class CupomService {
         return new CupomAplicado(cupom.getCodigo(), desconto);
     }
 
+    /**
+     * Estorna 1 utilização do cupom quando um pedido pendente é cancelado antes do pagamento.
+     */
+    @Transactional
+    public void estornarUsoSeAplicavel(String codigoRaw) {
+        if (codigoRaw == null || codigoRaw.isBlank()) {
+            return;
+        }
+        cupomRepository.findByCodigoIgnoreCase(codigoRaw.trim()).ifPresent(cupom -> {
+            int usos = cupom.getUsosAtuais() != null ? cupom.getUsosAtuais() : 0;
+            if (usos > 0) {
+                cupom.setUsosAtuais(usos - 1);
+                cupomRepository.save(cupom);
+            }
+        });
+    }
+
     private Cupom buscarEValidarElegibilidade(String codigoRaw, BigDecimal subtotal) {
         if (codigoRaw == null || codigoRaw.isBlank()) {
             throw new RegraNegocioException("Informe o código do cupom");

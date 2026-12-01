@@ -11,6 +11,12 @@ public record PagamentoResponse(
         String codigoTransacao,
         String codigoPix,
         String linhaDigitavelBoleto,
-        LocalDateTime pagoEm
+        LocalDateTime pagoEm,
+        String gateway,
+        String gatewayPaymentId,
+        String pixQrCodeBase64,
+        String boletoUrl,
+        LocalDateTime pagamentoExpiraEm,
+        boolean simulado
 ) {
 }

@@ -330,6 +330,10 @@ public class ProdutoService {
         produto.setDescription(request.description());
         produto.setPrice(request.price());
         produto.setStock(request.stock());
+        produto.setPesoKg(request.pesoKg() != null ? request.pesoKg() : new BigDecimal("1.000"));
+        produto.setAlturaCm(request.alturaCm() != null ? request.alturaCm() : 15);
+        produto.setLarguraCm(request.larguraCm() != null ? request.larguraCm() : 20);
+        produto.setComprimentoCm(request.comprimentoCm() != null ? request.comprimentoCm() : 25);
         produto.setActive(request.active() == null || request.active());
 
         List<String> galeria = new ArrayList<>();
@@ -441,7 +445,12 @@ public class ProdutoService {
         return new ProdutoDTO(
                 p.getId(), p.getSlug(), p.getName(), p.getManufacturer(), p.getDescription(),
                 precoFinal, precoOriginal, descontoPercentual, promoBadge, promoName, promoEndsAt,
-                p.getStock(), p.isActive(), p.getImage(), imagensDTO,
+                p.getStock(),
+                p.getPesoKg() != null ? p.getPesoKg() : new BigDecimal("1.000"),
+                p.getAlturaCm() != null ? p.getAlturaCm() : 15,
+                p.getLarguraCm() != null ? p.getLarguraCm() : 20,
+                p.getComprimentoCm() != null ? p.getComprimentoCm() : 25,
+                p.isActive(), p.getImage(), imagensDTO,
                 categoriaDTO, specsDTO, compatDTO, p.getCriadoEm());
     }
 }

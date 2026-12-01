@@ -23,15 +23,66 @@ import {
   FaPlus,
   FaTicketAlt,
   FaTimes,
+  FaExternalLinkAlt,
 } from 'react-icons/fa'
 import Breadcrumb from '../components/Breadcrumb'
 import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
-import { validateCoupon } from '../services/productsApi'
+import { validateCoupon, quoteShipping, fetchPaymentConfig } from '../services/productsApi'
+import { API_BASE_URL } from '../services/api'
 import { formatCurrency } from '../utils/formatCurrency'
 import './Checkout.css'
 
 const PENDING_COUPON_KEY = 'guinacar_pending_coupon'
+
+let mpSdkPromise = null
+function loadMercadoPagoSdk() {
+  if (typeof window !== 'undefined' && window.MercadoPago) {
+    return Promise.resolve(window.MercadoPago)
+  }
+  if (!mpSdkPromise) {
+    mpSdkPromise = new Promise((resolve, reject) => {
+      const existing = document.querySelector('script[src="https://sdk.mercadopago.com/js/v2"]')
+      if (existing) {
+        existing.addEventListener('load', () => resolve(window.MercadoPago))
+        existing.addEventListener('error', () => reject(new Error('Falha ao carregar SDK Mercado Pago')))
+        return
+      }
+      const script = document.createElement('script')
+      script.src = 'https://sdk.mercadopago.com/js/v2'
+      script.async = true
+      script.onload = () => resolve(window.MercadoPago)
+      script.onerror = () => reject(new Error('Falha ao carregar SDK do Mercado Pago'))
+      document.head.appendChild(script)
+    })
+  }
+  return mpSdkPromise
+}
+
+function formatCpfCnpj(value = '') {
+  const digits = value.replace(/\D/g, '').slice(0, 14)
+  if (digits.length <= 11) {
+    return digits
+      .replace(/(\d{3})(\d)/, '$1.$2')
+      .replace(/(\d{3})(\d)/, '$1.$2')
+      .replace(/(\d{3})(\d{1,2})$/, '$1-$2')
+  }
+  return digits
+    .replace(/(\d{2})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d)/, '$1/$2')
+    .replace(/(\d{4})(\d{1,2})$/, '$1-$2')
+}
+
+function detectMpPaymentMethodId(number = '') {
+  const d = number.replace(/\D/g, '')
+  if (/^4/.test(d)) return 'visa'
+  if (/^(5[1-5]|2[2-7])/.test(d)) return 'master'
+  if (/^(34|37)/.test(d)) return 'amex'
+  if (/^(4011|4312|4389|4514|4576|5041|5066|509|6277|6362|6363|650|6516|6550)/.test(d)) return 'elo'
+  if (/^6062/.test(d)) return 'hipercard'
+  return ''
+}
 
 const STEPS = [
   { id: 1, title: 'Entrega', desc: 'Endereço e frete' },
@@ -134,7 +185,20 @@ export default function Checkout() {
   const [submitError, setSubmitError] = useState('')
   const [createdOrder, setCreatedOrder] = useState(null)
   const [validatingPayment, setValidatingPayment] = useState(false)
-  const [pixSecondsLeft, setPixSecondsLeft] = useState(15 * 60)
+  const [pixSecondsLeft, setPixSecondsLeft] = useState(30 * 60)
+
+  // Configuração pública do gateway (Mercado Pago ou Simulado)
+  const [paymentConfig, setPaymentConfig] = useState({
+    gateway: 'SIMULADO',
+    publicKey: '',
+    mercadoPagoAtivo: false,
+    allowSimulatedConfirmation: true,
+  })
+
+  // Cotação dinâmica de frete (Melhor Envio)
+  const [shippingQuotes, setShippingQuotes] = useState([])
+  const [shippingQuoteLoading, setShippingQuoteLoading] = useState(false)
+  const [selectedQuoteId, setSelectedQuoteId] = useState('')
 
   // Cupom de desconto
   const [couponInput, setCouponInput] = useState('')
@@ -144,6 +208,8 @@ export default function Checkout() {
 
   const [delivery, setDelivery] = useState({
     tipoEntrega: 'PADRAO',
+    servicoFreteId: '',
+    transportadora: '',
     destinatario: '',
     cep: '',
     logradouro: '',
@@ -164,14 +230,27 @@ export default function Checkout() {
     nomeTitular: '',
     validade: '',
     cvv: '',
+    payerCpf: '',
   })
   const [paymentErrors, setPaymentErrors] = useState({})
+
+  useEffect(() => {
+    fetchPaymentConfig().then((cfg) => {
+      setPaymentConfig(cfg)
+      if (cfg?.mercadoPagoAtivo && cfg?.publicKey) {
+        loadMercadoPagoSdk().catch(() => {})
+      }
+    })
+  }, [])
 
   useEffect(() => {
     if (user?.nome && !delivery.destinatario) {
       setDelivery((prev) => ({ ...prev, destinatario: user.nome }))
     }
-  }, [user, delivery.destinatario])
+    if (user?.cpf && !payment.payerCpf) {
+      setPayment((prev) => ({ ...prev, payerCpf: formatCpfCnpj(user.cpf) }))
+    }
+  }, [user, delivery.destinatario, payment.payerCpf])
 
   // Carrega os endereços salvos da conta para seleção rápida no checkout
   useEffect(() => {
@@ -179,7 +258,7 @@ export default function Checkout() {
     if (!token) return
     let active = true
 
-    fetch('http://localhost:8081/api/conta/enderecos', {
+    fetch(`${API_BASE_URL}/api/conta/enderecos`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then((res) => (res.ok ? res.json() : []))
@@ -241,27 +320,145 @@ export default function Checkout() {
     setDeliveryErrors({})
   }
 
-  // Countdown for pending PIX
+  // Countdown for pending PIX + polling automático quando Mercado Pago está ativo
   useEffect(() => {
     if (step !== 4 || createdOrder?.pagamento?.statusPagamento !== 'PENDENTE') return
     if (createdOrder?.pagamento?.formaPagamento !== 'PIX') return
+    if (createdOrder?.pagamento?.pagamentoExpiraEm) {
+      const diff = Math.max(
+        0,
+        Math.floor((new Date(createdOrder.pagamento.pagamentoExpiraEm).getTime() - Date.now()) / 1000)
+      )
+      setPixSecondsLeft(diff)
+    }
     const timer = setInterval(() => {
       setPixSecondsLeft((s) => (s > 0 ? s - 1 : 0))
     }, 1000)
     return () => clearInterval(timer)
   }, [step, createdOrder])
 
+  useEffect(() => {
+    if (
+      step !== 4 ||
+      !createdOrder?.id ||
+      createdOrder?.pagamento?.statusPagamento !== 'PENDENTE' ||
+      createdOrder?.pagamento?.simulado
+    ) {
+      return
+    }
+    const token = localStorage.getItem('token')
+    if (!token) return
+
+    const poll = setInterval(async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/pedidos/${createdOrder.id}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (!res.ok) return
+        const fresh = await res.json()
+        if (fresh?.pagamento?.statusPagamento && fresh.pagamento.statusPagamento !== 'PENDENTE') {
+          setCreatedOrder(fresh)
+          if (fresh.pagamento.statusPagamento === 'APROVADO') {
+            toast.success('Pagamento confirmado automaticamente pelo Mercado Pago!')
+          }
+        }
+      } catch {
+        // tenta novamente no próximo ciclo
+      }
+    }, 5000)
+
+    return () => clearInterval(poll)
+  }, [step, createdOrder])
+
+  // Cotação automática de frete no Melhor Envio sempre que houver CEP de 8 dígitos
+  const cepDigits = delivery.cep.replace(/\D/g, '')
+  useEffect(() => {
+    if (cepDigits.length !== 8 || items.length === 0) {
+      setShippingQuotes([])
+      return
+    }
+    let active = true
+    setShippingQuoteLoading(true)
+    quoteShipping(
+      cepDigits,
+      items.map((item) => ({
+        produtoSlug: item.slug || item.id,
+        quantidade: item.quantity,
+      }))
+    )
+      .then((opcoes) => {
+        if (!active) return
+        setShippingQuotes(opcoes)
+        if (opcoes.length > 0) {
+          setSelectedQuoteId((prevId) => {
+            if (prevId && opcoes.some((o) => o.id === prevId)) return prevId
+            if (delivery.tipoEntrega === 'RETIRADA') {
+              const ret = opcoes.find((o) => o.tipoEntrega === 'RETIRADA')
+              if (ret) return ret.id
+            }
+            return opcoes[0].id
+          })
+        }
+      })
+      .catch(() => {
+        if (active) setShippingQuotes([])
+      })
+      .finally(() => {
+        if (active) setShippingQuoteLoading(false)
+      })
+    return () => {
+      active = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cepDigits, items])
+
+  const activeShippingOption = useMemo(() => {
+    if (delivery.tipoEntrega === 'RETIRADA') {
+      const ret = shippingQuotes.find((o) => o.tipoEntrega === 'RETIRADA')
+      return (
+        ret || {
+          id: 'RETIRADA',
+          nome: 'Retirar na Loja · Barueri/SP',
+          transportadora: 'GuinaCar Loja Física',
+          valor: 0,
+          prazoTexto: 'Pronto em até 2 horas úteis',
+          tipoEntrega: 'RETIRADA',
+        }
+      )
+    }
+    if (shippingQuotes.length > 0) {
+      return (
+        shippingQuotes.find((o) => o.id === selectedQuoteId) ||
+        shippingQuotes.find((o) => o.tipoEntrega === delivery.tipoEntrega) ||
+        shippingQuotes[0]
+      )
+    }
+    return null
+  }, [shippingQuotes, selectedQuoteId, delivery.tipoEntrega])
+
+  const handleSelectShippingOption = (opt) => {
+    setSelectedQuoteId(opt.id)
+    setDelivery((prev) => ({
+      ...prev,
+      tipoEntrega: opt.tipoEntrega,
+      servicoFreteId: opt.id,
+      transportadora: opt.transportadora || '',
+    }))
+  }
+
   const shippingCost = useMemo(() => {
+    if (activeShippingOption) return Number(activeShippingOption.valor) || 0
     if (delivery.tipoEntrega === 'RETIRADA') return 0
     if (delivery.tipoEntrega === 'EXPRESSA') return 44.9
     return subtotal >= 300 ? 0 : 24.9
-  }, [delivery.tipoEntrega, subtotal])
+  }, [activeShippingOption, delivery.tipoEntrega, subtotal])
 
   const shippingEta = useMemo(() => {
+    if (activeShippingOption?.prazoTexto) return activeShippingOption.prazoTexto
     if (delivery.tipoEntrega === 'RETIRADA') return 'Pronto em até 2 horas úteis'
     if (delivery.tipoEntrega === 'EXPRESSA') return '1 a 2 dias úteis'
     return '5 a 7 dias úteis'
-  }, [delivery.tipoEntrega])
+  }, [activeShippingOption, delivery.tipoEntrega])
 
   // Carrega cupom trazido do carrinho ou salvo na sessão
   useEffect(() => {
@@ -390,6 +587,7 @@ export default function Checkout() {
     if (name === 'validade') nextValue = formatExpiry(value)
     if (name === 'cvv') nextValue = value.replace(/\D/g, '').slice(0, 4)
     if (name === 'parcelas') nextValue = Number(value)
+    if (name === 'payerCpf') nextValue = formatCpfCnpj(value)
 
     setPayment((prev) => ({ ...prev, [name]: nextValue }))
     setPaymentErrors((prev) => ({ ...prev, [name]: undefined }))
@@ -414,30 +612,34 @@ export default function Checkout() {
   }
 
   const validatePayment = () => {
-    if (payment.formaPagamento !== 'CARTAO_CREDITO') {
-      setPaymentErrors({})
-      return true
-    }
     const next = {}
-    if (!luhnCheck(payment.numeroCartao)) {
-      next.numeroCartao = 'Número de cartão inválido.'
+    const cpfDigits = (payment.payerCpf || '').replace(/\D/g, '')
+    if (paymentConfig.mercadoPagoAtivo && cpfDigits.length !== 11 && cpfDigits.length !== 14) {
+      next.payerCpf = 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.'
     }
-    if (payment.nomeTitular.trim().length < 3) {
-      next.nomeTitular = 'Informe o nome impresso no cartão.'
-    }
-    if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(payment.validade)) {
-      next.validade = 'Use o formato MM/AA.'
-    } else {
-      const [mm, yy] = payment.validade.split('/').map(Number)
-      const now = new Date()
-      const exp = new Date(2000 + yy, mm, 0)
-      if (exp < new Date(now.getFullYear(), now.getMonth(), 1)) {
-        next.validade = 'Cartão vencido.'
+
+    if (payment.formaPagamento === 'CARTAO_CREDITO') {
+      if (!luhnCheck(payment.numeroCartao)) {
+        next.numeroCartao = 'Número de cartão inválido.'
+      }
+      if (payment.nomeTitular.trim().length < 3) {
+        next.nomeTitular = 'Informe o nome impresso no cartão.'
+      }
+      if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(payment.validade)) {
+        next.validade = 'Use o formato MM/AA.'
+      } else {
+        const [mm, yy] = payment.validade.split('/').map(Number)
+        const now = new Date()
+        const exp = new Date(2000 + yy, mm, 0)
+        if (exp < new Date(now.getFullYear(), now.getMonth(), 1)) {
+          next.validade = 'Cartão vencido.'
+        }
+      }
+      if (payment.cvv.length < 3) {
+        next.cvv = 'CVV inválido.'
       }
     }
-    if (payment.cvv.length < 3) {
-      next.cvv = 'CVV inválido.'
-    }
+
     setPaymentErrors(next)
     return Object.keys(next).length === 0
   }
@@ -461,17 +663,60 @@ export default function Checkout() {
 
     try {
       const token = localStorage.getItem('token')
+      const payerCpfDigits = (payment.payerCpf || user?.cpf || '').replace(/\D/g, '')
 
-      await new Promise((r) => setTimeout(r, 650))
+      let pagamentoPayload = {
+        formaPagamento: payment.formaPagamento,
+        parcelas: payment.formaPagamento === 'CARTAO_CREDITO' ? payment.parcelas : 1,
+        payerCpf: payerCpfDigits || null,
+      }
+
+      if (payment.formaPagamento === 'CARTAO_CREDITO') {
+        if (paymentConfig.mercadoPagoAtivo && paymentConfig.publicKey) {
+          setProcessingText('Criptografando cartão com segurança via Mercado Pago...')
+          const MercadoPagoCtor = await loadMercadoPagoSdk()
+          const mp = new MercadoPagoCtor(paymentConfig.publicKey, { locale: 'pt-BR' })
+          const [expMonth, expYearShort] = payment.validade.split('/')
+          const cardTokenResult = await mp.createCardToken({
+            cardNumber: payment.numeroCartao.replace(/\D/g, ''),
+            cardholderName: payment.nomeTitular.trim(),
+            cardExpirationMonth: expMonth,
+            cardExpirationYear: `20${expYearShort}`,
+            securityCode: payment.cvv.replace(/\D/g, ''),
+            identificationType: payerCpfDigits.length === 14 ? 'CNPJ' : 'CPF',
+            identificationNumber: payerCpfDigits,
+          })
+
+          if (!cardTokenResult?.id) {
+            throw new Error('Não foi possível tokenizar o cartão. Confira os dados digitados.')
+          }
+
+          pagamentoPayload = {
+            ...pagamentoPayload,
+            cardToken: cardTokenResult.id,
+            paymentMethodId: detectMpPaymentMethodId(payment.numeroCartao) || null,
+            nomeTitular: payment.nomeTitular.trim(),
+          }
+        } else {
+          pagamentoPayload = {
+            ...pagamentoPayload,
+            numeroCartao: payment.numeroCartao,
+            nomeTitular: payment.nomeTitular,
+            validade: payment.validade,
+            cvv: payment.cvv,
+          }
+        }
+      }
+
       setProcessingText(
         payment.formaPagamento === 'CARTAO_CREDITO'
-          ? 'Comunicando com a operadora do cartão...'
+          ? 'Autorizando pagamento na operadora do cartão...'
           : payment.formaPagamento === 'PIX'
-            ? 'Gerando QR Code PIX no Banco Central...'
+            ? 'Gerando QR Code PIX...'
             : 'Emitindo boleto bancário registrado...'
       )
 
-      const response = await fetch('http://localhost:8081/api/pedidos', {
+      const response = await fetch(`${API_BASE_URL}/api/pedidos`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -486,16 +731,11 @@ export default function Checkout() {
           total: finalTotal,
           entrega: {
             ...delivery,
+            servicoFreteId: activeShippingOption?.id || delivery.servicoFreteId || null,
+            transportadora: activeShippingOption?.transportadora || delivery.transportadora || null,
             prazoEntrega: shippingEta,
           },
-          pagamento: {
-            formaPagamento: payment.formaPagamento,
-            parcelas: payment.formaPagamento === 'CARTAO_CREDITO' ? payment.parcelas : 1,
-            numeroCartao: payment.formaPagamento === 'CARTAO_CREDITO' ? payment.numeroCartao : null,
-            nomeTitular: payment.formaPagamento === 'CARTAO_CREDITO' ? payment.nomeTitular : null,
-            validade: payment.formaPagamento === 'CARTAO_CREDITO' ? payment.validade : null,
-            cvv: payment.formaPagamento === 'CARTAO_CREDITO' ? payment.cvv : null,
-          },
+          pagamento: pagamentoPayload,
         }),
       })
 
@@ -523,8 +763,9 @@ export default function Checkout() {
       }
     } catch (err) {
       console.error('Erro no checkout:', err)
-      setSubmitError('Erro ao conectar com o servidor. Tente novamente.')
-      toast.error('Erro ao conectar com o servidor.')
+      const msg = err?.message || 'Erro ao conectar com o servidor. Tente novamente.'
+      setSubmitError(msg)
+      toast.error(msg)
     } finally {
       setProcessingText('')
     }
@@ -537,7 +778,7 @@ export default function Checkout() {
       await new Promise((r) => setTimeout(r, 900))
       const token = localStorage.getItem('token')
       const res = await fetch(
-        `http://localhost:8081/api/pedidos/${createdOrder.id}/confirmar-pagamento`,
+        `${API_BASE_URL}/api/pedidos/${createdOrder.id}/confirmar-pagamento`,
         {
           method: 'POST',
           headers: { Authorization: `Bearer ${token}` },
@@ -651,8 +892,12 @@ export default function Checkout() {
                 {paymentStatus === 'APROVADO'
                   ? 'Recebemos a confirmação do seu pagamento. Suas peças já estão sendo preparadas para envio.'
                   : paymentMethod === 'PIX'
-                    ? 'Escaneie o QR Code ou copie o código PIX abaixo e clique em validar pagamento.'
-                    : 'Utilize a linha digitável abaixo para pagar o boleto bancário e validar o pagamento.'}
+                    ? createdOrder.pagamento?.simulado
+                      ? 'Escaneie o QR Code ou copie o código PIX abaixo e clique em validar pagamento.'
+                      : 'Escaneie o QR Code ou copie o código PIX abaixo. A aprovação acontece automaticamente em segundos assim que você concluir no app do banco.'
+                    : createdOrder.pagamento?.simulado
+                      ? 'Utilize a linha digitável abaixo para pagar o boleto bancário e validar o pagamento.'
+                      : 'Pague o boleto pelo código abaixo ou abra o PDF. Assim que compensar, seu pedido será aprovado automaticamente.'}
               </p>
 
               <div className="confirmation-meta mono">
@@ -677,7 +922,15 @@ export default function Checkout() {
             {paymentStatus === 'PENDENTE' && paymentMethod === 'PIX' && (
               <div className="pix-payment-box panel">
                 <div className="pix-qr-frame">
-                  <PixQrSvg />
+                  {createdOrder.pagamento?.pixQrCodeBase64 ? (
+                    <img
+                      src={`data:image/png;base64,${createdOrder.pagamento.pixQrCodeBase64}`}
+                      alt="QR Code PIX Mercado Pago"
+                      className="pix-qr-img"
+                    />
+                  ) : (
+                    <PixQrSvg />
+                  )}
                 </div>
                 <div>
                   <div className="pix-timer">
@@ -685,6 +938,11 @@ export default function Checkout() {
                   </div>
                   <h3>Pague com PIX Copia e Cola</h3>
                   <div className="pix-code-box">{createdOrder.pagamento?.codigoPix}</div>
+                  {!createdOrder.pagamento?.simulado && (
+                    <p className="mp-auto-poll-hint mono">
+                      Aguardando confirmação automática do Mercado Pago...
+                    </p>
+                  )}
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
                     <button
                       type="button"
@@ -695,17 +953,19 @@ export default function Checkout() {
                     >
                       <FaCopy /> Copiar código PIX
                     </button>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      disabled={validatingPayment}
-                      onClick={handleConfirmPendingPayment}
-                    >
-                      <FaCheckCircle />{' '}
-                      {validatingPayment
-                        ? 'Validando PIX...'
-                        : 'Já fiz o PIX — Validar Pagamento'}
-                    </button>
+                    {createdOrder.pagamento?.simulado && (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={validatingPayment}
+                        onClick={handleConfirmPendingPayment}
+                      >
+                        <FaCheckCircle />{' '}
+                        {validatingPayment
+                          ? 'Validando PIX...'
+                          : 'Já fiz o PIX — Validar Pagamento'}
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -716,33 +976,52 @@ export default function Checkout() {
                 <h3>Boleto Bancário Registrado</h3>
                 <p style={{ color: 'var(--gray)', margin: 0, fontSize: '0.9rem' }}>
                   Vencimento em 3 dias úteis. Após o pagamento, a compensação ocorre em até 1 dia
-                  útil — ou clique abaixo para simular a validação imediata.
+                  útil
+                  {createdOrder.pagamento?.simulado
+                    ? ' — ou clique abaixo para simular a validação imediata.'
+                    : ' e seu pedido será confirmado automaticamente.'}
                 </p>
-                <div className="boleto-barcode">
-                  {createdOrder.pagamento?.linhaDigitavelBoleto}
-                </div>
+                {createdOrder.pagamento?.linhaDigitavelBoleto && (
+                  <div className="boleto-barcode">
+                    {createdOrder.pagamento.linhaDigitavelBoleto}
+                  </div>
+                )}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    onClick={() =>
-                      copyToClipboard(
-                        createdOrder.pagamento?.linhaDigitavelBoleto,
-                        'Linha digitável'
-                      )
-                    }
-                  >
-                    <FaCopy /> Copiar linha digitável
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={validatingPayment}
-                    onClick={handleConfirmPendingPayment}
-                  >
-                    <FaCheckCircle />{' '}
-                    {validatingPayment ? 'Validando boleto...' : 'Validar Pagamento do Boleto'}
-                  </button>
+                  {createdOrder.pagamento?.linhaDigitavelBoleto && (
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={() =>
+                        copyToClipboard(
+                          createdOrder.pagamento?.linhaDigitavelBoleto,
+                          'Linha digitável'
+                        )
+                      }
+                    >
+                      <FaCopy /> Copiar linha digitável
+                    </button>
+                  )}
+                  {createdOrder.pagamento?.boletoUrl && (
+                    <a
+                      href={createdOrder.pagamento.boletoUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-primary"
+                    >
+                      <FaExternalLinkAlt /> Abrir / Imprimir Boleto PDF
+                    </a>
+                  )}
+                  {createdOrder.pagamento?.simulado && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={validatingPayment}
+                      onClick={handleConfirmPendingPayment}
+                    >
+                      <FaCheckCircle />{' '}
+                      {validatingPayment ? 'Validando boleto...' : 'Validar Pagamento do Boleto'}
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -772,51 +1051,113 @@ export default function Checkout() {
                   </div>
 
                   <div className="shipping-options">
-                    <button
-                      type="button"
-                      className={`shipping-option ${delivery.tipoEntrega === 'PADRAO' ? 'is-selected' : ''}`}
-                      onClick={() => setDelivery((p) => ({ ...p, tipoEntrega: 'PADRAO' }))}
-                    >
-                      <div className="shipping-option-top">
-                        <strong>
-                          <FaTruck /> Padrão
-                        </strong>
-                        <span className={`shipping-option-price ${subtotal < 300 ? 'is-paid' : ''}`}>
-                          {subtotal >= 300 ? 'Grátis' : formatCurrency(24.9)}
-                        </span>
+                    {shippingQuoteLoading ? (
+                      <div className="shipping-loading-hint mono">
+                        Cotando melhores transportadoras para o CEP {delivery.cep}...
                       </div>
-                      <span className="shipping-option-eta">Receba em 5 a 7 dias úteis</span>
-                    </button>
+                    ) : shippingQuotes.length > 0 ? (
+                      shippingQuotes.map((opt) => {
+                        const isSelected = activeShippingOption?.id === opt.id
+                        const isFree = Number(opt.valor) === 0
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            className={`shipping-option ${isSelected ? 'is-selected' : ''}`}
+                            onClick={() => handleSelectShippingOption(opt)}
+                          >
+                            <div className="shipping-option-top">
+                              <strong>
+                                {opt.tipoEntrega === 'RETIRADA' ? (
+                                  <FaStore />
+                                ) : opt.tipoEntrega === 'EXPRESSA' ? (
+                                  <FaBolt />
+                                ) : (
+                                  <FaTruck />
+                                )}{' '}
+                                {opt.nome}
+                              </strong>
+                              <span
+                                className={`shipping-option-price ${!isFree ? 'is-paid' : ''}`}
+                              >
+                                {isFree ? 'Grátis' : formatCurrency(Number(opt.valor))}
+                              </span>
+                            </div>
+                            <span className="shipping-option-eta">{opt.prazoTexto}</span>
+                          </button>
+                        )
+                      })
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className={`shipping-option ${delivery.tipoEntrega === 'PADRAO' ? 'is-selected' : ''}`}
+                          onClick={() =>
+                            setDelivery((p) => ({
+                              ...p,
+                              tipoEntrega: 'PADRAO',
+                              servicoFreteId: '',
+                            }))
+                          }
+                        >
+                          <div className="shipping-option-top">
+                            <strong>
+                              <FaTruck /> Padrão
+                            </strong>
+                            <span
+                              className={`shipping-option-price ${subtotal < 300 ? 'is-paid' : ''}`}
+                            >
+                              {subtotal >= 300 ? 'Grátis' : formatCurrency(24.9)}
+                            </span>
+                          </div>
+                          <span className="shipping-option-eta">
+                            Informe o CEP abaixo para cotar Correios / Jadlog
+                          </span>
+                        </button>
 
-                    <button
-                      type="button"
-                      className={`shipping-option ${delivery.tipoEntrega === 'EXPRESSA' ? 'is-selected' : ''}`}
-                      onClick={() => setDelivery((p) => ({ ...p, tipoEntrega: 'EXPRESSA' }))}
-                    >
-                      <div className="shipping-option-top">
-                        <strong>
-                          <FaBolt /> Expressa
-                        </strong>
-                        <span className="shipping-option-price is-paid">
-                          {formatCurrency(44.9)}
-                        </span>
-                      </div>
-                      <span className="shipping-option-eta">Envio Full — 1 a 2 dias úteis</span>
-                    </button>
+                        <button
+                          type="button"
+                          className={`shipping-option ${delivery.tipoEntrega === 'EXPRESSA' ? 'is-selected' : ''}`}
+                          onClick={() =>
+                            setDelivery((p) => ({
+                              ...p,
+                              tipoEntrega: 'EXPRESSA',
+                              servicoFreteId: '',
+                            }))
+                          }
+                        >
+                          <div className="shipping-option-top">
+                            <strong>
+                              <FaBolt /> Expressa
+                            </strong>
+                            <span className="shipping-option-price is-paid">
+                              {formatCurrency(44.9)}
+                            </span>
+                          </div>
+                          <span className="shipping-option-eta">Envio Full — 1 a 2 dias úteis</span>
+                        </button>
 
-                    <button
-                      type="button"
-                      className={`shipping-option ${delivery.tipoEntrega === 'RETIRADA' ? 'is-selected' : ''}`}
-                      onClick={() => setDelivery((p) => ({ ...p, tipoEntrega: 'RETIRADA' }))}
-                    >
-                      <div className="shipping-option-top">
-                        <strong>
-                          <FaStore /> Retirar na loja
-                        </strong>
-                        <span className="shipping-option-price">Grátis</span>
-                      </div>
-                      <span className="shipping-option-eta">Pronto em até 2 horas úteis</span>
-                    </button>
+                        <button
+                          type="button"
+                          className={`shipping-option ${delivery.tipoEntrega === 'RETIRADA' ? 'is-selected' : ''}`}
+                          onClick={() =>
+                            setDelivery((p) => ({
+                              ...p,
+                              tipoEntrega: 'RETIRADA',
+                              servicoFreteId: 'RETIRADA',
+                            }))
+                          }
+                        >
+                          <div className="shipping-option-top">
+                            <strong>
+                              <FaStore /> Retirar na loja
+                            </strong>
+                            <span className="shipping-option-price">Grátis</span>
+                          </div>
+                          <span className="shipping-option-eta">Pronto em até 2 horas úteis</span>
+                        </button>
+                      </>
+                    )}
                   </div>
 
                   <div className="checkout-grid">
@@ -1033,10 +1374,16 @@ export default function Checkout() {
                     <h2>
                       <FaCreditCard /> Forma de pagamento
                     </h2>
-                    {payment.formaPagamento === 'CARTAO_CREDITO' && (
-                      <button type="button" className="test-card-btn" onClick={fillTestCard}>
-                        Preencher cartão de teste
-                      </button>
+                    {paymentConfig.mercadoPagoAtivo ? (
+                      <span className="mp-gateway-badge mono">
+                        <FaShieldAlt /> Mercado Pago
+                      </span>
+                    ) : (
+                      payment.formaPagamento === 'CARTAO_CREDITO' && (
+                        <button type="button" className="test-card-btn" onClick={fillTestCard}>
+                          Preencher cartão de teste
+                        </button>
+                      )
                     )}
                   </div>
 
@@ -1077,6 +1424,26 @@ export default function Checkout() {
                       <strong>Boleto Bancário</strong>
                       <span>Vence em 3 dias úteis</span>
                     </button>
+                  </div>
+
+                  <div className="checkout-grid" style={{ marginBottom: 18 }}>
+                    <div className="form-field col-12">
+                      <label htmlFor="payerCpf">
+                        CPF ou CNPJ do titular do pagamento
+                        {paymentConfig.mercadoPagoAtivo ? ' *' : ' (para Nota Fiscal)'}
+                      </label>
+                      <input
+                        id="payerCpf"
+                        name="payerCpf"
+                        value={payment.payerCpf}
+                        onChange={handlePaymentChange}
+                        placeholder="000.000.000-00"
+                        className="mono"
+                      />
+                      {paymentErrors.payerCpf && (
+                        <span className="form-error">{paymentErrors.payerCpf}</span>
+                      )}
+                    </div>
                   </div>
 
                   {payment.formaPagamento === 'PIX' && (
@@ -1266,7 +1633,10 @@ export default function Checkout() {
                           <span className="mono">CEP: {delivery.cep}</span>
                         </>
                       )}
-                      <span style={{ color: '#4ade80', marginTop: 4 }}>{shippingEta}</span>
+                      <span style={{ color: '#4ade80', marginTop: 4 }}>
+                        {activeShippingOption?.nome ? `${activeShippingOption.nome} — ` : ''}
+                        {shippingEta}
+                      </span>
                     </div>
 
                     <div className="review-box">

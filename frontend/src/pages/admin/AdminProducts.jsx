@@ -48,6 +48,10 @@ const EMPTY_PRODUCT = {
   categoryId: '',
   price: '',
   stock: 0,
+  pesoKg: '1.000',
+  alturaCm: 15,
+  larguraCm: 20,
+  comprimentoCm: 25,
   images: [],
   description: '',
   active: true,
@@ -209,6 +213,10 @@ export default function AdminProducts() {
       categoryId: prod.category?.id || '',
       price: String(prod.originalPrice ?? prod.price ?? ''),
       stock: prod.stock ?? 0,
+      pesoKg: prod.pesoKg != null ? String(prod.pesoKg) : '1.000',
+      alturaCm: prod.alturaCm ?? 15,
+      larguraCm: prod.larguraCm ?? 20,
+      comprimentoCm: prod.comprimentoCm ?? 25,
       images: imgs,
       description: prod.description || '',
       active: Boolean(prod.active),
@@ -498,6 +506,10 @@ export default function AdminProducts() {
         categoryId: Number(form.categoryId),
         price: Number(form.price),
         stock: Number(form.stock),
+        pesoKg: form.pesoKg ? Number(form.pesoKg) : 1.0,
+        alturaCm: form.alturaCm ? Number(form.alturaCm) : 15,
+        larguraCm: form.larguraCm ? Number(form.larguraCm) : 20,
+        comprimentoCm: form.comprimentoCm ? Number(form.comprimentoCm) : 25,
         image: form.images[0] || null,
         images: form.images,
         description: form.description.trim() || null,
@@ -888,6 +900,92 @@ export default function AdminProducts() {
                       onChange={(e) => setForm((p) => ({ ...p, stock: e.target.value }))}
                       required
                     />
+                  </div>
+
+                  {/* Dimensões & Peso para Melhor Envio */}
+                  <div
+                    className="admin-form-full"
+                    style={{
+                      padding: '14px 16px',
+                      borderRadius: 10,
+                      border: '1px solid rgba(255,255,255,0.08)',
+                      background: 'rgba(255,255,255,0.02)',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: 8,
+                        marginBottom: 10,
+                      }}
+                    >
+                      <strong style={{ fontSize: '0.78rem', letterSpacing: '0.08em', textTransform: 'uppercase', color: '#fff' }}>
+                        Peso e Dimensões da Embalagem (Frete / Melhor Envio)
+                      </strong>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--gray)' }}>
+                        Usado para cotação exata em Correios, Jadlog e transportadoras
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
+                        gap: 12,
+                      }}
+                    >
+                      <div className="form-field">
+                        <label htmlFor="p-peso">Peso (kg)</label>
+                        <input
+                          id="p-peso"
+                          type="number"
+                          step="0.01"
+                          min="0.05"
+                          className="mono"
+                          value={form.pesoKg}
+                          onChange={(e) => setForm((p) => ({ ...p, pesoKg: e.target.value }))}
+                          placeholder="1.00"
+                        />
+                      </div>
+                      <div className="form-field">
+                        <label htmlFor="p-altura">Altura (cm)</label>
+                        <input
+                          id="p-altura"
+                          type="number"
+                          min="1"
+                          className="mono"
+                          value={form.alturaCm}
+                          onChange={(e) => setForm((p) => ({ ...p, alturaCm: e.target.value }))}
+                          placeholder="15"
+                        />
+                      </div>
+                      <div className="form-field">
+                        <label htmlFor="p-largura">Largura (cm)</label>
+                        <input
+                          id="p-largura"
+                          type="number"
+                          min="1"
+                          className="mono"
+                          value={form.larguraCm}
+                          onChange={(e) => setForm((p) => ({ ...p, larguraCm: e.target.value }))}
+                          placeholder="20"
+                        />
+                      </div>
+                      <div className="form-field">
+                        <label htmlFor="p-comprimento">Comprimento (cm)</label>
+                        <input
+                          id="p-comprimento"
+                          type="number"
+                          min="1"
+                          className="mono"
+                          value={form.comprimentoCm}
+                          onChange={(e) => setForm((p) => ({ ...p, comprimentoCm: e.target.value }))}
+                          placeholder="25"
+                        />
+                      </div>
+                    </div>
                   </div>
 
                   <div className="form-field admin-form-full">

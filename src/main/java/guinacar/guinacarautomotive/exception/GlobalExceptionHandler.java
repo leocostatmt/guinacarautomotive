@@ -1,12 +1,14 @@
 package guinacar.guinacarautomotive.exception;
 
 import guinacar.guinacarautomotive.dto.common.ErrorResponse;
+import jakarta.persistence.OptimisticLockException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -62,6 +64,14 @@ public class GlobalExceptionHandler {
             else if (lower.contains("slug")) msg = "Já existe um registro com este identificador (slug).";
         }
         return construir(HttpStatus.CONFLICT, msg, request, null);
+    }
+
+    @ExceptionHandler({OptimisticLockException.class, ObjectOptimisticLockingFailureException.class})
+    public ResponseEntity<ErrorResponse> handleConcorrenciaEstoque(Exception ex, HttpServletRequest request) {
+        log.warn("Conflito de concorrência em {}", request.getRequestURI());
+        return construir(HttpStatus.CONFLICT,
+                "O estoque de um dos itens acabou de ser atualizado por outra compra. Tente finalizar novamente.",
+                request, null);
     }
 
     @ExceptionHandler(Exception.class)

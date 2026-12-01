@@ -43,6 +43,14 @@ public class PedidoController {
         return ResponseEntity.ok(pedidoService.listarPorUsuario(usuarioAutenticado.getId()));
     }
 
+    @GetMapping("/{id}")
+    public ResponseEntity<PedidoResponse> buscarMeuPedido(
+            @PathVariable("id") Long pedidoId,
+            @AuthenticationPrincipal UserDetailsImpl usuarioAutenticado
+    ) {
+        return ResponseEntity.ok(pedidoService.buscarPorIdEUsuario(usuarioAutenticado.getId(), pedidoId));
+    }
+
     @PostMapping("/{id}/confirmar-pagamento")
     public ResponseEntity<PedidoResponse> confirmarPagamento(
             @PathVariable("id") Long pedidoId,

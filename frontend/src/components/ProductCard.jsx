@@ -15,9 +15,16 @@ export default function ProductCard({ product }) {
   const favorited = isFavorite(product.id)
   const hasPromo =
     Number(product.discountPercent) > 0 && Number(product.originalPrice) > Number(product.price)
+  const stockCount = typeof product.stock === 'number' ? product.stock : 99
+  const isOutOfStock = stockCount <= 0
+  const isLowStock = stockCount > 0 && stockCount <= 5
 
   const handleAdd = (e) => {
     e.preventDefault()
+    if (isOutOfStock) {
+      toast.error('Produto temporariamente esgotado.')
+      return
+    }
     addToCart(product, 1)
     toast.success(`${product.name} adicionado ao carrinho`)
   }
@@ -32,8 +39,15 @@ export default function ProductCard({ product }) {
     <article className="product-card panel">
       <div className="product-card-media-wrap">
         <Link to={`/produto/${product.id}`} className="product-card-media">
-          <img src={product.image} alt={product.name} loading="lazy" />
-          {hasPromo ? (
+          <img
+            src={product.image}
+            alt={product.name}
+            loading="lazy"
+            className={isOutOfStock ? 'is-soldout-img' : ''}
+          />
+          {isOutOfStock ? (
+            <span className="product-card-soldout-tag mono">Esgotado</span>
+          ) : hasPromo ? (
             <>
               <span className="product-card-promo-tag mono">
                 <FaTag /> {product.promoBadge || 'OFERTA'}
@@ -73,13 +87,23 @@ export default function ProductCard({ product }) {
               </span>
             )}
           </div>
+          {isLowStock && (
+            <span className="product-card-lowstock mono">
+              Últimas {stockCount} {stockCount === 1 ? 'unidade' : 'unidades'}
+            </span>
+          )}
         </div>
         <div className="product-card-actions">
           <Link to={`/produto/${product.id}`} className="btn btn-outline">
             Ver detalhes
           </Link>
-          <button className="btn btn-primary" onClick={handleAdd}>
-            <FaShoppingCart /> Adicionar
+          <button
+            className="btn btn-primary"
+            onClick={handleAdd}
+            disabled={isOutOfStock}
+            title={isOutOfStock ? 'Produto esgotado no momento' : 'Adicionar ao carrinho'}
+          >
+            <FaShoppingCart /> {isOutOfStock ? 'Esgotado' : 'Adicionar'}
           </button>
         </div>
       </div>

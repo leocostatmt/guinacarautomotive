@@ -1,6 +1,7 @@
 import { products as staticProducts, getProductById as getStaticProductById } from '../data/products'
+import { API_BASE_URL } from './api'
 
-const API_BASE = 'http://localhost:8081'
+const API_BASE = API_BASE_URL
 
 function slugifyBrand(name = '') {
   return name
@@ -41,6 +42,10 @@ export function normalizeProduct(dto) {
     promoName: dto.promoName || null,
     promoEndsAt: dto.promoEndsAt || null,
     stock: dto.stock ?? 0,
+    pesoKg: dto.pesoKg != null ? Number(dto.pesoKg) : 1.0,
+    alturaCm: dto.alturaCm ?? 15,
+    larguraCm: dto.larguraCm ?? 20,
+    comprimentoCm: dto.comprimentoCm ?? 25,
     active: dto.active ?? true,
     category: dto.category?.slug || '',
     categoryName: dto.category?.name || '',
@@ -64,6 +69,48 @@ export async function validateCoupon(codigo, subtotal) {
     throw new Error(data.message || 'Cupom inválido ou expirado.')
   }
   return data
+}
+
+export async function quoteShipping(cepDestino, itens) {
+  const res = await fetch(`${API_BASE}/api/frete/cotar`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      cepDestino: String(cepDestino || '').replace(/\D/g, ''),
+      itens,
+    }),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.message || 'Não foi possível calcular o frete para este CEP.')
+  }
+  return Array.isArray(data) ? data : []
+}
+
+export async function fetchPaymentConfig() {
+  try {
+    const res = await fetch(`${API_BASE}/api/pagamentos/config`)
+    if (!res.ok) throw new Error('Falha ao buscar configuração de pagamento')
+    return await res.json()
+  } catch {
+    return {
+      gateway: 'SIMULADO',
+      publicKey: '',
+      mercadoPagoAtivo: false,
+      allowSimulatedConfirmation: true,
+    }
+  }
+}
+
+export async function fetchPublicVehicles() {
+  try {
+    const res = await fetch(`${API_BASE}/api/veiculos/montadoras`)
+    if (!res.ok) throw new Error('Falha ao buscar montadoras')
+    const data = await res.json()
+    return Array.isArray(data) ? data : []
+  } catch {
+    return []
+  }
 }
 
 export async function fetchCatalogProducts() {

@@ -9,7 +9,9 @@ frontend/.vite/
 ### Variáveis de ambiente / segredos ###
 .env
 .env.*
+!.env.example
 application-local.properties
+uploads/
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/

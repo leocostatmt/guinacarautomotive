@@ -1,8 +1,8 @@
 package guinacar.guinacarautomotive.controller;
 
 import guinacar.guinacarautomotive.exception.RegraNegocioException;
+import guinacar.guinacarautomotive.service.CloudStorageService;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -11,16 +11,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/admin/uploads")
@@ -39,8 +33,11 @@ public class AdminUploadController {
             "image/gif", ".gif"
     );
 
-    @Value("${app.upload.dir:uploads}")
-    private String uploadDir;
+    private final CloudStorageService cloudStorageService;
+
+    public AdminUploadController(CloudStorageService cloudStorageService) {
+        this.cloudStorageService = cloudStorageService;
+    }
 
     @PostMapping("/produtos")
     public ResponseEntity<Map<String, Object>> uploadFotosProduto(
@@ -50,17 +47,6 @@ public class AdminUploadController {
         if (files == null || files.length == 0) {
             throw new RegraNegocioException("Selecione ao menos uma imagem para enviar");
         }
-
-        Path pastaDestino = Paths.get(uploadDir, "produtos").toAbsolutePath().normalize();
-        try {
-            Files.createDirectories(pastaDestino);
-        } catch (IOException e) {
-            throw new RegraNegocioException("Não foi possível preparar o diretório de uploads");
-        }
-
-        String baseUrl = request.getScheme() + "://" + request.getServerName()
-                + ((request.getServerPort() == 80 || request.getServerPort() == 443)
-                ? "" : ":" + request.getServerPort());
 
         List<String> urls = new ArrayList<>();
         for (MultipartFile file : files) {
@@ -75,16 +61,8 @@ public class AdminUploadController {
             }
 
             String ext = EXT_BY_MIME.getOrDefault(contentType, ".jpg");
-            String nomeArquivo = UUID.randomUUID() + ext;
-            Path destino = pastaDestino.resolve(nomeArquivo).normalize();
-
-            try {
-                Files.copy(file.getInputStream(), destino, StandardCopyOption.REPLACE_EXISTING);
-            } catch (IOException e) {
-                throw new RegraNegocioException("Falha ao salvar a imagem enviada");
-            }
-
-            urls.add(baseUrl + "/uploads/produtos/" + nomeArquivo);
+            String url = cloudStorageService.salvarImagemProduto(file, ext, contentType, request);
+            urls.add(url);
         }
 
         if (urls.isEmpty()) {
@@ -93,7 +71,8 @@ public class AdminUploadController {
 
         return ResponseEntity.ok(Map.of(
                 "urls", urls,
-                "url", urls.get(0)
+                "url", urls.get(0),
+                "storage", cloudStorageService.isCloudStorageAtivo() ? "CLOUD_R2_S3" : "LOCAL"
         ));
     }
 }

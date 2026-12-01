@@ -8,16 +8,22 @@ import {
   FaArrowLeft,
   FaTicketAlt,
   FaTimes,
+  FaTruck,
 } from 'react-icons/fa'
 import toast from 'react-hot-toast'
 import Breadcrumb from '../components/Breadcrumb'
 import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
-import { validateCoupon } from '../services/productsApi'
+import { validateCoupon, quoteShipping } from '../services/productsApi'
 import { formatCurrency } from '../utils/formatCurrency'
 import './Cart.css'
 
 const PENDING_COUPON_KEY = 'guinacar_pending_coupon'
+
+function formatCepMask(value = '') {
+  const digits = value.replace(/\D/g, '').slice(0, 8)
+  return digits.length > 5 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : digits
+}
 
 export default function Cart() {
   const { items, removeFromCart, updateQuantity, subtotal, shipping } = useCart()
@@ -28,6 +34,11 @@ export default function Cart() {
   const [appliedCoupon, setAppliedCoupon] = useState(null)
   const [couponLoading, setCouponLoading] = useState(false)
   const [couponError, setCouponError] = useState('')
+
+  const [cepInput, setCepInput] = useState('')
+  const [shippingQuotes, setShippingQuotes] = useState([])
+  const [shippingLoading, setShippingLoading] = useState(false)
+  const [shippingError, setShippingError] = useState('')
 
   // Restaura cupom salvo na sessão caso o usuário volte ao carrinho
   useEffect(() => {
@@ -103,8 +114,40 @@ export default function Cart() {
     toast.success('Cupom removido.')
   }
 
+  const handleQuoteShipping = async (e) => {
+    e.preventDefault()
+    const clean = cepInput.replace(/\D/g, '')
+    if (clean.length !== 8) {
+      setShippingError('Informe um CEP válido com 8 dígitos.')
+      return
+    }
+    setShippingLoading(true)
+    setShippingError('')
+    try {
+      const opcoes = await quoteShipping(
+        clean,
+        items.map((item) => ({ produtoSlug: item.id, quantidade: item.quantity }))
+      )
+      setShippingQuotes(opcoes)
+    } catch (err) {
+      setShippingQuotes([])
+      setShippingError(err.message || 'Não foi possível cotar o frete agora.')
+    } finally {
+      setShippingLoading(false)
+    }
+  }
+
+  const lowestQuotedShipping =
+    shippingQuotes.length > 0
+      ? Math.min(...shippingQuotes.filter((o) => o.tipoEntrega !== 'RETIRADA').map((o) => Number(o.valor)))
+      : null
+  const displayShipping =
+    lowestQuotedShipping !== null && Number.isFinite(lowestQuotedShipping)
+      ? lowestQuotedShipping
+      : shipping
+
   const couponDiscount = appliedCoupon ? Number(appliedCoupon.descontoCalculado) || 0 : 0
-  const totalWithCoupon = Math.max(0, Number((subtotal + shipping - couponDiscount).toFixed(2)))
+  const totalWithCoupon = Math.max(0, Number((subtotal + displayShipping - couponDiscount).toFixed(2)))
 
   const handleCheckout = () => {
     if (!isLoggedIn) {
@@ -212,6 +255,49 @@ export default function Cart() {
                 {couponError && <span className="cart-coupon-error">{couponError}</span>}
               </div>
 
+              <div className="cart-coupon-box">
+                <label htmlFor="cart-cep-input" className="cart-coupon-label mono">
+                  <FaTruck /> Simular frete (Melhor Envio)
+                </label>
+                <form className="cart-coupon-form" onSubmit={handleQuoteShipping}>
+                  <input
+                    id="cart-cep-input"
+                    type="text"
+                    className="mono"
+                    value={cepInput}
+                    onChange={(e) => {
+                      setCepInput(formatCepMask(e.target.value))
+                      setShippingError('')
+                    }}
+                    placeholder="00000-000"
+                    maxLength={9}
+                  />
+                  <button
+                    type="submit"
+                    className="btn btn-outline btn-sm"
+                    disabled={shippingLoading}
+                  >
+                    {shippingLoading ? '...' : 'Calcular'}
+                  </button>
+                </form>
+                {shippingError && <span className="cart-coupon-error">{shippingError}</span>}
+                {shippingQuotes.length > 0 && (
+                  <ul className="cart-shipping-quotes">
+                    {shippingQuotes.slice(0, 3).map((opt) => (
+                      <li key={opt.id}>
+                        <span>
+                          <strong>{opt.nome}</strong>
+                          <small>{opt.prazoTexto}</small>
+                        </span>
+                        <span className={`mono ${Number(opt.valor) === 0 ? 'is-free' : ''}`}>
+                          {Number(opt.valor) === 0 ? 'Grátis' : formatCurrency(Number(opt.valor))}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
               <div className="cart-summary-row">
                 <span>Subtotal</span>
                 <span className="mono">{formatCurrency(subtotal)}</span>
@@ -223,8 +309,10 @@ export default function Cart() {
                 </div>
               )}
               <div className="cart-summary-row">
-                <span>Frete</span>
-                <span className="mono">{shipping === 0 ? 'Grátis' : formatCurrency(shipping)}</span>
+                <span>Frete estimado</span>
+                <span className="mono">
+                  {displayShipping === 0 ? 'Grátis' : formatCurrency(displayShipping)}
+                </span>
               </div>
               <div className="cart-summary-row cart-summary-total">
                 <span>Total</span>

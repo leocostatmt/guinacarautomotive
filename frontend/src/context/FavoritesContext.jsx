@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import toast from 'react-hot-toast'
 import { useAuth } from './AuthContext'
+import { API_BASE_URL } from '../services/api'
 
 const FavoritesContext = createContext(null)
 const STORAGE_KEY = 'guinacar:favorites'
@@ -40,7 +41,7 @@ export function FavoritesProvider({ children }) {
     let active = true
     setLoadingFavorites(true)
 
-    fetch('http://localhost:8081/api/favoritos', {
+    fetch(`${API_BASE_URL}/api/favoritos`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then((res) => (res.ok ? res.json() : null))
@@ -93,7 +94,7 @@ export function FavoritesProvider({ children }) {
 
       try {
         const res = await fetch(
-          `http://localhost:8081/api/favoritos/${encodeURIComponent(productId)}`,
+          `${API_BASE_URL}/api/favoritos/${encodeURIComponent(productId)}`,
           {
             method: alreadyFav ? 'DELETE' : 'POST',
             headers: { Authorization: `Bearer ${token}` },

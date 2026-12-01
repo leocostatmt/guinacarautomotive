@@ -92,6 +92,12 @@ public class Pedido {
     @Column(length = 80)
     private String transportadora;
 
+    @Column(name = "servico_frete_id", length = 40)
+    private String servicoFreteId;
+
+    @Column(name = "melhor_envio_order_id", length = 80)
+    private String melhorEnvioOrderId;
+
     @Column(name = "enviado_em")
     private LocalDateTime enviadoEm;
 
@@ -107,6 +113,12 @@ public class Pedido {
     @Column(name = "status_pagamento", length = 25)
     private StatusPagamento statusPagamento = StatusPagamento.PENDENTE;
 
+    @Column(name = "gateway_pagamento", length = 30)
+    private String gatewayPagamento = "SIMULADO";
+
+    @Column(name = "gateway_payment_id", length = 80)
+    private String gatewayPaymentId;
+
     private Integer parcelas = 1;
 
     @Column(name = "ultimos_digitos_cartao", length = 4)
@@ -121,8 +133,17 @@ public class Pedido {
     @Column(name = "codigo_pix", length = 512)
     private String codigoPix;
 
+    @Column(name = "pix_qr_code_base64", columnDefinition = "TEXT")
+    private String pixQrCodeBase64;
+
     @Column(name = "linha_digitavel_boleto", length = 80)
     private String linhaDigitavelBoleto;
+
+    @Column(name = "boleto_url", length = 500)
+    private String boletoUrl;
+
+    @Column(name = "pagamento_expira_em")
+    private LocalDateTime pagamentoExpiraEm;
 
     @Column(name = "pago_em")
     private LocalDateTime pagoEm;
@@ -188,6 +209,10 @@ public class Pedido {
     public void setCodigoRastreio(String codigoRastreio) { this.codigoRastreio = codigoRastreio; }
     public String getTransportadora() { return transportadora; }
     public void setTransportadora(String transportadora) { this.transportadora = transportadora; }
+    public String getServicoFreteId() { return servicoFreteId; }
+    public void setServicoFreteId(String servicoFreteId) { this.servicoFreteId = servicoFreteId; }
+    public String getMelhorEnvioOrderId() { return melhorEnvioOrderId; }
+    public void setMelhorEnvioOrderId(String melhorEnvioOrderId) { this.melhorEnvioOrderId = melhorEnvioOrderId; }
     public LocalDateTime getEnviadoEm() { return enviadoEm; }
     public void setEnviadoEm(LocalDateTime enviadoEm) { this.enviadoEm = enviadoEm; }
     public LocalDateTime getEntregueEm() { return entregueEm; }
@@ -196,6 +221,10 @@ public class Pedido {
     public void setFormaPagamento(FormaPagamento formaPagamento) { this.formaPagamento = formaPagamento; }
     public StatusPagamento getStatusPagamento() { return statusPagamento; }
     public void setStatusPagamento(StatusPagamento statusPagamento) { this.statusPagamento = statusPagamento; }
+    public String getGatewayPagamento() { return gatewayPagamento; }
+    public void setGatewayPagamento(String gatewayPagamento) { this.gatewayPagamento = gatewayPagamento; }
+    public String getGatewayPaymentId() { return gatewayPaymentId; }
+    public void setGatewayPaymentId(String gatewayPaymentId) { this.gatewayPaymentId = gatewayPaymentId; }
     public Integer getParcelas() { return parcelas; }
     public void setParcelas(Integer parcelas) { this.parcelas = parcelas; }
     public String getUltimosDigitosCartao() { return ultimosDigitosCartao; }
@@ -206,8 +235,14 @@ public class Pedido {
     public void setCodigoTransacao(String codigoTransacao) { this.codigoTransacao = codigoTransacao; }
     public String getCodigoPix() { return codigoPix; }
     public void setCodigoPix(String codigoPix) { this.codigoPix = codigoPix; }
+    public String getPixQrCodeBase64() { return pixQrCodeBase64; }
+    public void setPixQrCodeBase64(String pixQrCodeBase64) { this.pixQrCodeBase64 = pixQrCodeBase64; }
     public String getLinhaDigitavelBoleto() { return linhaDigitavelBoleto; }
     public void setLinhaDigitavelBoleto(String linhaDigitavelBoleto) { this.linhaDigitavelBoleto = linhaDigitavelBoleto; }
+    public String getBoletoUrl() { return boletoUrl; }
+    public void setBoletoUrl(String boletoUrl) { this.boletoUrl = boletoUrl; }
+    public LocalDateTime getPagamentoExpiraEm() { return pagamentoExpiraEm; }
+    public void setPagamentoExpiraEm(LocalDateTime pagamentoExpiraEm) { this.pagamentoExpiraEm = pagamentoExpiraEm; }
     public LocalDateTime getPagoEm() { return pagoEm; }
     public void setPagoEm(LocalDateTime pagoEm) { this.pagoEm = pagoEm; }
     public LocalDateTime getCriadoEm() { return criadoEm; }

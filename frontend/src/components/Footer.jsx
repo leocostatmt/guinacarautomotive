@@ -12,6 +12,7 @@ import {
   FaEnvelope,
   FaMapMarkerAlt,
 } from 'react-icons/fa'
+import { API_BASE_URL } from '../services/api'
 import './Footer.css'
 
 const WHATSAPP_URL =
@@ -20,15 +21,34 @@ const WHATSAPP_URL =
 export default function Footer() {
   const year = new Date().getFullYear()
   const [newsletterEmail, setNewsletterEmail] = useState('')
+  const [newsletterLoading, setNewsletterLoading] = useState(false)
 
-  const handleNewsletter = (e) => {
+  const handleNewsletter = async (e) => {
     e.preventDefault()
-    if (!/^\S+@\S+\.\S+$/.test(newsletterEmail.trim())) {
+    const cleanEmail = newsletterEmail.trim()
+    if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) {
       toast.error('Informe um e-mail válido para receber novidades.')
       return
     }
-    toast.success('Inscrição confirmada! Você receberá nossas novidades automotivas.')
-    setNewsletterEmail('')
+    setNewsletterLoading(true)
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/newsletter`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error(data.message || 'Não foi possível confirmar a inscrição agora.')
+        return
+      }
+      toast.success(data.message || 'Inscrição confirmada! Você receberá nossas novidades automotivas.')
+      setNewsletterEmail('')
+    } catch {
+      toast.error('Erro de conexão ao registrar newsletter. Tente novamente.')
+    } finally {
+      setNewsletterLoading(false)
+    }
   }
 
   return (
@@ -62,8 +82,8 @@ export default function Footer() {
               onChange={(e) => setNewsletterEmail(e.target.value)}
               aria-label="Seu e-mail para newsletter"
             />
-            <button type="submit" className="btn btn-primary">
-              Inscrever-se
+            <button type="submit" className="btn btn-primary" disabled={newsletterLoading}>
+              {newsletterLoading ? 'Enviando...' : 'Inscrever-se'}
             </button>
           </form>
         </div>
@@ -147,12 +167,13 @@ export default function Footer() {
           </div>
 
           <div className="footer-col">
-            <h4>Suporte &amp; Empresa</h4>
+            <h4>Suporte &amp; Institucional</h4>
             <ul>
-              <li><Link to="/contato">Central de Ajuda</Link></li>
-              <li><Link to="/contato">Perguntas Frequentes</Link></li>
-              <li><Link to="/contato">Política de Troca e Garantia</Link></li>
-              <li><Link to="/contato">Sobre a GuinaCar</Link></li>
+              <li><Link to="/contato">Central de Ajuda &amp; FAQ</Link></li>
+              <li><Link to="/politica-de-trocas">Política de Troca e Garantia</Link></li>
+              <li><Link to="/politica-de-privacidade">Política de Privacidade (LGPD)</Link></li>
+              <li><Link to="/termos-de-uso">Termos de Uso</Link></li>
+              <li><Link to="/sobre">Sobre a GuinaCar</Link></li>
             </ul>
           </div>
 

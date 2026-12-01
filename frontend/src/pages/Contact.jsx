@@ -14,6 +14,7 @@ import {
 } from 'react-icons/fa'
 import toast from 'react-hot-toast'
 import Breadcrumb from '../components/Breadcrumb'
+import { API_BASE_URL } from '../services/api'
 import './Contact.css'
 
 const WHATSAPP_MSG = encodeURIComponent('Olá! Gostaria de atendimento da Guinacar Autopeças.')
@@ -49,6 +50,7 @@ const faqs = [
 
 export default function Contact() {
   const [form, setForm] = useState({ nome: '', email: '', mensagem: '' })
+  const [sending, setSending] = useState(false)
   const [openFaq, setOpenFaq] = useState(null)
   const [showMapsMenu, setShowMapsMenu] = useState(false)
 
@@ -56,14 +58,31 @@ export default function Contact() {
 
   const handleChange = (e) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }))
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
-    if (!form.nome || !form.email || !form.mensagem) {
+    if (!form.nome.trim() || !form.email.trim() || !form.mensagem.trim()) {
       toast.error('Preencha todos os campos para enviar sua mensagem.')
       return
     }
-    toast.success('Mensagem enviada! Nossa equipe responderá em breve.')
-    setForm({ nome: '', email: '', mensagem: '' })
+    setSending(true)
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/contato`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(form),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error(data.message || 'Não foi possível enviar sua mensagem.')
+        return
+      }
+      toast.success(data.message || 'Mensagem enviada! Nossa equipe responderá em breve.')
+      setForm({ nome: '', email: '', mensagem: '' })
+    } catch {
+      toast.error('Erro ao conectar com o servidor. Tente novamente ou chame no WhatsApp.')
+    } finally {
+      setSending(false)
+    }
   }
 
   return (
@@ -189,7 +208,9 @@ export default function Contact() {
               <label htmlFor="mensagem">Mensagem</label>
               <textarea id="mensagem" name="mensagem" rows="4" value={form.mensagem} onChange={handleChange} placeholder="Como podemos ajudar?" />
             </div>
-            <button type="submit" className="btn btn-primary btn-block">Enviar mensagem</button>
+            <button type="submit" className="btn btn-primary btn-block" disabled={sending}>
+              {sending ? 'Enviando...' : 'Enviar mensagem'}
+            </button>
           </form>
         </div>
 

@@ -112,7 +112,7 @@ Antes de anunciar a loja nas redes sociais e receber pedidos com dinheiro real n
 - [ ] **1. Alterar senha do Admin:** entrar em `/minha-conta` com `admin@guinacar.com.br` e definir uma senha forte exclusiva.
 - [ ] **2. Render no plano pago (`Starter` — ~US\$ 7/mês):** desligar a hibernação do plano Free para o site responder na hora 24h e os webhooks do Mercado Pago nunca expirarem.
 - [ ] **3. Mercado Pago (Produção — CNPJ):** preencher `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_PUBLIC_KEY`, `MERCADOPAGO_WEBHOOK_SECRET`, `MERCADOPAGO_NOTIFICATION_URL` e mudar `ALLOW_SIMULATED_PAYMENT_CONFIRMATION=false` no Render.
-- [ ] **4. Melhor Envio (Produção — CNPJ):** preencher `MELHORENVIO_TOKEN`, `MELHORENVIO_SANDBOX=false`, `MELHORENVIO_ORIGIN_CEP=06417010` e `MELHORENVIO_WEBHOOK_SECRET` no Render.
+- [ ] **4. Melhor Envio (Produção — CNPJ):** preencher `MELHORENVIO_TOKEN`, `MELHORENVIO_SANDBOX=false`, `MELHORENVIO_ORIGIN_CEP=06445060` e `MELHORENVIO_WEBHOOK_SECRET` no Render.
 - [ ] **5. E-mail Transacional (Resend):** validar o domínio `guinacar.com.br` no Resend e preencher `MAIL_HOST=smtp.resend.com`, `MAIL_PORT=587`, `MAIL_USERNAME=resend`, `MAIL_PASSWORD=re_...` no Render.
 - [ ] **6. Domínio Próprio:** registrar `guinacar.com.br` (Registro.br), apontar `guinacar.com.br` na Vercel, `api.guinacar.com.br` no Render e `cdn.guinacar.com.br` no Cloudflare R2; atualizar `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS` e `VITE_API_URL`.
 - [ ] **7. Cadastro Real das Peças:** revisar preços, estoque real, fotos reais e **peso/dimensões da caixa embalada** de todos os produtos ativos.

@@ -32,7 +32,7 @@ O sistema foi desenhado para operar em **dois modos automáticos** sem alterar c
   - Sempre recalcula o frete no servidor durante `POST /api/pedidos` (nunca confia no valor vindo do navegador).
   - Pedidos com subtotal ≥ **R\$ 300,00** ganham **Frete Grátis** na modalidade econômica padrão.
   - Sempre disponibiliza a opção **Retirar na Loja · Barueri/SP** (R\$ 0,00 — pronto em até 2h úteis).
-  - Sem token preenchido, aplica tabela inteligente por faixa de CEP (saindo de Barueri/SP `06417-010`) + peso real das peças.
+  - Sem token preenchido, aplica tabela inteligente por faixa de CEP (saindo de Barueri/SP `06445-060`) + peso real das peças.
 - **Webhook recebido:** `POST https://guinacar-api.onrender.com/api/webhooks/melhorenvio`
   - Valida assinatura HMAC-SHA256 (`x-me-signature`) com `MELHORENVIO_WEBHOOK_SECRET`.
   - Atualiza automaticamente `ENVIADO` (`order.posted` / `order.released`) e `ENTREGUE` (`order.delivered`) com código de rastreio e dispara e-mail ao cliente.
@@ -93,7 +93,7 @@ O sistema foi desenhado para operar em **dois modos automáticos** sem alterar c
 | `ALLOW_SIMULATED_PAYMENT_CONFIRMATION` | **Sim (`false` em Prod)** | `true` | Quando `false`, bloqueia qualquer aprovação manual/simulada de pagamento. |
 | `MELHORENVIO_TOKEN` | **Sim (ao vender)** | *(vazio = fallback)* | Token JWT gerado no Melhor Envio (Sandbox ou Produção). |
 | `MELHORENVIO_SANDBOX` | **Sim** | `true` | `true` para Sandbox; `false` para Produção. |
-| `MELHORENVIO_ORIGIN_CEP` | **Sim** | `06417010` | CEP de origem de despacho da GuinaCar (Barueri/SP). |
+| `MELHORENVIO_ORIGIN_CEP` | **Sim** | `06445060` | CEP de origem de despacho da GuinaCar (Barueri/SP). |
 | `MELHORENVIO_USER_AGENT` | Recomendado | `GuinaCar Automotive (...)` | Identificação técnica com e-mail exigida pela API do Melhor Envio. |
 | `MELHORENVIO_WEBHOOK_SECRET` | **Sim (ao vender)** | *(vazio)* | Chave secreta do webhook de rastreamento do Melhor Envio. |
 | `MAIL_HOST` | **Sim (ao vender)** | `smtp.gmail.com` | Host SMTP (ex.: `smtp.resend.com`). |

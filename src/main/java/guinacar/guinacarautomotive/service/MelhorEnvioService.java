@@ -56,7 +56,7 @@ public class MelhorEnvioService {
             EmailService emailService,
             @Value("${app.melhorenvio.token:}") String token,
             @Value("${app.melhorenvio.sandbox:true}") boolean sandbox,
-            @Value("${app.melhorenvio.origin-cep:06417010}") String originCep,
+            @Value("${app.melhorenvio.origin-cep:06445060}") String originCep,
             @Value("${app.melhorenvio.user-agent:GuinaCar Automotive (guinacarautomotive@guinacar.com.br)}") String userAgent,
             @Value("${app.melhorenvio.webhook-secret:}") String webhookSecret
     ) {

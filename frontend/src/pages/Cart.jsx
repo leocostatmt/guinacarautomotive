@@ -26,7 +26,19 @@ function formatCepMask(value = '') {
 }
 
 export default function Cart() {
-  const { items, removeFromCart, updateQuantity, subtotal, shipping } = useCart()
+  const {
+    items,
+    selectedItems,
+    removeFromCart,
+    updateQuantity,
+    isItemSelected,
+    toggleItemSelection,
+    toggleSelectAll,
+    allSelected,
+    selectedSubtotal,
+    selectedShipping,
+    selectedCount,
+  } = useCart()
   const navigate = useNavigate()
   const { isLoggedIn } = useAuth()
 
@@ -40,12 +52,18 @@ export default function Cart() {
   const [shippingLoading, setShippingLoading] = useState(false)
   const [shippingError, setShippingError] = useState('')
 
+  // Limpa cotação de frete exibida se a seleção de itens mudar
+  const selectedKey = selectedItems.map((i) => `${i.id}:${i.quantity}`).join('|')
+  useEffect(() => {
+    setShippingQuotes([])
+  }, [selectedKey])
+
   // Restaura cupom salvo na sessão caso o usuário volte ao carrinho
   useEffect(() => {
     const saved = sessionStorage.getItem(PENDING_COUPON_KEY)
-    if (saved && subtotal > 0) {
+    if (saved && selectedSubtotal > 0) {
       setCouponInput(saved)
-      validateCoupon(saved, subtotal)
+      validateCoupon(saved, selectedSubtotal)
         .then((data) => {
           setAppliedCoupon(data)
           setCouponError('')
@@ -58,16 +76,16 @@ export default function Cart() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Recalcula o desconto se o subtotal mudar enquanto há cupom aplicado
+  // Recalcula o desconto se o subtotal selecionado mudar enquanto há cupom aplicado
   useEffect(() => {
     if (!appliedCoupon) return
-    if (subtotal <= 0) {
+    if (selectedSubtotal <= 0) {
       setAppliedCoupon(null)
       sessionStorage.removeItem(PENDING_COUPON_KEY)
       return
     }
     let active = true
-    validateCoupon(appliedCoupon.codigo, subtotal)
+    validateCoupon(appliedCoupon.codigo, selectedSubtotal)
       .then((data) => {
         if (active) setAppliedCoupon(data)
       })
@@ -75,17 +93,21 @@ export default function Cart() {
         if (active) {
           setAppliedCoupon(null)
           sessionStorage.removeItem(PENDING_COUPON_KEY)
-          toast.error(err.message || 'Cupom removido após alteração no carrinho.')
+          toast.error(err.message || 'Cupom removido após alteração nos itens selecionados.')
         }
       })
     return () => {
       active = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subtotal])
+  }, [selectedSubtotal])
 
   const handleApplyCoupon = async (e) => {
     e.preventDefault()
+    if (selectedItems.length === 0) {
+      setCouponError('Selecione ao menos 1 item para aplicar cupom.')
+      return
+    }
     const code = couponInput.trim().toUpperCase().replace(/\s+/g, '')
     if (!code) {
       setCouponError('Digite o código do cupom.')
@@ -94,7 +116,7 @@ export default function Cart() {
     setCouponLoading(true)
     setCouponError('')
     try {
-      const data = await validateCoupon(code, subtotal)
+      const data = await validateCoupon(code, selectedSubtotal)
       setAppliedCoupon(data)
       setCouponInput(data.codigo)
       sessionStorage.setItem(PENDING_COUPON_KEY, data.codigo)
@@ -116,6 +138,10 @@ export default function Cart() {
 
   const handleQuoteShipping = async (e) => {
     e.preventDefault()
+    if (selectedItems.length === 0) {
+      setShippingError('Selecione ao menos 1 item para calcular o frete.')
+      return
+    }
     const clean = cepInput.replace(/\D/g, '')
     if (clean.length !== 8) {
       setShippingError('Informe um CEP válido com 8 dígitos.')
@@ -126,7 +152,7 @@ export default function Cart() {
     try {
       const opcoes = await quoteShipping(
         clean,
-        items.map((item) => ({ produtoSlug: item.id, quantidade: item.quantity }))
+        selectedItems.map((item) => ({ produtoSlug: item.id, quantidade: item.quantity }))
       )
       setShippingQuotes(opcoes)
     } catch (err) {
@@ -142,14 +168,20 @@ export default function Cart() {
       ? Math.min(...shippingQuotes.filter((o) => o.tipoEntrega !== 'RETIRADA').map((o) => Number(o.valor)))
       : null
   const displayShipping =
-    lowestQuotedShipping !== null && Number.isFinite(lowestQuotedShipping)
-      ? lowestQuotedShipping
-      : shipping
+    selectedItems.length === 0
+      ? 0
+      : lowestQuotedShipping !== null && Number.isFinite(lowestQuotedShipping)
+        ? lowestQuotedShipping
+        : selectedShipping
 
   const couponDiscount = appliedCoupon ? Number(appliedCoupon.descontoCalculado) || 0 : 0
-  const totalWithCoupon = Math.max(0, Number((subtotal + displayShipping - couponDiscount).toFixed(2)))
+  const totalWithCoupon = Math.max(0, Number((selectedSubtotal + displayShipping - couponDiscount).toFixed(2)))
 
   const handleCheckout = () => {
+    if (selectedItems.length === 0) {
+      toast.error('Selecione ao menos um item para continuar para o checkout.')
+      return
+    }
     if (!isLoggedIn) {
       toast.error('Faça login para continuar para o checkout!')
       navigate('/login', { state: { from: '/checkout' } })
@@ -178,28 +210,62 @@ export default function Cart() {
         ) : (
           <div className="cart-layout">
             <div className="cart-items">
-              {items.map((item) => (
-                <div key={item.id} className="cart-item panel">
-                  <img src={item.image} alt={item.name} />
-                  <div className="cart-item-info">
-                    <h3>{item.name}</h3>
-                    <span className="mono cart-item-price">{formatCurrency(item.price)}</span>
-                  </div>
-                  <div className="cart-item-qty">
-                    <button onClick={() => updateQuantity(item.id, item.quantity - 1)} aria-label="Diminuir quantidade">
-                      <FaMinus />
+              <div className="cart-select-bar panel">
+                <label className="cart-select-all">
+                  <input
+                    type="checkbox"
+                    className="cart-checkbox"
+                    checked={allSelected}
+                    onChange={toggleSelectAll}
+                  />
+                  <span>
+                    Selecionar todos ({selectedItems.length} de {items.length})
+                  </span>
+                </label>
+                <span className="cart-select-hint mono">
+                  {selectedCount} {selectedCount === 1 ? 'unidade selecionada' : 'unidades selecionadas'}
+                </span>
+              </div>
+
+              {items.map((item) => {
+                const checked = isItemSelected(item.id)
+                return (
+                  <div
+                    key={item.id}
+                    className={`cart-item panel ${checked ? '' : 'is-unselected'}`}
+                  >
+                    <label
+                      className="cart-item-check"
+                      aria-label={`Selecionar ${item.name} para o checkout`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="cart-checkbox"
+                        checked={checked}
+                        onChange={() => toggleItemSelection(item.id)}
+                      />
+                    </label>
+                    <img src={item.image} alt={item.name} />
+                    <div className="cart-item-info">
+                      <h3>{item.name}</h3>
+                      <span className="mono cart-item-price">{formatCurrency(item.price)}</span>
+                    </div>
+                    <div className="cart-item-qty">
+                      <button onClick={() => updateQuantity(item.id, item.quantity - 1)} aria-label="Diminuir quantidade">
+                        <FaMinus />
+                      </button>
+                      <span className="mono">{item.quantity}</span>
+                      <button onClick={() => updateQuantity(item.id, item.quantity + 1)} aria-label="Aumentar quantidade">
+                        <FaPlus />
+                      </button>
+                    </div>
+                    <span className="mono cart-item-total">{formatCurrency(item.price * item.quantity)}</span>
+                    <button className="cart-item-remove" onClick={() => removeFromCart(item.id)} aria-label="Remover item">
+                      <FaTrash />
                     </button>
-                    <span className="mono">{item.quantity}</span>
-                    <button onClick={() => updateQuantity(item.id, item.quantity + 1)} aria-label="Aumentar quantidade">
-                      <FaPlus />
-                    </button>
                   </div>
-                  <span className="mono cart-item-total">{formatCurrency(item.price * item.quantity)}</span>
-                  <button className="cart-item-remove" onClick={() => removeFromCart(item.id)} aria-label="Remover item">
-                    <FaTrash />
-                  </button>
-                </div>
-              ))}
+                )
+              })}
             </div>
 
             <aside className="cart-summary panel">
@@ -299,8 +365,10 @@ export default function Cart() {
               </div>
 
               <div className="cart-summary-row">
-                <span>Subtotal</span>
-                <span className="mono">{formatCurrency(subtotal)}</span>
+                <span>
+                  Subtotal ({selectedCount} {selectedCount === 1 ? 'item' : 'itens'})
+                </span>
+                <span className="mono">{formatCurrency(selectedSubtotal)}</span>
               </div>
               {couponDiscount > 0 && (
                 <div className="cart-summary-row cart-summary-discount">
@@ -311,15 +379,25 @@ export default function Cart() {
               <div className="cart-summary-row">
                 <span>Frete estimado</span>
                 <span className="mono">
-                  {displayShipping === 0 ? 'Grátis' : formatCurrency(displayShipping)}
+                  {selectedItems.length === 0
+                    ? '—'
+                    : displayShipping === 0
+                      ? 'Grátis'
+                      : formatCurrency(displayShipping)}
                 </span>
               </div>
               <div className="cart-summary-row cart-summary-total">
                 <span>Total</span>
                 <span className="mono">{formatCurrency(totalWithCoupon)}</span>
               </div>
-              <button className="btn btn-primary btn-block" onClick={handleCheckout}>
-                Continuar para o Checkout
+              <button
+                className="btn btn-primary btn-block"
+                onClick={handleCheckout}
+                disabled={selectedItems.length === 0}
+              >
+                {selectedItems.length === 0
+                  ? 'Selecione ao menos 1 item'
+                  : `Continuar para o Checkout (${selectedCount})`}
               </button>
             </aside>
           </div>

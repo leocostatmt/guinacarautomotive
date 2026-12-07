@@ -5,6 +5,25 @@ import { API_BASE_URL } from '../services/api'
 const CartContext = createContext(null)
 const GUEST_CART_KEY = 'guinacar:cart:guest'
 const LEGACY_CART_KEY = 'guinacar:cart'
+const UNSELECTED_CART_KEY = 'guinacar:cart:unselected'
+
+function readUnselectedIds() {
+  try {
+    const raw = sessionStorage.getItem(UNSELECTED_CART_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function writeUnselectedIds(ids) {
+  try {
+    sessionStorage.setItem(UNSELECTED_CART_KEY, JSON.stringify(ids))
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 function readGuestCart() {
   try {
@@ -53,12 +72,17 @@ function mergeCarts(serverItems, guestItems) {
 export function CartProvider({ children }) {
   const { isLoggedIn, user } = useAuth()
   const [items, setItems] = useState(() => (isLoggedIn ? [] : readGuestCart()))
+  const [unselectedIds, setUnselectedIds] = useState(() => readUnselectedIds())
   const itemsRef = useRef(items)
   const wasLoggedInRef = useRef(isLoggedIn)
 
   useEffect(() => {
     itemsRef.current = items
   }, [items])
+
+  useEffect(() => {
+    writeUnselectedIds(unselectedIds)
+  }, [unselectedIds])
 
   // Remove chave antiga compartilhada para evitar vazamento entre contas
   useEffect(() => {
@@ -164,6 +188,7 @@ export function CartProvider({ children }) {
 
   const addToCart = useCallback(
     (product, quantity = 1) => {
+      setUnselectedIds((prev) => prev.filter((id) => id !== product.id))
       commitItems((prev) => {
         const existing = prev.find((item) => item.id === product.id)
         if (existing) {
@@ -190,7 +215,18 @@ export function CartProvider({ children }) {
 
   const removeFromCart = useCallback(
     (id) => {
+      setUnselectedIds((prev) => prev.filter((itemId) => itemId !== id))
       commitItems((prev) => prev.filter((item) => item.id !== id))
+    },
+    [commitItems]
+  )
+
+  const removePurchasedItems = useCallback(
+    (purchasedIds) => {
+      const idSet = new Set(purchasedIds || [])
+      if (idSet.size === 0) return
+      setUnselectedIds((prev) => prev.filter((itemId) => !idSet.has(itemId)))
+      commitItems((prev) => prev.filter((item) => !idSet.has(item.id)))
     },
     [commitItems]
   )
@@ -206,12 +242,47 @@ export function CartProvider({ children }) {
   )
 
   const clearCart = useCallback(() => {
+    setUnselectedIds([])
     commitItems(() => [])
   }, [commitItems])
+
+  const isItemSelected = useCallback(
+    (id) => !unselectedIds.includes(id),
+    [unselectedIds]
+  )
+
+  const toggleItemSelection = useCallback((id) => {
+    setUnselectedIds((prev) =>
+      prev.includes(id) ? prev.filter((itemId) => itemId !== id) : [...prev, id]
+    )
+  }, [])
+
+  const selectedItems = useMemo(
+    () => items.filter((item) => !unselectedIds.includes(item.id)),
+    [items, unselectedIds]
+  )
+
+  const allSelected = useMemo(
+    () => items.length > 0 && selectedItems.length === items.length,
+    [items.length, selectedItems.length]
+  )
+
+  const toggleSelectAll = useCallback(() => {
+    if (allSelected) {
+      setUnselectedIds(itemsRef.current.map((item) => item.id))
+    } else {
+      setUnselectedIds([])
+    }
+  }, [allSelected])
 
   const subtotal = useMemo(
     () => items.reduce((sum, item) => sum + item.price * item.quantity, 0),
     [items]
+  )
+
+  const selectedSubtotal = useMemo(
+    () => selectedItems.reduce((sum, item) => sum + item.price * item.quantity, 0),
+    [selectedItems]
   )
 
   const itemCount = useMemo(
@@ -219,19 +290,35 @@ export function CartProvider({ children }) {
     [items]
   )
 
+  const selectedCount = useMemo(
+    () => selectedItems.reduce((sum, item) => sum + item.quantity, 0),
+    [selectedItems]
+  )
+
   const shipping = subtotal === 0 ? 0 : subtotal >= 300 ? 0 : 24.9
+  const selectedShipping =
+    selectedSubtotal === 0 ? 0 : selectedSubtotal >= 300 ? 0 : 24.9
   const total = subtotal + shipping
 
   const value = {
     items,
+    selectedItems,
     addToCart,
     removeFromCart,
+    removePurchasedItems,
     updateQuantity,
     clearCart,
+    isItemSelected,
+    toggleItemSelection,
+    toggleSelectAll,
+    allSelected,
     subtotal,
+    selectedSubtotal,
     shipping,
+    selectedShipping,
     total,
     itemCount,
+    selectedCount,
   }
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>

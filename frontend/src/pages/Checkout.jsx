@@ -174,7 +174,12 @@ function PixQrSvg() {
 }
 
 export default function Checkout() {
-  const { items, subtotal, clearCart } = useCart()
+  const {
+    items: allCartItems,
+    selectedItems: items,
+    selectedSubtotal: subtotal,
+    removePurchasedItems,
+  } = useCart()
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -751,7 +756,7 @@ export default function Checkout() {
         setCreatedOrder(orderData)
         sessionStorage.removeItem(PENDING_COUPON_KEY)
         setAppliedCoupon(null)
-        clearCart()
+        removePurchasedItems(items.map((i) => i.id))
         setStep(4)
         window.scrollTo({ top: 0, behavior: 'smooth' })
         toast.success('Pedido gerado com sucesso!')
@@ -806,16 +811,25 @@ export default function Checkout() {
   }
 
   if (items.length === 0 && step !== 4) {
+    const hasUnselectedInCart = allCartItems.length > 0
     return (
       <div className="page">
         <div className="container page-section">
           <Breadcrumb items={[{ label: 'Carrinho', to: '/carrinho' }, { label: 'Checkout' }]} />
           <div className="account-empty panel" style={{ marginTop: 24 }}>
             <FaBoxOpen />
-            <h3>Seu carrinho está vazio</h3>
-            <p>Adicione peças ao carrinho antes de prosseguir para o checkout.</p>
-            <Link to="/catalogo" className="btn btn-primary">
-              Ver Catálogo
+            <h3>
+              {hasUnselectedInCart
+                ? 'Nenhum item selecionado para compra'
+                : 'Seu carrinho está vazio'}
+            </h3>
+            <p>
+              {hasUnselectedInCart
+                ? 'Volte ao carrinho e marque as peças que deseja levar para o checkout.'
+                : 'Adicione peças ao carrinho antes de prosseguir para o checkout.'}
+            </p>
+            <Link to={hasUnselectedInCart ? '/carrinho' : '/catalogo'} className="btn btn-primary">
+              {hasUnselectedInCart ? 'Voltar ao Carrinho' : 'Ver Catálogo'}
             </Link>
           </div>
         </div>

@@ -54,4 +54,22 @@ public class AdminPedidoController {
     ) {
         return ResponseEntity.ok(adminPedidoService.despachar(pedidoId, request));
     }
+
+    @PostMapping("/{id}/aprovar-devolucao")
+    public ResponseEntity<AdminPedidoResponse> aprovarDevolucao(
+            @PathVariable("id") Long pedidoId,
+            @RequestBody(required = false) java.util.Map<String, String> body
+    ) {
+        String resposta = body != null ? body.get("resposta") : null;
+        return ResponseEntity.ok(adminPedidoService.aprovarDevolucao(pedidoId, resposta));
+    }
+
+    @PostMapping("/{id}/recusar-devolucao")
+    public ResponseEntity<AdminPedidoResponse> recusarDevolucao(
+            @PathVariable("id") Long pedidoId,
+            @RequestBody(required = false) java.util.Map<String, String> body
+    ) {
+        String resposta = body != null ? body.get("resposta") : null;
+        return ResponseEntity.ok(adminPedidoService.recusarDevolucao(pedidoId, resposta));
+    }
 }

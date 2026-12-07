@@ -97,7 +97,7 @@ public class DataSeeder implements CommandLineRunner {
             stmt.execute("ALTER TABLE IF EXISTS pedidos DROP CONSTRAINT IF EXISTS pedidos_status_check");
             stmt.execute(
                     "ALTER TABLE IF EXISTS pedidos ADD CONSTRAINT pedidos_status_check " +
-                            "CHECK (status IN ('AGUARDANDO_PAGAMENTO', 'CONFIRMADO', 'EM_SEPARACAO', 'ENVIADO', 'ENTREGUE', 'CANCELADO'))");
+                            "CHECK (status IN ('AGUARDANDO_PAGAMENTO', 'CONFIRMADO', 'EM_SEPARACAO', 'ENVIADO', 'ENTREGUE', 'DEVOLUCAO_SOLICITADA', 'DEVOLVIDO', 'CANCELADO'))");
 
             log.info("Constraints de enum (usuarios_role_check / pedidos_status_check) sincronizadas.");
         } catch (Exception e) {

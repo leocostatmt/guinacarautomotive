@@ -53,6 +53,9 @@ public class PedidoExpiracaoScheduler {
         for (Pedido pedido : expirados) {
             pedido.setStatus(StatusPedido.CANCELADO);
             pedido.setStatusPagamento(StatusPagamento.RECUSADO);
+            pedido.setCanceladoPor("SISTEMA");
+            pedido.setCanceladoEm(LocalDateTime.now());
+            pedido.setMotivoCancelamento("Pagamento não confirmado dentro do prazo (expirado automaticamente)");
 
             if (pedido.getCupomCodigo() != null) {
                 cupomService.estornarUsoSeAplicavel(pedido.getCupomCodigo());

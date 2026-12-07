@@ -26,6 +26,12 @@ public record AdminPedidoResponse(
         LocalDateTime enviadoEm,
         LocalDateTime entregueEm,
         LocalDateTime criadoEm,
+        String motivoCancelamento,
+        String observacaoCancelamento,
+        String canceladoPor,
+        LocalDateTime canceladoEm,
+        LocalDateTime devolucaoSolicitadaEm,
+        String respostaDevolucao,
         EntregaResponse entrega,
         PagamentoResponse pagamento,
         List<ItemPedidoResponse> itens

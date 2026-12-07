@@ -68,12 +68,12 @@ public interface PedidoRepository extends JpaRepository<Pedido, Long> {
             Pageable pageable
     );
 
-    @Query("SELECT COALESCE(SUM(p.total), 0) FROM Pedido p WHERE p.status <> guinacar.guinacarautomotive.model.StatusPedido.CANCELADO")
+    @Query("SELECT COALESCE(SUM(p.total), 0) FROM Pedido p WHERE p.status NOT IN (guinacar.guinacarautomotive.model.StatusPedido.CANCELADO, guinacar.guinacarautomotive.model.StatusPedido.DEVOLVIDO)")
     BigDecimal somarFaturamentoTotal();
 
     @Query("""
             SELECT COALESCE(SUM(p.total), 0) FROM Pedido p
-            WHERE p.status <> guinacar.guinacarautomotive.model.StatusPedido.CANCELADO
+            WHERE p.status NOT IN (guinacar.guinacarautomotive.model.StatusPedido.CANCELADO, guinacar.guinacarautomotive.model.StatusPedido.DEVOLVIDO)
               AND p.criadoEm >= :inicio AND p.criadoEm <= :fim
             """)
     BigDecimal somarFaturamentoPeriodo(@Param("inicio") LocalDateTime inicio, @Param("fim") LocalDateTime fim);

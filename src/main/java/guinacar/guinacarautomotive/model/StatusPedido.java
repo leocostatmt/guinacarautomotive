@@ -6,5 +6,7 @@ public enum StatusPedido {
     EM_SEPARACAO,
     ENVIADO,
     ENTREGUE,
+    DEVOLUCAO_SOLICITADA,
+    DEVOLVIDO,
     CANCELADO
 }

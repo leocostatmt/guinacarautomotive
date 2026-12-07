@@ -215,6 +215,107 @@ public class EmailService {
         dispararAssincrono(email, "Pedido " + numeroPedido + " cancelado - GuinaCar Autopeças", corpo);
     }
 
+    public void enviarEmailDevolucaoSolicitada(Pedido pedido) {
+        if (pedido == null || pedido.getUsuario() == null) return;
+        String email = pedido.getUsuario().getEmail();
+        String nome = pedido.getUsuario().getNome();
+        String numeroPedido = "#" + String.format("%04d", pedido.getId());
+        String motivo = pedido.getMotivoCancelamento() != null ? pedido.getMotivoCancelamento() : "Solicitação de devolução";
+
+        String corpoCliente = """
+                Olá, %s!
+
+                Recebemos sua solicitação de devolução gratuita do pedido %s.
+                Motivo informado: %s
+
+                Nossa equipe analisará sua solicitação em até 1 dia útil e enviará as instruções de logística reversa (ou código de postagem gratuita) para devolução da peça.
+
+                Acompanhe o status em: %s/meus-pedidos
+
+                Equipe GuinaCar Autopeças
+                """.formatted(nome, numeroPedido, motivo, frontendUrl);
+
+        dispararAssincrono(email, "Solicitação de devolução recebida — Pedido " + numeroPedido, corpoCliente);
+
+        if (!contactNotifyEmail.isBlank()) {
+            String corpoLoja = """
+                    Nova solicitação de devolução (7 dias) recebida:
+
+                    Pedido: %s
+                    Cliente: %s (%s)
+                    Valor: %s
+                    Motivo: %s
+                    Observação: %s
+
+                    Acesse o painel /admin/pedidos para aprovar ou analisar a devolução.
+                    """.formatted(
+                    numeroPedido,
+                    nome,
+                    email,
+                    formatarMoeda(pedido.getTotal()),
+                    motivo,
+                    pedido.getObservacaoCancelamento() != null ? pedido.getObservacaoCancelamento() : "—"
+            );
+            dispararAssincrono(contactNotifyEmail, "[Devolução Solicitada] Pedido " + numeroPedido, corpoLoja);
+        }
+    }
+
+    public void enviarEmailDevolucaoAprovada(Pedido pedido) {
+        if (pedido == null || pedido.getUsuario() == null) return;
+        String email = pedido.getUsuario().getEmail();
+        String nome = pedido.getUsuario().getNome();
+        String numeroPedido = "#" + String.format("%04d", pedido.getId());
+
+        String corpo = """
+                Olá, %s!
+
+                Sua devolução do pedido %s foi APROVADA e concluída!
+                O estorno integral de %s foi solicitado automaticamente no mesmo meio de pagamento utilizado na compra.
+                %s
+
+                Acompanhe em: %s/meus-pedidos
+
+                Equipe GuinaCar Autopeças
+                """.formatted(
+                nome,
+                numeroPedido,
+                formatarMoeda(pedido.getTotal()),
+                pedido.getRespostaDevolucao() != null && !pedido.getRespostaDevolucao().isBlank()
+                        ? "\nMensagem da loja: " + pedido.getRespostaDevolucao()
+                        : "",
+                frontendUrl
+        );
+
+        dispararAssincrono(email, "Devolução aprovada e estorno solicitado — Pedido " + numeroPedido, corpo);
+    }
+
+    public void enviarEmailDevolucaoRecusada(Pedido pedido) {
+        if (pedido == null || pedido.getUsuario() == null) return;
+        String email = pedido.getUsuario().getEmail();
+        String nome = pedido.getUsuario().getNome();
+        String numeroPedido = "#" + String.format("%04d", pedido.getId());
+
+        String corpo = """
+                Olá, %s!
+
+                Analisamos sua solicitação de devolução do pedido %s e, no momento, ela não pôde ser aprovada automaticamente.
+                %s
+
+                Caso queira enviar mais detalhes ou fotos da peça, fale direto com nossa equipe em %s/contato ou pelo WhatsApp (11) 99815-8461.
+
+                Equipe GuinaCar Autopeças
+                """.formatted(
+                nome,
+                numeroPedido,
+                pedido.getRespostaDevolucao() != null && !pedido.getRespostaDevolucao().isBlank()
+                        ? "Motivo informado pela equipe: " + pedido.getRespostaDevolucao()
+                        : "",
+                frontendUrl
+        );
+
+        dispararAssincrono(email, "Atualização sobre devolução — Pedido " + numeroPedido, corpo);
+    }
+
     public void enviarEmailContatoRecebido(MensagemContato msg) {
         if (msg == null || contactNotifyEmail.isBlank()) return;
         String corpo = """

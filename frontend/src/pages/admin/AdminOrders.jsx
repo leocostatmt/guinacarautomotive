@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import toast from 'react-hot-toast'
-import { FaTruck, FaBoxOpen, FaEye, FaTimes, FaPaperPlane, FaPrint } from 'react-icons/fa'
+import { FaTruck, FaBoxOpen, FaEye, FaTimes, FaPaperPlane, FaPrint, FaUndo, FaCheckCircle, FaTimesCircle } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import { adminFetch } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
@@ -11,8 +11,16 @@ const STATUS_OPTIONS = [
   { value: 'EM_SEPARACAO', label: 'Em Separação', cls: 'admin-badge-amber' },
   { value: 'ENVIADO', label: 'Enviado', cls: 'admin-badge-purple' },
   { value: 'ENTREGUE', label: 'Entregue', cls: 'admin-badge-green' },
+  { value: 'DEVOLUCAO_SOLICITADA', label: 'Devolução Solicitada', cls: 'admin-badge-amber' },
+  { value: 'DEVOLVIDO', label: 'Devolvido', cls: 'admin-badge-blue' },
   { value: 'CANCELADO', label: 'Cancelado', cls: 'admin-badge-red' },
 ]
+
+const CANCELADO_POR_LABEL = {
+  CLIENTE: 'Cliente',
+  LOJA: 'Loja (Admin)',
+  SISTEMA: 'Sistema (Expiração)',
+}
 
 const STATUS_MAP = Object.fromEntries(STATUS_OPTIONS.map((o) => [o.value, o]))
 
@@ -145,7 +153,7 @@ function printPackingSlip(order) {
 }
 
 export default function AdminOrders() {
-  const [tab, setTab] = useState('TODOS') // TODOS | ENVIOS
+  const [tab, setTab] = useState('TODOS') // TODOS | ENVIOS | DEVOLUCOES
   const [statusFilter, setStatusFilter] = useState('')
   const [busca, setBusca] = useState('')
   const [page, setPage] = useState(0)
@@ -155,15 +163,20 @@ export default function AdminOrders() {
   const [detailOrder, setDetailOrder] = useState(null)
   const [dispatchOrder, setDispatchOrder] = useState(null)
   const [dispatchForm, setDispatchForm] = useState({ transportadora: 'GuinaCar Full Logística', codigoRastreio: '' })
+  const [returnOrder, setReturnOrder] = useState(null)
+  const [returnResponse, setReturnResponse] = useState('')
+  const [returnActionLoading, setReturnActionLoading] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   const loadOrders = useCallback(async () => {
     setLoading(true)
     try {
+      const effectiveStatus =
+        tab === 'ENVIOS' ? '' : tab === 'DEVOLUCOES' ? 'DEVOLUCAO_SOLICITADA' : statusFilter
       const res = await adminFetch('/api/admin/pedidos', {
         params: {
           somenteEnvios: tab === 'ENVIOS',
-          status: tab === 'ENVIOS' ? '' : statusFilter,
+          status: effectiveStatus,
           busca,
           page,
           size: 15,
@@ -222,6 +235,45 @@ export default function AdminOrders() {
     }
   }
 
+  const openReturnModal = (order) => {
+    setReturnOrder(order)
+    setReturnResponse('')
+  }
+
+  const handleReturnDecision = async (decision) => {
+    if (!returnOrder) return
+    if (decision === 'recusar' && !returnResponse.trim()) {
+      toast.error('Informe o motivo da recusa para orientar o cliente.')
+      return
+    }
+    setReturnActionLoading(decision)
+    try {
+      const endpoint =
+        decision === 'aprovar'
+          ? `/api/admin/pedidos/${returnOrder.id}/aprovar-devolucao`
+          : `/api/admin/pedidos/${returnOrder.id}/recusar-devolucao`
+      const updated = await adminFetch(endpoint, {
+        method: 'POST',
+        body: { resposta: returnResponse.trim() || null },
+      })
+      toast.success(
+        decision === 'aprovar'
+          ? `Devolução do pedido #${String(returnOrder.id).padStart(4, '0')} aprovada! Estoque e reembolso atualizados.`
+          : `Devolução do pedido #${String(returnOrder.id).padStart(4, '0')} recusada e cliente notificado.`
+      )
+      setReturnOrder(null)
+      setReturnResponse('')
+      if (detailOrder && detailOrder.id === updated.id) {
+        setDetailOrder(updated)
+      }
+      loadOrders()
+    } catch (err) {
+      toast.error(err.message || 'Erro ao processar devolução')
+    } finally {
+      setReturnActionLoading('')
+    }
+  }
+
   return (
     <AdminLayout
       eyebrow="Operação & Logística"
@@ -248,6 +300,16 @@ export default function AdminOrders() {
           }}
         >
           <FaTruck /> Fila de Envios do Dia (Prontos p/ Despacho)
+        </button>
+        <button
+          type="button"
+          className={`admin-tab ${tab === 'DEVOLUCOES' ? 'is-active' : ''}`}
+          onClick={() => {
+            setTab('DEVOLUCOES')
+            setPage(0)
+          }}
+        >
+          <FaUndo /> Devoluções Solicitadas
         </button>
       </div>
 
@@ -301,8 +363,8 @@ export default function AdminOrders() {
                 </thead>
                 <tbody>
                   {pageData.content.map((order) => {
-                    const st = STATUS_MAP[order.status] || { label: order.status, cls: 'admin-badge-gray' }
                     const canDispatch = order.status === 'CONFIRMADO' || order.status === 'EM_SEPARACAO'
+                    const isReturnPending = order.status === 'DEVOLUCAO_SOLICITADA'
 
                     return (
                       <tr key={order.id}>
@@ -343,9 +405,28 @@ export default function AdminOrders() {
                               </option>
                             ))}
                           </select>
+                          {order.motivoCancelamento && (
+                            <span
+                              className="admin-subtext"
+                              style={{ display: 'block', marginTop: 4, maxWidth: 210, whiteSpace: 'normal' }}
+                              title={order.motivoCancelamento}
+                            >
+                              {order.canceladoPor ? `${CANCELADO_POR_LABEL[order.canceladoPor] || order.canceladoPor}: ` : ''}
+                              {order.motivoCancelamento}
+                            </span>
+                          )}
                         </td>
                         <td>
                           <div className="admin-row-actions">
+                            {isReturnPending && (
+                              <button
+                                type="button"
+                                className="admin-icon-btn is-primary"
+                                onClick={() => openReturnModal(order)}
+                              >
+                                <FaUndo /> Analisar Devolução
+                              </button>
+                            )}
                             {canDispatch && (
                               <button
                                 type="button"
@@ -510,12 +591,72 @@ export default function AdminOrders() {
                   </table>
                 </div>
               </div>
+              {(detailOrder.motivoCancelamento ||
+                detailOrder.canceladoPor ||
+                detailOrder.devolucaoSolicitadaEm ||
+                detailOrder.respostaDevolucao) && (
+                <div
+                  style={{
+                    background: 'rgba(230, 57, 70, 0.08)',
+                    border: '1px solid rgba(230, 57, 70, 0.28)',
+                    borderRadius: 8,
+                    padding: '10px 12px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                  }}
+                >
+                  <strong style={{ color: 'var(--red)' }}>
+                    {detailOrder.status === 'DEVOLUCAO_SOLICITADA'
+                      ? 'SOLICITAÇÃO DE DEVOLUÇÃO PENDENTE'
+                      : detailOrder.status === 'DEVOLVIDO'
+                        ? 'DEVOLUÇÃO APROVADA E ESTORNADA'
+                        : 'REGISTRO DE CANCELAMENTO / DEVOLUÇÃO'}
+                  </strong>
+                  {detailOrder.canceladoPor && (
+                    <div>
+                      <strong>Origem:</strong> {CANCELADO_POR_LABEL[detailOrder.canceladoPor] || detailOrder.canceladoPor}
+                      {detailOrder.canceladoEm ? ` · ${formatDate(detailOrder.canceladoEm)}` : ''}
+                    </div>
+                  )}
+                  {detailOrder.devolucaoSolicitadaEm && (
+                    <div>
+                      <strong>Solicitada em:</strong> {formatDate(detailOrder.devolucaoSolicitadaEm)}
+                    </div>
+                  )}
+                  {detailOrder.motivoCancelamento && (
+                    <div>
+                      <strong>Motivo:</strong> {detailOrder.motivoCancelamento}
+                    </div>
+                  )}
+                  {detailOrder.observacaoCancelamento && (
+                    <div>
+                      <strong>Observação do cliente:</strong> {detailOrder.observacaoCancelamento}
+                    </div>
+                  )}
+                  {detailOrder.respostaDevolucao && (
+                    <div>
+                      <strong>Resposta da loja:</strong> {detailOrder.respostaDevolucao}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="mono" style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 10, borderTop: '1px solid var(--line)' }}>
                 <span>Subtotal: {formatCurrency(Number(detailOrder.subtotal))}</span>
                 <span>Frete: {formatCurrency(Number(detailOrder.frete))}</span>
                 <strong style={{ color: 'var(--red)' }}>Total: {formatCurrency(Number(detailOrder.total))}</strong>
               </div>
               <div className="admin-modal-footer" style={{ paddingTop: 10 }}>
+                {detailOrder.status === 'DEVOLUCAO_SOLICITADA' && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => openReturnModal(detailOrder)}
+                  >
+                    <FaUndo /> Analisar Devolução
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-outline"
@@ -525,6 +666,110 @@ export default function AdminOrders() {
                 </button>
                 <button type="button" className="btn btn-primary" onClick={() => setDetailOrder(null)}>
                   Fechar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Análise de Devolução (7 dias / CDC) */}
+      {returnOrder && (
+        <div className="admin-modal-backdrop" onClick={() => !returnActionLoading && setReturnOrder(null)}>
+          <div className="admin-modal panel" onClick={(e) => e.stopPropagation()}>
+            <div className="admin-modal-head">
+              <h2>Analisar Devolução — Pedido #{String(returnOrder.id).padStart(4, '0')}</h2>
+              <button
+                type="button"
+                className="admin-modal-close"
+                disabled={Boolean(returnActionLoading)}
+                onClick={() => setReturnOrder(null)}
+              >
+                <FaTimes />
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, fontSize: '0.88rem' }}>
+              <div>
+                <strong style={{ color: 'var(--red)' }}>SOLICITAÇÃO DO CLIENTE</strong>
+                <div style={{ marginTop: 4 }}>
+                  <strong>{returnOrder.clienteNome}</strong> ({returnOrder.clienteEmail}) · Total:{' '}
+                  <strong className="mono">{formatCurrency(Number(returnOrder.total))}</strong>
+                </div>
+                <div className="admin-subtext" style={{ marginTop: 2 }}>
+                  Pagamento: {returnOrder.pagamento?.formaPagamento || '—'} ({returnOrder.pagamento?.statusPagamento || '—'}) ·
+                  Solicitada em {formatDate(returnOrder.devolucaoSolicitadaEm)}
+                </div>
+              </div>
+
+              <div
+                style={{
+                  background: 'rgba(245, 158, 11, 0.1)',
+                  border: '1px solid rgba(245, 158, 11, 0.35)',
+                  borderRadius: 8,
+                  padding: '10px 12px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 4,
+                }}
+              >
+                <div>
+                  <strong>Motivo informado:</strong> {returnOrder.motivoCancelamento || 'Não informado'}
+                </div>
+                {returnOrder.observacaoCancelamento && (
+                  <div>
+                    <strong>Observação:</strong> {returnOrder.observacaoCancelamento}
+                  </div>
+                )}
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="return-response">
+                  Mensagem ao cliente (obrigatória ao recusar; opcional ao aprovar)
+                </label>
+                <textarea
+                  id="return-response"
+                  rows={3}
+                  maxLength={500}
+                  placeholder="Ex: Devolução aprovada. Seu estorno foi solicitado automaticamente via Mercado Pago..."
+                  value={returnResponse}
+                  onChange={(e) => setReturnResponse(e.target.value)}
+                  disabled={Boolean(returnActionLoading)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    border: '1px solid var(--line)',
+                    background: 'var(--bg-soft, #141414)',
+                    color: 'inherit',
+                    resize: 'vertical',
+                  }}
+                />
+              </div>
+
+              <p className="admin-subtext" style={{ margin: 0, lineHeight: 1.45 }}>
+                Ao <strong>Aprovar</strong>, o status muda para <strong>Devolvido</strong>, o estoque dos itens é
+                reposto automaticamente, o estorno no Mercado Pago é acionado (se já pago) e o cliente recebe e-mail de
+                confirmação. Ao <strong>Recusar</strong>, o pedido volta para <strong>Entregue</strong> com a sua
+                justificativa.
+              </p>
+
+              <div className="admin-modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  disabled={Boolean(returnActionLoading)}
+                  onClick={() => handleReturnDecision('recusar')}
+                  style={{ borderColor: '#ef4444', color: '#f87171' }}
+                >
+                  <FaTimesCircle /> {returnActionLoading === 'recusar' ? 'Recusando...' : 'Recusar Devolução'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={Boolean(returnActionLoading)}
+                  onClick={() => handleReturnDecision('aprovar')}
+                >
+                  <FaCheckCircle /> {returnActionLoading === 'aprovar' ? 'Aprovando...' : 'Aprovar Devolução e Estornar'}
                 </button>
               </div>
             </div>

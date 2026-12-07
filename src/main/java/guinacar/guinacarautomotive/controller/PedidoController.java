@@ -1,5 +1,6 @@
 package guinacar.guinacarautomotive.controller;
 
+import guinacar.guinacarautomotive.dto.pedido.CancelarPedidoRequest;
 import guinacar.guinacarautomotive.dto.pedido.PedidoRequest;
 import guinacar.guinacarautomotive.dto.pedido.PedidoResponse;
 import guinacar.guinacarautomotive.security.UserDetailsImpl;
@@ -62,8 +63,18 @@ public class PedidoController {
     @PatchMapping("/{id}/cancelar")
     public ResponseEntity<PedidoResponse> cancelarPedido(
             @PathVariable("id") Long pedidoId,
+            @RequestBody(required = false) CancelarPedidoRequest request,
             @AuthenticationPrincipal UserDetailsImpl usuarioAutenticado
     ) {
-        return ResponseEntity.ok(pedidoService.cancelarPedido(usuarioAutenticado.getId(), pedidoId));
+        return ResponseEntity.ok(pedidoService.cancelarPedido(usuarioAutenticado.getId(), pedidoId, request));
+    }
+
+    @PostMapping("/{id}/solicitar-devolucao")
+    public ResponseEntity<PedidoResponse> solicitarDevolucao(
+            @PathVariable("id") Long pedidoId,
+            @RequestBody CancelarPedidoRequest request,
+            @AuthenticationPrincipal UserDetailsImpl usuarioAutenticado
+    ) {
+        return ResponseEntity.ok(pedidoService.solicitarDevolucao(usuarioAutenticado.getId(), pedidoId, request));
     }
 }

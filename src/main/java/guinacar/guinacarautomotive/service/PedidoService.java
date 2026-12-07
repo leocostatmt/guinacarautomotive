@@ -1,6 +1,7 @@
 package guinacar.guinacarautomotive.service;
 
 import guinacar.guinacarautomotive.dto.frete.OpcaoFreteResponse;
+import guinacar.guinacarautomotive.dto.pedido.CancelarPedidoRequest;
 import guinacar.guinacarautomotive.dto.pedido.EntregaRequest;
 import guinacar.guinacarautomotive.dto.pedido.EntregaResponse;
 import guinacar.guinacarautomotive.dto.pedido.ItemPedidoRequest;
@@ -270,18 +271,36 @@ public class PedidoService {
     }
 
     @Transactional
-    public PedidoResponse cancelarPedido(Long usuarioId, Long pedidoId) {
+    public PedidoResponse cancelarPedido(Long usuarioId, Long pedidoId, CancelarPedidoRequest request) {
         Pedido pedido = pedidoRepository.findByIdAndUsuarioId(pedidoId, usuarioId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Pedido não encontrado"));
 
-        if (pedido.getStatus() == StatusPedido.CANCELADO) {
-            throw new RegraNegocioException("Este pedido já está cancelado");
+        if (pedido.getStatus() == StatusPedido.CANCELADO || pedido.getStatus() == StatusPedido.DEVOLVIDO) {
+            throw new RegraNegocioException("Este pedido já está cancelado ou devolvido");
         }
-        if (pedido.getStatus() == StatusPedido.ENVIADO || pedido.getStatus() == StatusPedido.ENTREGUE) {
-            throw new RegraNegocioException("Não é possível cancelar um pedido já enviado ou entregue");
+        if (pedido.getStatus() == StatusPedido.ENVIADO) {
+            throw new RegraNegocioException(
+                    "Este pedido já está em trânsito com a transportadora. Recuse a entrega ou solicite devolução gratuita após o recebimento.");
+        }
+        if (pedido.getStatus() == StatusPedido.ENTREGUE || pedido.getStatus() == StatusPedido.DEVOLUCAO_SOLICITADA) {
+            throw new RegraNegocioException(
+                    "Este pedido já foi entregue. Utilize a opção 'Solicitar devolução grátis' (prazo de 7 dias corridos).");
         }
 
+        String motivo = (request != null && !isBlank(request.motivo()))
+                ? request.motivo().trim()
+                : "Cancelado pelo cliente";
+        String observacao = (request != null && !isBlank(request.observacao()))
+                ? request.observacao().trim()
+                : null;
+
         pedido.setStatus(StatusPedido.CANCELADO);
+        pedido.setMotivoCancelamento(motivo.length() > 160 ? motivo.substring(0, 160) : motivo);
+        pedido.setObservacaoCancelamento(
+                observacao != null && observacao.length() > 500 ? observacao.substring(0, 500) : observacao);
+        pedido.setCanceladoPor("CLIENTE");
+        pedido.setCanceladoEm(LocalDateTime.now());
+
         if (pedido.getStatusPagamento() == StatusPagamento.APROVADO) {
             if ("MERCADO_PAGO".equalsIgnoreCase(pedido.getGatewayPagamento()) && !isBlank(pedido.getGatewayPaymentId())) {
                 mercadoPagoService.estornarPagamento(pedido.getGatewayPaymentId());
@@ -293,6 +312,43 @@ public class PedidoService {
         estornarEstoquePedido(pedido);
         Pedido salvo = pedidoRepository.save(pedido);
         emailService.enviarEmailPedidoCancelado(salvo);
+        return toResponse(salvo);
+    }
+
+    @Transactional
+    public PedidoResponse solicitarDevolucao(Long usuarioId, Long pedidoId, CancelarPedidoRequest request) {
+        Pedido pedido = pedidoRepository.findByIdAndUsuarioId(pedidoId, usuarioId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Pedido não encontrado"));
+
+        if (pedido.getStatus() == StatusPedido.DEVOLUCAO_SOLICITADA) {
+            throw new RegraNegocioException("A devolução deste pedido já foi solicitada e está em análise");
+        }
+        if (pedido.getStatus() != StatusPedido.ENTREGUE) {
+            throw new RegraNegocioException("Só é possível solicitar devolução para pedidos já entregues");
+        }
+
+        LocalDateTime referenciaEntrega = pedido.getEntregueEm() != null ? pedido.getEntregueEm() : pedido.getCriadoEm();
+        if (referenciaEntrega != null && referenciaEntrega.plusDays(7).isBefore(LocalDateTime.now())) {
+            throw new RegraNegocioException(
+                    "O prazo de 7 dias corridos para devolução gratuita já expirou. Fale com nossa equipe em Contato para análise de garantia.");
+        }
+
+        if (request == null || isBlank(request.motivo())) {
+            throw new RegraNegocioException("Selecione o motivo da devolução");
+        }
+
+        String motivo = request.motivo().trim();
+        String observacao = !isBlank(request.observacao()) ? request.observacao().trim() : null;
+
+        pedido.setStatus(StatusPedido.DEVOLUCAO_SOLICITADA);
+        pedido.setMotivoCancelamento(motivo.length() > 160 ? motivo.substring(0, 160) : motivo);
+        pedido.setObservacaoCancelamento(
+                observacao != null && observacao.length() > 500 ? observacao.substring(0, 500) : observacao);
+        pedido.setDevolucaoSolicitadaEm(LocalDateTime.now());
+        pedido.setRespostaDevolucao(null);
+
+        Pedido salvo = pedidoRepository.save(pedido);
+        emailService.enviarEmailDevolucaoSolicitada(salvo);
         return toResponse(salvo);
     }
 
@@ -529,6 +585,12 @@ public class PedidoService {
                 pedido.getEnviadoEm(),
                 pedido.getEntregueEm(),
                 pedido.getCriadoEm(),
+                pedido.getMotivoCancelamento(),
+                pedido.getObservacaoCancelamento(),
+                pedido.getCanceladoPor(),
+                pedido.getCanceladoEm(),
+                pedido.getDevolucaoSolicitadaEm(),
+                pedido.getRespostaDevolucao(),
                 entregaResp,
                 pagamentoResp,
                 itens);

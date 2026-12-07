@@ -12,6 +12,10 @@ import {
   FaExternalLinkAlt,
   FaCheck,
   FaTicketAlt,
+  FaUndoAlt,
+  FaInfoCircle,
+  FaShieldAlt,
+  FaTimes,
 } from 'react-icons/fa'
 import AccountLayout from '../components/AccountLayout'
 import { useAuth } from '../context/AuthContext'
@@ -26,6 +30,8 @@ const STATUS_LABELS = {
   EM_SEPARACAO: 'Em separação',
   ENVIADO: 'Enviado',
   ENTREGUE: 'Entregue',
+  DEVOLUCAO_SOLICITADA: 'Devolução solicitada',
+  DEVOLVIDO: 'Devolvido',
   CANCELADO: 'Cancelado',
 }
 
@@ -34,6 +40,24 @@ const PAYMENT_LABELS = {
   CARTAO_CREDITO: 'Cartão de Crédito',
   BOLETO: 'Boleto Bancário',
 }
+
+const CANCEL_REASONS = [
+  'Comprei por engano ou mudei de ideia',
+  'A peça não serve no meu veículo',
+  'Encontrei mais barato em outro lugar',
+  'Prazo de entrega muito longo',
+  'Quero alterar o endereço ou forma de pagamento',
+  'Outro motivo',
+]
+
+const RETURN_REASONS = [
+  'A peça não serviu no meu veículo',
+  'Chegou com defeito ou avaria',
+  'Recebi uma peça diferente da anunciada',
+  'Me arrependi da compra (Direito de Arrependimento - 7 dias)',
+  'Embalagem violada ou faltando itens',
+  'Outro motivo',
+]
 
 const TIMELINE_STEPS = [
   { key: 'AGUARDANDO_PAGAMENTO', label: 'Pedido criado' },
@@ -64,6 +88,22 @@ function formatDateTime(isoString) {
   })
 }
 
+function isWithinReturnWindow(order) {
+  if (order.status !== 'ENTREGUE') return false
+  const refDate = new Date(order.entregueEm || order.criadoEm)
+  if (Number.isNaN(refDate.getTime())) return true
+  const diffDays = (Date.now() - refDate.getTime()) / (1000 * 60 * 60 * 24)
+  return diffDays <= 7
+}
+
+function formatCanceledBy(canceladoPor) {
+  if (canceladoPor === 'CLIENTE') return 'Cancelado por você'
+  if (canceladoPor === 'LOJA') return 'Cancelado pela GuinaCar'
+  if (canceladoPor === 'SISTEMA') return 'Cancelado automaticamente por expiração'
+  if (canceladoPor === 'DEVOLUCAO_APROVADA') return 'Devolução concluída e estornada'
+  return 'Pedido cancelado'
+}
+
 export default function MyOrders() {
   const { logout } = useAuth()
   const { addToCart } = useCart()
@@ -72,8 +112,13 @@ export default function MyOrders() {
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('TODOS')
-  const [cancelingId, setCancelingId] = useState(null)
   const [confirmingId, setConfirmingId] = useState(null)
+
+  // Modal estilo Mercado Livre (mode: 'CANCEL' | 'RETURN')
+  const [actionModal, setActionModal] = useState(null)
+  const [selectedReason, setSelectedReason] = useState('')
+  const [actionObs, setActionObs] = useState('')
+  const [submittingAction, setSubmittingAction] = useState(false)
 
   const fetchOrders = useCallback(async () => {
     setLoading(true)
@@ -147,28 +192,66 @@ export default function MyOrders() {
     }
   }
 
-  const handleCancel = async (orderId) => {
-    setCancelingId(orderId)
+  const openActionModal = (order, mode) => {
+    setActionModal({ order, mode })
+    setSelectedReason(mode === 'CANCEL' ? CANCEL_REASONS[0] : RETURN_REASONS[0])
+    setActionObs('')
+  }
+
+  const closeActionModal = () => {
+    if (submittingAction) return
+    setActionModal(null)
+    setSelectedReason('')
+    setActionObs('')
+  }
+
+  const handleSubmitAction = async (e) => {
+    e.preventDefault()
+    if (!actionModal) return
+    if (!selectedReason) {
+      toast.error('Selecione um motivo para continuar.')
+      return
+    }
+
+    const { order, mode } = actionModal
+    setSubmittingAction(true)
     try {
       const token = localStorage.getItem('token')
-      const res = await fetch(`${API_BASE_URL}/api/pedidos/${orderId}/cancelar`, {
-        method: 'PATCH',
-        headers: { Authorization: `Bearer ${token}` },
+      const endpoint =
+        mode === 'CANCEL'
+          ? `${API_BASE_URL}/api/pedidos/${order.id}/cancelar`
+          : `${API_BASE_URL}/api/pedidos/${order.id}/solicitar-devolucao`
+
+      const res = await fetch(endpoint, {
+        method: mode === 'CANCEL' ? 'PATCH' : 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          motivo: selectedReason,
+          observacao: actionObs.trim() || null,
+        }),
       })
 
       if (res.ok) {
         const updated = await res.json()
-        setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)))
-        toast.success(`Pedido #${String(orderId).padStart(4, '0')} cancelado.`)
+        setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)))
+        toast.success(
+          mode === 'CANCEL'
+            ? `Pedido #${String(order.id).padStart(4, '0')} cancelado com sucesso.`
+            : `Devolução do pedido #${String(order.id).padStart(4, '0')} solicitada! Nossa equipe analisará em até 1 dia útil.`
+        )
+        setActionModal(null)
       } else {
         const errData = await res.json().catch(() => ({}))
-        toast.error(errData.message || 'Não foi possível cancelar o pedido.')
+        toast.error(errData.message || 'Não foi possível concluir a solicitação.')
       }
     } catch (err) {
       console.error(err)
       toast.error('Erro ao conectar com o servidor.')
     } finally {
-      setCancelingId(null)
+      setSubmittingAction(false)
     }
   }
 
@@ -188,7 +271,7 @@ export default function MyOrders() {
     <AccountLayout
       eyebrow="Histórico de compras"
       title="Meus Pedidos"
-      subtitle="Acompanhe o status das suas compras, pagamentos e rastreamento de entregas em tempo real."
+      subtitle="Acompanhe o status das suas compras, pagamentos, rastreamento e solicitações de cancelamento ou devolução."
       breadcrumbLabel="Meus Pedidos"
     >
       <div className="orders-filters">
@@ -243,10 +326,15 @@ export default function MyOrders() {
               order.status === 'AGUARDANDO_PAGAMENTO' ||
               order.status === 'CONFIRMADO' ||
               order.status === 'EM_SEPARACAO'
-            const isPendingPayment =
+            const canRequestReturn = isWithinReturnWindow(order)
+            const isPendingSimulatedPayment =
               order.status === 'AGUARDANDO_PAGAMENTO' &&
-              order.pagamento?.statusPagamento === 'PENDENTE'
-            const isCanceled = order.status === 'CANCELADO'
+              order.pagamento?.statusPagamento === 'PENDENTE' &&
+              order.pagamento?.simulado === true
+            const isCanceledOrReturned =
+              order.status === 'CANCELADO' ||
+              order.status === 'DEVOLUCAO_SOLICITADA' ||
+              order.status === 'DEVOLVIDO'
             const currentStepIdx = STATUS_STEP_INDEX[order.status] ?? 0
 
             return (
@@ -270,7 +358,7 @@ export default function MyOrders() {
                 </div>
 
                 {/* Linha do tempo visual de entrega */}
-                {!isCanceled && (
+                {!isCanceledOrReturned && (
                   <div className="order-timeline" aria-label="Andamento do pedido">
                     {TIMELINE_STEPS.map((st, idx) => {
                       const isDone = idx < currentStepIdx || order.status === 'ENTREGUE'
@@ -287,6 +375,97 @@ export default function MyOrders() {
                         </div>
                       )
                     })}
+                  </div>
+                )}
+
+                {/* Avisos estilo Mercado Livre para Cancelado / Devolução / Em Trânsito */}
+                {order.status === 'CANCELADO' && (
+                  <div className="order-notice-box is-canceled">
+                    <FaTimesCircle className="order-notice-icon" />
+                    <div className="order-notice-body">
+                      <strong>
+                        {formatCanceledBy(order.canceladoPor)}
+                        {order.canceladoEm ? ` em ${formatDateTime(order.canceladoEm)}` : ''}
+                      </strong>
+                      {order.motivoCancelamento && (
+                        <span>Motivo: {order.motivoCancelamento}</span>
+                      )}
+                      {order.observacaoCancelamento && (
+                        <span className="order-notice-obs">"{order.observacaoCancelamento}"</span>
+                      )}
+                      <span className="order-notice-refund mono">
+                        {order.pagamento?.statusPagamento === 'ESTORNADO'
+                          ? 'Reembolso: estorno solicitado automaticamente no mesmo meio de pagamento.'
+                          : 'Reembolso: nenhuma cobrança foi efetivada neste pedido.'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {order.status === 'DEVOLUCAO_SOLICITADA' && (
+                  <div className="order-notice-box is-return-pending">
+                    <FaUndoAlt className="order-notice-icon" />
+                    <div className="order-notice-body">
+                      <strong>
+                        Devolução gratuita solicitada
+                        {order.devolucaoSolicitadaEm
+                          ? ` em ${formatDateTime(order.devolucaoSolicitadaEm)}`
+                          : ''}
+                      </strong>
+                      {order.motivoCancelamento && <span>Motivo: {order.motivoCancelamento}</span>}
+                      {order.observacaoCancelamento && (
+                        <span className="order-notice-obs">"{order.observacaoCancelamento}"</span>
+                      )}
+                      <span className="order-notice-refund mono">
+                        Em análise pela equipe GuinaCar (prazo de resposta: até 1 dia útil).
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {order.status === 'DEVOLVIDO' && (
+                  <div className="order-notice-box is-returned">
+                    <FaCheckCircle className="order-notice-icon" />
+                    <div className="order-notice-body">
+                      <strong>
+                        Devolução aprovada e concluída
+                        {order.canceladoEm ? ` em ${formatDateTime(order.canceladoEm)}` : ''}
+                      </strong>
+                      {order.respostaDevolucao && <span>Mensagem da loja: {order.respostaDevolucao}</span>}
+                      <span className="order-notice-refund mono">
+                        Reembolso integral de {formatCurrency(Number(order.total))} solicitado no meio de pagamento original.
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {order.status === 'ENTREGUE' && order.respostaDevolucao && (
+                  <div className="order-notice-box is-info">
+                    <FaInfoCircle className="order-notice-icon" />
+                    <div className="order-notice-body">
+                      <strong>Resposta sobre sua solicitação de devolução</strong>
+                      <span>{order.respostaDevolucao}</span>
+                      <span className="order-notice-refund">
+                        Precisa de ajuda?{' '}
+                        <Link to="/contato" style={{ color: '#fff', textDecoration: 'underline' }}>
+                          Fale com nossa equipe
+                        </Link>
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {order.status === 'ENVIADO' && (
+                  <div className="order-notice-box is-info">
+                    <FaInfoCircle className="order-notice-icon" />
+                    <div className="order-notice-body">
+                      <strong>Pedido já está a caminho</strong>
+                      <span>
+                        Não é possível cancelar enquanto o pacote está em trânsito. Se mudou de
+                        ideia, você pode recusar a entrega ou solicitar <strong>devolução grátis</strong>{' '}
+                        em até 7 dias corridos após o recebimento.
+                      </span>
+                    </div>
                   </div>
                 )}
 
@@ -391,7 +570,7 @@ export default function MyOrders() {
                   </div>
 
                   <div className="order-actions">
-                    {isPendingPayment && (
+                    {isPendingSimulatedPayment && (
                       <button
                         type="button"
                         className="btn btn-primary"
@@ -414,12 +593,20 @@ export default function MyOrders() {
                     {canCancel && (
                       <button
                         type="button"
-                        className="btn btn-outline"
-                        disabled={cancelingId === order.id}
-                        onClick={() => handleCancel(order.id)}
+                        className="btn btn-outline order-btn-danger"
+                        onClick={() => openActionModal(order, 'CANCEL')}
                       >
-                        <FaTimesCircle />{' '}
-                        {cancelingId === order.id ? 'Cancelando...' : 'Cancelar'}
+                        <FaTimesCircle /> Cancelar compra
+                      </button>
+                    )}
+
+                    {canRequestReturn && (
+                      <button
+                        type="button"
+                        className="btn btn-outline"
+                        onClick={() => openActionModal(order, 'RETURN')}
+                      >
+                        <FaUndoAlt /> Devolver grátis (7 dias)
                       </button>
                     )}
                   </div>
@@ -427,6 +614,113 @@ export default function MyOrders() {
               </article>
             )
           })}
+        </div>
+      )}
+
+      {/* Modal estilo Mercado Livre: Cancelar Compra ou Solicitar Devolução Grátis */}
+      {actionModal && (
+        <div className="order-modal-backdrop" onClick={closeActionModal}>
+          <div className="order-modal panel" onClick={(e) => e.stopPropagation()}>
+            <div className="order-modal-head">
+              <div>
+                <span className="eyebrow">
+                  {actionModal.mode === 'CANCEL'
+                    ? 'Cancelamento imediato'
+                    : 'Compra Garantida · Devolução Grátis'}
+                </span>
+                <h2>
+                  {actionModal.mode === 'CANCEL'
+                    ? `Cancelar pedido #${String(actionModal.order.id).padStart(4, '0')}`
+                    : `Devolver pedido #${String(actionModal.order.id).padStart(4, '0')}`}
+                </h2>
+              </div>
+              <button
+                type="button"
+                className="order-modal-close"
+                onClick={closeActionModal}
+                aria-label="Fechar"
+              >
+                <FaTimes />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitAction} className="order-modal-form">
+              <p className="order-modal-question">
+                {actionModal.mode === 'CANCEL'
+                  ? 'Qual o motivo do cancelamento?'
+                  : 'Por que você deseja devolver esta compra?'}
+              </p>
+
+              <div className="order-reason-list">
+                {(actionModal.mode === 'CANCEL' ? CANCEL_REASONS : RETURN_REASONS).map(
+                  (reason) => (
+                    <label
+                      key={reason}
+                      className={`order-reason-option ${selectedReason === reason ? 'is-selected' : ''}`}
+                    >
+                      <input
+                        type="radio"
+                        name="orderReason"
+                        value={reason}
+                        checked={selectedReason === reason}
+                        onChange={() => setSelectedReason(reason)}
+                      />
+                      <span>{reason}</span>
+                    </label>
+                  )
+                )}
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="order-action-obs">Detalhes adicionais (opcional)</label>
+                <textarea
+                  id="order-action-obs"
+                  rows="3"
+                  maxLength={450}
+                  value={actionObs}
+                  onChange={(e) => setActionObs(e.target.value)}
+                  placeholder={
+                    actionModal.mode === 'CANCEL'
+                      ? 'Se quiser, conte mais detalhes para melhorarmos...'
+                      : 'Descreva o ocorrido (ex.: código da peça, modelo do carro ou avaria)...'
+                  }
+                />
+              </div>
+
+              <div className="order-modal-guarantee">
+                <FaShieldAlt />
+                <span>
+                  {actionModal.mode === 'CANCEL'
+                    ? actionModal.order.pagamento?.statusPagamento === 'APROVADO'
+                      ? `Reembolso automático: o valor de ${formatCurrency(Number(actionModal.order.total))} será estornado no mesmo meio de pagamento utilizado.`
+                      : 'Como o pagamento ainda não foi confirmado, o pedido será cancelado imediatamente sem cobrança.'
+                    : 'Você tem até 7 dias corridos após o recebimento (CDC). Após aprovação da nossa equipe, o reembolso integral é feito no mesmo meio de pagamento.'}
+                </span>
+              </div>
+
+              <div className="order-modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={closeActionModal}
+                  disabled={submittingAction}
+                >
+                  Voltar
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={submittingAction}
+                >
+                  {submittingAction
+                    ? 'Processando...'
+                    : actionModal.mode === 'CANCEL'
+                      ? 'Confirmar cancelamento'
+                      : 'Enviar solicitação de devolução'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </AccountLayout>

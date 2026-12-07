@@ -116,6 +116,15 @@ public class AdminPedidoService {
             }
             pedido.setEntregueEm(LocalDateTime.now());
         } else if (novoStatus == StatusPedido.CANCELADO && statusAnterior != StatusPedido.CANCELADO) {
+            if (pedido.getCanceladoPor() == null || pedido.getCanceladoPor().isBlank()) {
+                pedido.setCanceladoPor("LOJA");
+            }
+            if (pedido.getCanceladoEm() == null) {
+                pedido.setCanceladoEm(LocalDateTime.now());
+            }
+            if (pedido.getMotivoCancelamento() == null || pedido.getMotivoCancelamento().isBlank()) {
+                pedido.setMotivoCancelamento("Cancelado pela loja GuinaCar");
+            }
             if (pedido.getStatusPagamento() == StatusPagamento.APROVADO) {
                 if ("MERCADO_PAGO".equalsIgnoreCase(pedido.getGatewayPagamento())
                         && pedido.getGatewayPaymentId() != null && !pedido.getGatewayPaymentId().isBlank()) {
@@ -125,16 +134,7 @@ public class AdminPedidoService {
             } else if (pedido.getCupomCodigo() != null) {
                 cupomService.estornarUsoSeAplicavel(pedido.getCupomCodigo());
             }
-            for (ItemPedido item : pedido.getItens()) {
-                if (item.getProdutoSlug() == null || item.getQuantidade() == null || item.getQuantidade() <= 0) {
-                    continue;
-                }
-                produtoRepository.findBySlug(item.getProdutoSlug()).ifPresent(produto -> {
-                    int atual = produto.getStock() != null ? produto.getStock() : 0;
-                    produto.setStock(atual + item.getQuantidade());
-                    produtoRepository.save(produto);
-                });
-            }
+            estornarEstoque(pedido);
         }
 
         Pedido salvo = pedidoRepository.save(pedido);
@@ -177,6 +177,73 @@ public class AdminPedidoService {
         Pedido despachado = pedidoRepository.save(pedido);
         emailService.enviarEmailPedidoEnviado(despachado);
         return toResponse(despachado);
+    }
+
+    @Transactional
+    public AdminPedidoResponse aprovarDevolucao(Long pedidoId, String resposta) {
+        Pedido pedido = pedidoRepository.findWithDetailsById(pedidoId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Pedido não encontrado"));
+
+        if (pedido.getStatus() != StatusPedido.DEVOLUCAO_SOLICITADA) {
+            throw new RegraNegocioException("Este pedido não possui solicitação de devolução pendente");
+        }
+
+        pedido.setStatus(StatusPedido.DEVOLVIDO);
+        pedido.setCanceladoPor("DEVOLUCAO_APROVADA");
+        pedido.setCanceladoEm(LocalDateTime.now());
+        if (resposta != null && !resposta.isBlank()) {
+            String clean = resposta.trim();
+            pedido.setRespostaDevolucao(clean.length() > 500 ? clean.substring(0, 500) : clean);
+        }
+
+        if (pedido.getStatusPagamento() == StatusPagamento.APROVADO) {
+            if ("MERCADO_PAGO".equalsIgnoreCase(pedido.getGatewayPagamento())
+                    && pedido.getGatewayPaymentId() != null && !pedido.getGatewayPaymentId().isBlank()) {
+                mercadoPagoService.estornarPagamento(pedido.getGatewayPaymentId());
+            }
+            pedido.setStatusPagamento(StatusPagamento.ESTORNADO);
+        }
+
+        estornarEstoque(pedido);
+        Pedido salvo = pedidoRepository.save(pedido);
+        emailService.enviarEmailDevolucaoAprovada(salvo);
+        return toResponse(salvo);
+    }
+
+    @Transactional
+    public AdminPedidoResponse recusarDevolucao(Long pedidoId, String resposta) {
+        Pedido pedido = pedidoRepository.findWithDetailsById(pedidoId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Pedido não encontrado"));
+
+        if (pedido.getStatus() != StatusPedido.DEVOLUCAO_SOLICITADA) {
+            throw new RegraNegocioException("Este pedido não possui solicitação de devolução pendente");
+        }
+
+        pedido.setStatus(StatusPedido.ENTREGUE);
+        if (resposta != null && !resposta.isBlank()) {
+            String clean = resposta.trim();
+            pedido.setRespostaDevolucao(clean.length() > 500 ? clean.substring(0, 500) : clean);
+        } else {
+            pedido.setRespostaDevolucao("Solicitação de devolução recusada após análise técnica.");
+        }
+
+        Pedido salvo = pedidoRepository.save(pedido);
+        emailService.enviarEmailDevolucaoRecusada(salvo);
+        return toResponse(salvo);
+    }
+
+    private void estornarEstoque(Pedido pedido) {
+        if (pedido.getItens() == null) return;
+        for (ItemPedido item : pedido.getItens()) {
+            if (item.getProdutoSlug() == null || item.getQuantidade() == null || item.getQuantidade() <= 0) {
+                continue;
+            }
+            produtoRepository.findBySlug(item.getProdutoSlug()).ifPresent(produto -> {
+                int atual = produto.getStock() != null ? produto.getStock() : 0;
+                produto.setStock(atual + item.getQuantidade());
+                produtoRepository.save(produto);
+            });
+        }
     }
 
     private String gerarCodigoRastreio() {
@@ -247,6 +314,12 @@ public class AdminPedidoService {
                 pedido.getEnviadoEm(),
                 pedido.getEntregueEm(),
                 pedido.getCriadoEm(),
+                pedido.getMotivoCancelamento(),
+                pedido.getObservacaoCancelamento(),
+                pedido.getCanceladoPor(),
+                pedido.getCanceladoEm(),
+                pedido.getDevolucaoSolicitadaEm(),
+                pedido.getRespostaDevolucao(),
                 entregaResp,
                 pagamentoResp,
                 itens

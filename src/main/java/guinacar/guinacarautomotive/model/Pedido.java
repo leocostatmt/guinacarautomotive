@@ -148,6 +148,25 @@ public class Pedido {
     @Column(name = "pago_em")
     private LocalDateTime pagoEm;
 
+    // ---- Cancelamento e Devolução (estilo Mercado Livre) ----
+    @Column(name = "motivo_cancelamento", length = 160)
+    private String motivoCancelamento;
+
+    @Column(name = "observacao_cancelamento", length = 500)
+    private String observacaoCancelamento;
+
+    @Column(name = "cancelado_por", length = 30)
+    private String canceladoPor;
+
+    @Column(name = "cancelado_em")
+    private LocalDateTime canceladoEm;
+
+    @Column(name = "devolucao_solicitada_em")
+    private LocalDateTime devolucaoSolicitadaEm;
+
+    @Column(name = "resposta_devolucao", length = 500)
+    private String respostaDevolucao;
+
     @Column(name = "criado_em", nullable = false, updatable = false)
     private LocalDateTime criadoEm;
 
@@ -245,6 +264,18 @@ public class Pedido {
     public void setPagamentoExpiraEm(LocalDateTime pagamentoExpiraEm) { this.pagamentoExpiraEm = pagamentoExpiraEm; }
     public LocalDateTime getPagoEm() { return pagoEm; }
     public void setPagoEm(LocalDateTime pagoEm) { this.pagoEm = pagoEm; }
+    public String getMotivoCancelamento() { return motivoCancelamento; }
+    public void setMotivoCancelamento(String motivoCancelamento) { this.motivoCancelamento = motivoCancelamento; }
+    public String getObservacaoCancelamento() { return observacaoCancelamento; }
+    public void setObservacaoCancelamento(String observacaoCancelamento) { this.observacaoCancelamento = observacaoCancelamento; }
+    public String getCanceladoPor() { return canceladoPor; }
+    public void setCanceladoPor(String canceladoPor) { this.canceladoPor = canceladoPor; }
+    public LocalDateTime getCanceladoEm() { return canceladoEm; }
+    public void setCanceladoEm(LocalDateTime canceladoEm) { this.canceladoEm = canceladoEm; }
+    public LocalDateTime getDevolucaoSolicitadaEm() { return devolucaoSolicitadaEm; }
+    public void setDevolucaoSolicitadaEm(LocalDateTime devolucaoSolicitadaEm) { this.devolucaoSolicitadaEm = devolucaoSolicitadaEm; }
+    public String getRespostaDevolucao() { return respostaDevolucao; }
+    public void setRespostaDevolucao(String respostaDevolucao) { this.respostaDevolucao = respostaDevolucao; }
     public LocalDateTime getCriadoEm() { return criadoEm; }
     public List<ItemPedido> getItens() { return itens; }
     public void setItens(List<ItemPedido> itens) { this.itens = itens; }

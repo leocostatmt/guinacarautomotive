@@ -540,6 +540,235 @@
   border-color: rgba(224, 18, 42, 0.35);
 }
 
+.order-status-DEVOLUCAO_SOLICITADA {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.42);
+}
+
+.order-status-DEVOLVIDO {
+  background: rgba(56, 189, 248, 0.15);
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.38);
+}
+
+/* ---- Avisos de Cancelamento / Devolução (estilo Mercado Livre) ---- */
+.order-notice-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 0.84rem;
+}
+
+.order-notice-icon {
+  font-size: 1.1rem;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.order-notice-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.order-notice-body strong {
+  color: var(--white);
+  font-size: 0.88rem;
+}
+
+.order-notice-body span {
+  color: var(--gray);
+  line-height: 1.45;
+}
+
+.order-notice-obs {
+  font-style: italic;
+  color: #d4d4d8 !important;
+}
+
+.order-notice-refund {
+  font-size: 0.76rem;
+  margin-top: 2px;
+}
+
+.order-notice-box.is-canceled {
+  border-color: rgba(224, 18, 42, 0.35);
+  background: rgba(224, 18, 42, 0.08);
+}
+
+.order-notice-box.is-canceled .order-notice-icon {
+  color: #f87171;
+}
+
+.order-notice-box.is-return-pending {
+  border-color: rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.order-notice-box.is-return-pending .order-notice-icon {
+  color: #fbbf24;
+}
+
+.order-notice-box.is-returned {
+  border-color: rgba(34, 197, 94, 0.4);
+  background: rgba(34, 197, 94, 0.08);
+}
+
+.order-notice-box.is-returned .order-notice-icon {
+  color: #4ade80;
+}
+
+.order-notice-box.is-info {
+  border-color: rgba(56, 189, 248, 0.32);
+  background: rgba(56, 189, 248, 0.07);
+}
+
+.order-notice-box.is-info .order-notice-icon {
+  color: #38bdf8;
+}
+
+.order-btn-danger:hover {
+  border-color: var(--red) !important;
+  color: #f87171 !important;
+}
+
+/* ---- Modal de Cancelamento / Devolução ---- */
+.order-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.76);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  z-index: 900;
+}
+
+.order-modal {
+  width: 100%;
+  max-width: 540px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 26px;
+}
+
+.order-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.order-modal-head h2 {
+  font-size: 1.3rem;
+  margin: 4px 0 0;
+}
+
+.order-modal-close {
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--gray);
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.order-modal-close:hover {
+  border-color: var(--white);
+  color: var(--white);
+}
+
+.order-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.order-modal-question {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--white);
+}
+
+.order-reason-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.order-reason-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+  font-size: 0.86rem;
+  color: var(--gray);
+  transition: all 0.16s ease;
+}
+
+.order-reason-option:hover {
+  border-color: rgba(255, 255, 255, 0.35);
+  color: var(--white);
+}
+
+.order-reason-option.is-selected {
+  border-color: var(--red);
+  background: rgba(224, 18, 42, 0.1);
+  color: var(--white);
+}
+
+.order-reason-option input {
+  accent-color: var(--red);
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.order-modal-guarantee {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: rgba(34, 197, 94, 0.08);
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  font-size: 0.8rem;
+  color: #bbf7d0;
+  line-height: 1.45;
+}
+
+.order-modal-guarantee svg {
+  color: #4ade80;
+  font-size: 1rem;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.order-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
 .order-meta-bar {
   display: flex;
   flex-wrap: wrap;

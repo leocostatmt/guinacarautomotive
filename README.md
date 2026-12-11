@@ -20,6 +20,7 @@ Toda a documentação operacional, arquitetural e técnica para **Desenvolvedore
 | **[04 — Integrações e Variáveis de Ambiente](./docs/04-INTEGRACOES-E-VARIAVEIS.md)** | Mercado Pago, Melhor Envio, Cloudflare R2, SMTP/Resend, ViaCEP e tabela completa de variáveis | Devs & Donos |
 | **[05 — Guia Técnico para Desenvolvedores](./docs/05-GUIA-TECNICO-DESENVOLVEDORES.md)** | Setup local, segurança (JWT/RBAC/Rate Limit), catálogo completo de endpoints REST e troubleshooting | Devs & Sustentadores |
 | **[06 — Manual Operacional (Donos e Funcionários)](./docs/06-MANUAL-OPERACIONAL-DONOS-E-FUNCIONARIOS.md)** | Passo a passo de cadastro de peças, galeria, aplicações, fila de envios, romaneio e checklist de Go-Live | Donos & Funcionários |
+| **[07 — Arquitetura Omnichannel (Mobile & PDV)](./docs/07-ARQUITETURA-OMNICHANNEL-MOBILE-E-PDV.md)** | Plano técnico completo para App Mobile (React Native + Expo), PDV de Balcão (React + Tauri), NFC-e/NF-e e base unificada | Devs & Donos |
 
 ---
 

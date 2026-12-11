@@ -240,6 +240,10 @@ export default function Checkout() {
   const [paymentErrors, setPaymentErrors] = useState({})
 
   useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [step])
+
+  useEffect(() => {
     fetchPaymentConfig().then((cfg) => {
       setPaymentConfig(cfg)
       if (cfg?.mercadoPagoAtivo && cfg?.publicKey) {
@@ -813,7 +817,7 @@ export default function Checkout() {
   if (items.length === 0 && step !== 4) {
     const hasUnselectedInCart = allCartItems.length > 0
     return (
-      <div className="page">
+      <div className="page checkout-page">
         <div className="container page-section">
           <Breadcrumb items={[{ label: 'Carrinho', to: '/carrinho' }, { label: 'Checkout' }]} />
           <div className="account-empty panel" style={{ marginTop: 24 }}>
@@ -844,7 +848,7 @@ export default function Checkout() {
   const paymentMethod = createdOrder?.pagamento?.formaPagamento
 
   return (
-    <div className="page">
+    <div className="page checkout-page">
       {processingText && (
         <div className="processing-overlay" role="alert" aria-live="assertive">
           <div className="processing-card panel">

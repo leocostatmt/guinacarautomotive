@@ -1,11 +1,24 @@
 /* =========================================
    CHECKOUT — FLUXO COMPLETO DE FINALIZAÇÃO
    ========================================= */
+.checkout-page .page-section {
+  padding-top: 20px;
+  padding-bottom: 48px;
+}
+
+.checkout-page .breadcrumb {
+  margin-bottom: 10px;
+}
+
+.checkout-page .section-heading {
+  margin-bottom: 4px;
+}
+
 .checkout-stepper {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 12px;
-  margin: 24px 0 32px;
+  margin: 14px 0 22px;
 }
 
 .checkout-step {

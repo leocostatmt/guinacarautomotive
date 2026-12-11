@@ -26,6 +26,7 @@ public record PedidoResponse(
         String respostaDevolucao,
         EntregaResponse entrega,
         PagamentoResponse pagamento,
-        List<ItemPedidoResponse> itens
+        List<ItemPedidoResponse> itens,
+        List<PedidoEventoResponse> eventos
 ) {
 }

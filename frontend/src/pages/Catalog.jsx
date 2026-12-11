@@ -5,6 +5,7 @@ import ProductCard from '../components/ProductCard'
 import ProductCardSkeleton from '../components/ProductCardSkeleton'
 import { FaArrowLeft, FaCar, FaTimes } from 'react-icons/fa'
 import { fetchCatalogProducts, fetchPublicVehicles } from '../services/productsApi'
+import { trackSearchQuery } from '../services/userActivityApi'
 import { categories } from '../data/categories'
 import { brands as staticBrands } from '../data/brands'
 import './Catalog.css'
@@ -136,6 +137,22 @@ export default function Catalog() {
 
     return list
   }, [products, term, categoryFilter, brandFilter, modelFilter, yearFilter, sort])
+
+  // Registra buscas relevantes no histórico do usuário autenticado (com debounce)
+  useEffect(() => {
+    if (loading) return
+    const cleanTerm = term.trim()
+    if (cleanTerm.length < 2) return
+    const timer = setTimeout(() => {
+      trackSearchQuery({
+        termo: cleanTerm,
+        categoriaSlug: categoryFilter || null,
+        montadoraSlug: brandFilter || null,
+        resultadosCount: filtered.length,
+      })
+    }, 1100)
+    return () => clearTimeout(timer)
+  }, [loading, term, categoryFilter, brandFilter, filtered.length])
 
   const visible = filtered.slice(0, visibleCount)
 

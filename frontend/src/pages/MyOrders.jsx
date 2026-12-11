@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
   FaBoxOpen,
@@ -16,6 +16,11 @@ import {
   FaInfoCircle,
   FaShieldAlt,
   FaTimes,
+  FaChevronDown,
+  FaChevronUp,
+  FaClock,
+  FaMapMarkerAlt,
+  FaReceipt,
 } from 'react-icons/fa'
 import AccountLayout from '../components/AccountLayout'
 import { useAuth } from '../context/AuthContext'
@@ -104,15 +109,154 @@ function formatCanceledBy(canceladoPor) {
   return 'Pedido cancelado'
 }
 
+function formatShortDate(isoString) {
+  if (!isoString) return ''
+  const date = new Date(isoString)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function getTimelineHeadline(order) {
+  const prazo = order.entrega?.prazoEntrega
+  switch (order.status) {
+    case 'AGUARDANDO_PAGAMENTO':
+      return {
+        title: 'Aguardando confirmação do pagamento',
+        sub: 'Assim que o pagamento for confirmado, iniciaremos a preparação do seu pedido.',
+        tone: 'amber',
+      }
+    case 'CONFIRMADO':
+      return {
+        title: 'Pagamento aprovado! Preparando seu envio',
+        sub: prazo ? `Previsão de entrega: ${prazo}` : 'Seu pedido está na fila de separação no estoque.',
+        tone: 'blue',
+      }
+    case 'EM_SEPARACAO':
+      return {
+        title: 'Estamos preparando e embalando suas peças',
+        sub: prazo ? `Previsão de entrega: ${prazo}` : 'Conferência técnica e embalagem reforçada em andamento.',
+        tone: 'amber',
+      }
+    case 'ENVIADO':
+      return {
+        title: order.entrega?.tipoEntrega === 'RETIRADA' ? 'Pronto para retirada na loja GuinaCar' : 'Seu pedido está a caminho!',
+        sub: order.transportadora
+          ? `${order.transportadora}${order.codigoRastreio ? ` · Rastreio ${order.codigoRastreio}` : ''}`
+          : prazo || 'Pacote em trânsito com a transportadora.',
+        tone: 'purple',
+      }
+    case 'ENTREGUE':
+      return {
+        title: order.entregueEm ? `Entregue em ${formatShortDate(order.entregueEm)}` : 'Pedido entregue!',
+        sub: 'Compra protegida com garantia e devolução grátis em até 7 dias corridos.',
+        tone: 'green',
+      }
+    case 'DEVOLUCAO_SOLICITADA':
+      return {
+        title: 'Devolução gratuita em análise',
+        sub: 'Nossa equipe está avaliando sua solicitação (resposta em até 1 dia útil).',
+        tone: 'amber',
+      }
+    case 'DEVOLVIDO':
+      return {
+        title: 'Devolução concluída e reembolso solicitado',
+        sub: 'O valor integral foi encaminhado para estorno no meio de pagamento original.',
+        tone: 'blue',
+      }
+    case 'CANCELADO':
+      return {
+        title: formatCanceledBy(order.canceladoPor),
+        sub: order.motivoCancelamento || 'Este pedido foi cancelado.',
+        tone: 'red',
+      }
+    default:
+      return { title: STATUS_LABELS[order.status] || order.status, sub: '', tone: 'blue' }
+  }
+}
+
+function getEventIcon(status) {
+  switch (status) {
+    case 'AGUARDANDO_PAGAMENTO':
+      return <FaReceipt />
+    case 'CONFIRMADO':
+      return <FaCheckCircle />
+    case 'EM_SEPARACAO':
+      return <FaBoxOpen />
+    case 'ENVIADO':
+      return <FaTruck />
+    case 'ENTREGUE':
+      return <FaMapMarkerAlt />
+    case 'DEVOLUCAO_SOLICITADA':
+    case 'DEVOLVIDO':
+      return <FaUndoAlt />
+    case 'CANCELADO':
+      return <FaTimesCircle />
+    default:
+      return <FaClock />
+  }
+}
+
+function buildPendingFutureSteps(order) {
+  const isFinal =
+    order.status === 'ENTREGUE' ||
+    order.status === 'CANCELADO' ||
+    order.status === 'DEVOLVIDO' ||
+    order.status === 'DEVOLUCAO_SOLICITADA'
+  if (isFinal) return []
+
+  const currentIdx = STATUS_STEP_INDEX[order.status] ?? 0
+  const isRetirada = order.entrega?.tipoEntrega === 'RETIRADA'
+  const futureDefs = [
+    {
+      idx: 1,
+      status: 'CONFIRMADO',
+      titulo: 'Confirmação do pagamento',
+      descricao: 'Aguardando aprovação do meio de pagamento selecionado.',
+    },
+    {
+      idx: 2,
+      status: 'EM_SEPARACAO',
+      titulo: 'Separação e embalagem',
+      descricao: 'Conferência técnica das peças e embalagem protegida no estoque.',
+    },
+    {
+      idx: 3,
+      status: 'ENVIADO',
+      titulo: isRetirada ? 'Liberação para retirada na loja' : 'Despacho para transportadora',
+      descricao: isRetirada
+        ? 'Avisaremos assim que estiver disponível na unidade Barueri/SP.'
+        : 'Envio com código de rastreio atualizado em tempo real.',
+    },
+    {
+      idx: 4,
+      status: 'ENTREGUE',
+      titulo: isRetirada ? 'Pedido retirado' : 'Entrega no seu endereço',
+      descricao: order.entrega?.prazoEntrega
+        ? `Estimativa: ${order.entrega.prazoEntrega}.`
+        : 'Conclusão da entrega com garantia GuinaCar.',
+    },
+  ]
+
+  return futureDefs.filter((step) => step.idx > currentIdx)
+}
+
 export default function MyOrders() {
   const { logout } = useAuth()
   const { addToCart } = useCart()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const highlightedOrderId = searchParams.get('pedido') ? Number(searchParams.get('pedido')) : null
 
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('TODOS')
   const [confirmingId, setConfirmingId] = useState(null)
+  const [expandedTimelines, setExpandedTimelines] = useState({})
 
   // Modal estilo Mercado Livre (mode: 'CANCEL' | 'RETURN')
   const [actionModal, setActionModal] = useState(null)
@@ -137,7 +281,19 @@ export default function MyOrders() {
 
       if (res.ok) {
         const data = await res.json()
-        setOrders(Array.isArray(data) ? data : [])
+        const list = Array.isArray(data) ? data : []
+        setOrders(list)
+        if (highlightedOrderId) {
+          setExpandedTimelines((prev) => ({ ...prev, [highlightedOrderId]: true }))
+          setTimeout(() => {
+            const el = document.getElementById(`order-card-${highlightedOrderId}`)
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          }, 200)
+        } else if (list.length > 0) {
+          setExpandedTimelines((prev) =>
+            Object.keys(prev).length === 0 ? { [list[0].id]: true } : prev
+          )
+        }
       } else {
         toast.error('Não foi possível carregar seus pedidos.')
       }
@@ -255,6 +411,10 @@ export default function MyOrders() {
     }
   }
 
+  const toggleTimeline = (orderId) => {
+    setExpandedTimelines((prev) => ({ ...prev, [orderId]: !prev[orderId] }))
+  }
+
   const handleCopyTracking = (code) => {
     if (navigator.clipboard) {
       navigator.clipboard.writeText(code)
@@ -336,9 +496,24 @@ export default function MyOrders() {
               order.status === 'DEVOLUCAO_SOLICITADA' ||
               order.status === 'DEVOLVIDO'
             const currentStepIdx = STATUS_STEP_INDEX[order.status] ?? 0
+            const timelineEvents = Array.isArray(order.eventos) ? order.eventos : []
+            const futureSteps = buildPendingFutureSteps(order)
+            const headline = getTimelineHeadline(order)
+            const isTimelineExpanded = Boolean(expandedTimelines[order.id])
+            const isHighlighted = highlightedOrderId === order.id
+            const eventTimeByStatus = {}
+            timelineEvents.forEach((ev) => {
+              if (ev.status && ev.criadoEm) {
+                eventTimeByStatus[ev.status] = ev.criadoEm
+              }
+            })
 
             return (
-              <article key={order.id} className="order-card panel">
+              <article
+                key={order.id}
+                id={`order-card-${order.id}`}
+                className={`order-card panel ${isHighlighted ? 'is-highlighted' : ''}`}
+              >
                 <div className="order-card-header">
                   <div className="order-card-id">
                     <strong>Pedido #{String(order.id).padStart(4, '0')}</strong>
@@ -357,26 +532,116 @@ export default function MyOrders() {
                   </span>
                 </div>
 
-                {/* Linha do tempo visual de entrega */}
-                {!isCanceledOrReturned && (
-                  <div className="order-timeline" aria-label="Andamento do pedido">
-                    {TIMELINE_STEPS.map((st, idx) => {
-                      const isDone = idx < currentStepIdx || order.status === 'ENTREGUE'
-                      const isCurrent = idx === currentStepIdx && order.status !== 'ENTREGUE'
-                      return (
-                        <div
-                          key={st.key}
-                          className={`order-timeline-step ${isDone ? 'is-done' : ''} ${isCurrent ? 'is-current' : ''}`}
-                        >
-                          <span className="order-timeline-dot">
-                            {isDone ? <FaCheck size={9} /> : idx + 1}
-                          </span>
-                          <span className="order-timeline-label">{st.label}</span>
-                        </div>
-                      )
-                    })}
+                {/* Resumo + Linha do tempo visual estilo Mercado Livre */}
+                <div className="order-ml-timeline-shell">
+                  <div className={`order-ml-headline is-${headline.tone}`}>
+                    <div className="order-ml-headline-text">
+                      <strong>{headline.title}</strong>
+                      {headline.sub && <span>{headline.sub}</span>}
+                    </div>
+                    <button
+                      type="button"
+                      className="order-ml-toggle mono"
+                      onClick={() => toggleTimeline(order.id)}
+                      aria-expanded={isTimelineExpanded}
+                    >
+                      {isTimelineExpanded ? (
+                        <>
+                          Ocultar linha do tempo <FaChevronUp size={10} />
+                        </>
+                      ) : (
+                        <>
+                          Ver linha do tempo ({timelineEvents.length}) <FaChevronDown size={10} />
+                        </>
+                      )}
+                    </button>
                   </div>
-                )}
+
+                  {!isCanceledOrReturned && (
+                    <div className="order-timeline" aria-label="Andamento do pedido">
+                      {TIMELINE_STEPS.map((st, idx) => {
+                        const isDone = idx < currentStepIdx || order.status === 'ENTREGUE'
+                        const isCurrent = idx === currentStepIdx && order.status !== 'ENTREGUE'
+                        const stepTime = eventTimeByStatus[st.key]
+                        return (
+                          <div
+                            key={st.key}
+                            className={`order-timeline-step ${isDone ? 'is-done' : ''} ${isCurrent ? 'is-current' : ''}`}
+                          >
+                            <span className="order-timeline-dot">
+                              {isDone ? <FaCheck size={9} /> : idx + 1}
+                            </span>
+                            <span className="order-timeline-label">{st.label}</span>
+                            {stepTime && (
+                              <span className="order-timeline-time mono">
+                                {formatShortDate(stepTime)}
+                              </span>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+
+                  {isTimelineExpanded && (
+                    <div className="order-vtimeline" aria-label="Histórico detalhado do pedido">
+                      {timelineEvents.map((ev, index) => {
+                        const isLatest = index === timelineEvents.length - 1
+                        const isDanger = ev.status === 'CANCELADO'
+                        const isWarn = ev.status === 'DEVOLUCAO_SOLICITADA'
+                        const isOk = ev.status === 'ENTREGUE' || ev.status === 'DEVOLVIDO'
+                        return (
+                          <div
+                            key={ev.id || `${ev.status}-${index}`}
+                            className={`order-vtimeline-item ${isLatest ? 'is-latest' : 'is-completed'} ${
+                              isDanger ? 'is-danger' : isWarn ? 'is-warn' : isOk ? 'is-ok' : ''
+                            }`}
+                          >
+                            <div className="order-vtimeline-rail">
+                              <span className="order-vtimeline-node">{getEventIcon(ev.status)}</span>
+                              {(index < timelineEvents.length - 1 || futureSteps.length > 0) && (
+                                <span
+                                  className={`order-vtimeline-line ${
+                                    index < timelineEvents.length - 1 ? 'is-solid' : 'is-dashed'
+                                  }`}
+                                />
+                              )}
+                            </div>
+                            <div className="order-vtimeline-content">
+                              <div className="order-vtimeline-row">
+                                <strong>{ev.titulo}</strong>
+                                {ev.criadoEm && (
+                                  <span className="order-vtimeline-date mono">
+                                    {formatDateTime(ev.criadoEm)}
+                                  </span>
+                                )}
+                              </div>
+                              {ev.descricao && <p>{ev.descricao}</p>}
+                            </div>
+                          </div>
+                        )
+                      })}
+
+                      {futureSteps.map((step, fIdx) => (
+                        <div key={`future-${step.status}`} className="order-vtimeline-item is-pending">
+                          <div className="order-vtimeline-rail">
+                            <span className="order-vtimeline-node">{getEventIcon(step.status)}</span>
+                            {fIdx < futureSteps.length - 1 && (
+                              <span className="order-vtimeline-line is-dashed" />
+                            )}
+                          </div>
+                          <div className="order-vtimeline-content">
+                            <div className="order-vtimeline-row">
+                              <strong>{step.titulo}</strong>
+                              <span className="order-vtimeline-date mono">Próxima etapa</span>
+                            </div>
+                            <p>{step.descricao}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
 
                 {/* Avisos estilo Mercado Livre para Cancelado / Devolução / Em Trânsito */}
                 {order.status === 'CANCELADO' && (

@@ -8,6 +8,7 @@ import guinacar.guinacarautomotive.dto.pedido.ItemPedidoRequest;
 import guinacar.guinacarautomotive.dto.pedido.ItemPedidoResponse;
 import guinacar.guinacarautomotive.dto.pedido.PagamentoRequest;
 import guinacar.guinacarautomotive.dto.pedido.PagamentoResponse;
+import guinacar.guinacarautomotive.dto.pedido.PedidoEventoResponse;
 import guinacar.guinacarautomotive.dto.pedido.PedidoRequest;
 import guinacar.guinacarautomotive.dto.pedido.PedidoResponse;
 import guinacar.guinacarautomotive.exception.RecursoNaoEncontradoException;
@@ -49,6 +50,8 @@ public class PedidoService {
     private final MelhorEnvioService melhorEnvioService;
     private final MercadoPagoService mercadoPagoService;
     private final EmailService emailService;
+    private final PedidoEventoService pedidoEventoService;
+    private final NotificacaoService notificacaoService;
 
     public PedidoService(PedidoRepository pedidoRepository,
                          UsuarioRepository usuarioRepository,
@@ -58,7 +61,9 @@ public class PedidoService {
                          PromocaoService promocaoService,
                          MelhorEnvioService melhorEnvioService,
                          MercadoPagoService mercadoPagoService,
-                         EmailService emailService) {
+                         EmailService emailService,
+                         PedidoEventoService pedidoEventoService,
+                         NotificacaoService notificacaoService) {
         this.pedidoRepository = pedidoRepository;
         this.usuarioRepository = usuarioRepository;
         this.produtoRepository = produtoRepository;
@@ -68,6 +73,8 @@ public class PedidoService {
         this.melhorEnvioService = melhorEnvioService;
         this.mercadoPagoService = mercadoPagoService;
         this.emailService = emailService;
+        this.pedidoEventoService = pedidoEventoService;
+        this.notificacaoService = notificacaoService;
     }
 
     @Transactional
@@ -225,14 +232,42 @@ public class PedidoService {
         }
 
         emailService.enviarEmailPedidoCriado(salvo);
+
+        String numPedido = String.format("#%04d", salvo.getId());
+        pedidoEventoService.registrar(
+                salvo,
+                StatusPedido.AGUARDANDO_PAGAMENTO,
+                "Pedido realizado",
+                "Recebemos seu pedido " + numPedido + " com " + salvo.getItens().size() + " item(ns)."
+        );
+        if (salvo.getStatus() == StatusPedido.CONFIRMADO) {
+            pedidoEventoService.registrar(
+                    salvo,
+                    StatusPedido.CONFIRMADO,
+                    "Pagamento aprovado",
+                    "Pagamento confirmado na hora! Seu pedido já entrou na fila de separação."
+            );
+            notificacaoService.notificarStatusPedido(
+                    salvo,
+                    "Pedido " + numPedido + " confirmado!",
+                    "Seu pagamento foi aprovado e já estamos preparando suas peças para envio."
+            );
+        } else {
+            notificacaoService.notificarStatusPedido(
+                    salvo,
+                    "Pedido " + numPedido + " recebido",
+                    "Aguardando confirmação do pagamento (" + formaPagamento.name() + ") para iniciar a preparação."
+            );
+        }
         return toResponse(salvo);
     }
 
     @Transactional(readOnly = true)
     public List<PedidoResponse> listarPorUsuario(Long usuarioId) {
-        return pedidoRepository.findByUsuarioIdOrderByCriadoEmDesc(usuarioId)
-                .stream()
-                .map(this::toResponse)
+        List<Pedido> pedidos = pedidoRepository.findByUsuarioIdOrderByCriadoEmDesc(usuarioId);
+        Map<Long, List<PedidoEventoResponse>> eventosMap = pedidoEventoService.listarEmLote(pedidos);
+        return pedidos.stream()
+                .map(p -> toResponse(p, eventosMap.getOrDefault(p.getId(), List.of())))
                 .toList();
     }
 
@@ -267,6 +302,18 @@ public class PedidoService {
 
         Pedido atualizado = pedidoRepository.save(pedido);
         emailService.enviarEmailPagamentoAprovado(atualizado);
+        String numPedido = String.format("#%04d", atualizado.getId());
+        pedidoEventoService.registrar(
+                atualizado,
+                StatusPedido.CONFIRMADO,
+                "Pagamento aprovado",
+                "Seu pagamento foi validado com sucesso. Em breve iniciaremos a separação das peças."
+        );
+        notificacaoService.notificarStatusPedido(
+                atualizado,
+                "Pagamento aprovado — Pedido " + numPedido,
+                "Ótima notícia! Confirmamos seu pagamento e vamos preparar seu pedido."
+        );
         return toResponse(atualizado);
     }
 
@@ -312,6 +359,17 @@ public class PedidoService {
         estornarEstoquePedido(pedido);
         Pedido salvo = pedidoRepository.save(pedido);
         emailService.enviarEmailPedidoCancelado(salvo);
+        String numPedido = String.format("#%04d", salvo.getId());
+        String descCancel = "Motivo: " + salvo.getMotivoCancelamento()
+                + (salvo.getStatusPagamento() == StatusPagamento.ESTORNADO
+                ? " · Estorno solicitado automaticamente no meio de pagamento original."
+                : "");
+        pedidoEventoService.registrar(salvo, StatusPedido.CANCELADO, "Pedido cancelado por você", descCancel);
+        notificacaoService.notificarStatusPedido(
+                salvo,
+                "Pedido " + numPedido + " cancelado",
+                descCancel
+        );
         return toResponse(salvo);
     }
 
@@ -349,6 +407,18 @@ public class PedidoService {
 
         Pedido salvo = pedidoRepository.save(pedido);
         emailService.enviarEmailDevolucaoSolicitada(salvo);
+        String numPedido = String.format("#%04d", salvo.getId());
+        pedidoEventoService.registrar(
+                salvo,
+                StatusPedido.DEVOLUCAO_SOLICITADA,
+                "Devolução gratuita solicitada",
+                "Motivo: " + salvo.getMotivoCancelamento() + " · Em análise pela equipe GuinaCar (até 1 dia útil)."
+        );
+        notificacaoService.notificarStatusPedido(
+                salvo,
+                "Devolução solicitada — Pedido " + numPedido,
+                "Recebemos seu pedido de devolução grátis. Nossa equipe responderá em até 1 dia útil."
+        );
         return toResponse(salvo);
     }
 
@@ -529,6 +599,10 @@ public class PedidoService {
     }
 
     private PedidoResponse toResponse(Pedido pedido) {
+        return toResponse(pedido, pedidoEventoService.listarParaPedido(pedido));
+    }
+
+    private PedidoResponse toResponse(Pedido pedido, List<PedidoEventoResponse> eventos) {
         List<ItemPedidoResponse> itens = pedido.getItens().stream()
                 .map(item -> new ItemPedidoResponse(
                         item.getId(),
@@ -593,6 +667,7 @@ public class PedidoService {
                 pedido.getRespostaDevolucao(),
                 entregaResp,
                 pagamentoResp,
-                itens);
+                itens,
+                eventos != null ? eventos : List.of());
     }
 }

@@ -19,6 +19,8 @@ import {
   FaArrowRight,
   FaSearch,
   FaWhatsapp,
+  FaBolt,
+  FaHistory,
 } from 'react-icons/fa'
 import ProductCard from '../components/ProductCard'
 import ProductCardSkeleton from '../components/ProductCardSkeleton'
@@ -32,6 +34,8 @@ import {
   AnimatedCounter,
 } from '../components/ScrollMotion'
 import { fetchCatalogProducts } from '../services/productsApi'
+import { fetchRecommendations, trackSearchQuery } from '../services/userActivityApi'
+import { useAuth } from '../context/AuthContext'
 import { categories } from '../data/categories'
 import { brands } from '../data/brands'
 import './Home.css'
@@ -196,9 +200,11 @@ export default function Home() {
   const navigate = useNavigate()
   const heroRef = useRef(null)
   const prefersReduced = useReducedMotion()
+  const { isLoggedIn } = useAuth()
 
   const [loading, setLoading] = useState(true)
   const [featured, setFeatured] = useState([])
+  const [recommended, setRecommended] = useState([])
   const [activeSlide, setActiveSlide] = useState(0)
   const [isPaused, setIsPaused] = useState(false)
 
@@ -231,6 +237,26 @@ export default function Home() {
   }, [])
 
   useEffect(() => {
+    if (!isLoggedIn) {
+      setRecommended([])
+      return
+    }
+    let active = true
+    fetchRecommendations(4)
+      .then((list) => {
+        if (active) {
+          // Exibe a vitrine personalizada quando houver sinais reais de interesse do usuário
+          const personalized = list.filter((r) => r.origem && r.origem !== 'DESTAQUE')
+          setRecommended(personalized.length > 0 ? list : [])
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [isLoggedIn])
+
+  useEffect(() => {
     HERO_SLIDES.forEach((slide) => {
       const img = new Image()
       img.src = slide.image
@@ -254,7 +280,14 @@ export default function Home() {
   const handleFinderSubmit = (e) => {
     e.preventDefault()
     const params = new URLSearchParams()
-    if (finderTerm.trim()) params.set('busca', finderTerm.trim())
+    if (finderTerm.trim()) {
+      params.set('busca', finderTerm.trim())
+      trackSearchQuery({
+        termo: finderTerm.trim(),
+        categoriaSlug: finderCategory || null,
+        montadoraSlug: finderBrand || null,
+      })
+    }
     if (finderBrand) params.set('marca', finderBrand)
     if (finderCategory) params.set('categoria', finderCategory)
     const qs = params.toString()
@@ -509,6 +542,64 @@ export default function Home() {
           </Reveal>
         </div>
       </section>
+
+      {/* 3.5 RECOMENDADOS COM BASE NO HISTÓRICO DO USUÁRIO (ESTILO MERCADO LIVRE) */}
+      {isLoggedIn && recommended.length > 0 && (
+        <section className="landing-section">
+          <div className="container">
+            <Reveal y={32} duration={0.7}>
+              <div className="landing-section-head">
+                <div>
+                  <div className="section-eyebrow-line">
+                    <RevealAccentLine />
+                    <span className="eyebrow">Inspirado nas suas últimas visitas e buscas</span>
+                  </div>
+                  <h2 className="section-heading">Ofertas escolhidas para você</h2>
+                  <p className="section-sub" style={{ marginBottom: 0 }}>
+                    Peças similares e compatíveis com o que você pesquisou recentemente na GuinaCar.
+                  </p>
+                </div>
+                <Link to="/meu-historico" className="btn btn-outline">
+                  <FaHistory /> Ver meu histórico
+                </Link>
+              </div>
+            </Reveal>
+
+            <div className="grid-auto">
+              {recommended.map((rec, i) => (
+                <Reveal
+                  key={rec.produto.id}
+                  className="product-reveal-item"
+                  y={36}
+                  delay={Math.min(i * 0.055, 0.3)}
+                  duration={0.65}
+                >
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, height: '100%' }}>
+                    <div
+                      className="mono"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '5px 10px',
+                        borderRadius: 4,
+                        background: 'rgba(224, 18, 42, 0.12)',
+                        border: '1px solid rgba(224, 18, 42, 0.35)',
+                        color: '#fca5a5',
+                        fontSize: '0.7rem',
+                        lineHeight: 1.3,
+                      }}
+                    >
+                      <FaBolt size={10} /> {rec.motivo}
+                    </div>
+                    <ProductCard product={rec.produto} />
+                  </div>
+                </Reveal>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* 4. PRODUTOS EM DESTAQUE (CATÁLOGO AO VIVO) */}
       <section className="landing-section">

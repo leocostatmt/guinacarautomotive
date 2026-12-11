@@ -40,10 +40,14 @@ public class PromocaoService {
 
     private final PromocaoRepository promocaoRepository;
     private final ProdutoRepository produtoRepository;
+    private final NotificacaoService notificacaoService;
 
-    public PromocaoService(PromocaoRepository promocaoRepository, ProdutoRepository produtoRepository) {
+    public PromocaoService(PromocaoRepository promocaoRepository,
+                           ProdutoRepository produtoRepository,
+                           NotificacaoService notificacaoService) {
         this.promocaoRepository = promocaoRepository;
         this.produtoRepository = produtoRepository;
+        this.notificacaoService = notificacaoService;
     }
 
     @Transactional(readOnly = true)
@@ -60,6 +64,9 @@ public class PromocaoService {
         Promocao promocao = new Promocao();
         aplicarDados(promocao, request);
         Promocao salva = promocaoRepository.save(promocao);
+        if (salva.isAtiva()) {
+            notificacaoService.notificarPromocaoAtiva(salva);
+        }
         return toResponse(salva, LocalDateTime.now());
     }
 
@@ -76,8 +83,12 @@ public class PromocaoService {
     public PromocaoResponse alterarStatus(Long id, boolean ativa) {
         Promocao promocao = promocaoRepository.findWithProdutosById(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Promoção não encontrada: id " + id));
+        boolean eraAtiva = promocao.isAtiva();
         promocao.setAtiva(ativa);
         Promocao salva = promocaoRepository.save(promocao);
+        if (!eraAtiva && salva.isAtiva()) {
+            notificacaoService.notificarPromocaoAtiva(salva);
+        }
         return toResponse(salva, LocalDateTime.now());
     }
 

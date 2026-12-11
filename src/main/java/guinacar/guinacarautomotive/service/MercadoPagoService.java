@@ -46,6 +46,8 @@ public class MercadoPagoService {
     private final ProdutoRepository produtoRepository;
     private final CupomService cupomService;
     private final EmailService emailService;
+    private final PedidoEventoService pedidoEventoService;
+    private final NotificacaoService notificacaoService;
     private final RestClient restClient;
 
     private final String accessToken;
@@ -59,6 +61,8 @@ public class MercadoPagoService {
             ProdutoRepository produtoRepository,
             CupomService cupomService,
             EmailService emailService,
+            PedidoEventoService pedidoEventoService,
+            NotificacaoService notificacaoService,
             @Value("${app.mercadopago.access-token:}") String accessToken,
             @Value("${app.mercadopago.public-key:}") String publicKey,
             @Value("${app.mercadopago.webhook-secret:}") String webhookSecret,
@@ -69,6 +73,8 @@ public class MercadoPagoService {
         this.produtoRepository = produtoRepository;
         this.cupomService = cupomService;
         this.emailService = emailService;
+        this.pedidoEventoService = pedidoEventoService;
+        this.notificacaoService = notificacaoService;
         this.accessToken = accessToken != null ? accessToken.trim() : "";
         this.publicKey = publicKey != null ? publicKey.trim() : "";
         this.webhookSecret = webhookSecret != null ? webhookSecret.trim() : "";
@@ -352,6 +358,11 @@ public class MercadoPagoService {
             Pedido salvo = pedidoRepository.save(pedido);
             if (recemAprovado) {
                 emailService.enviarEmailPagamentoAprovado(salvo);
+                String numPedido = String.format("#%04d", salvo.getId());
+                pedidoEventoService.registrar(salvo, StatusPedido.CONFIRMADO, "Pagamento aprovado",
+                        "Pagamento confirmado automaticamente via Mercado Pago.");
+                notificacaoService.notificarStatusPedido(salvo, "Pagamento aprovado — Pedido " + numPedido,
+                        "Confirmamos seu pagamento! Seu pedido já entrou na fila de preparação.");
             }
             log.info("Pedido #{} aprovado automaticamente via webhook Mercado Pago (paymentId={})", pedido.getId(), paymentId);
         } else if ("rejected".equals(status) || "cancelled".equals(status)
@@ -364,9 +375,19 @@ public class MercadoPagoService {
             );
             if (!jaCancelado && pedido.getStatus() != StatusPedido.ENVIADO && pedido.getStatus() != StatusPedido.ENTREGUE) {
                 pedido.setStatus(StatusPedido.CANCELADO);
+                pedido.setCanceladoPor("SISTEMA");
+                pedido.setCanceladoEm(LocalDateTime.now());
+                pedido.setMotivoCancelamento("Pagamento " + ("refunded".equals(status) ? "estornado" : "recusado/cancelado") + " pelo Mercado Pago");
                 estornarEstoqueECupom(pedido);
             }
-            pedidoRepository.save(pedido);
+            Pedido salvo = pedidoRepository.save(pedido);
+            if (!jaCancelado && salvo.getStatus() == StatusPedido.CANCELADO) {
+                String numPedido = String.format("#%04d", salvo.getId());
+                pedidoEventoService.registrar(salvo, StatusPedido.CANCELADO, "Pedido cancelado",
+                        salvo.getMotivoCancelamento());
+                notificacaoService.notificarStatusPedido(salvo, "Pedido " + numPedido + " cancelado",
+                        salvo.getMotivoCancelamento());
+            }
             log.info("Pedido #{} atualizado para statusPagamento={} via webhook Mercado Pago",
                     pedido.getId(), pedido.getStatusPagamento());
         }

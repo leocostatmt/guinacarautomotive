@@ -35,17 +35,23 @@ public class AdminPedidoService {
     private final CupomService cupomService;
     private final MercadoPagoService mercadoPagoService;
     private final EmailService emailService;
+    private final PedidoEventoService pedidoEventoService;
+    private final NotificacaoService notificacaoService;
 
     public AdminPedidoService(PedidoRepository pedidoRepository,
                               ProdutoRepository produtoRepository,
                               CupomService cupomService,
                               MercadoPagoService mercadoPagoService,
-                              EmailService emailService) {
+                              EmailService emailService,
+                              PedidoEventoService pedidoEventoService,
+                              NotificacaoService notificacaoService) {
         this.pedidoRepository = pedidoRepository;
         this.produtoRepository = produtoRepository;
         this.cupomService = cupomService;
         this.mercadoPagoService = mercadoPagoService;
         this.emailService = emailService;
+        this.pedidoEventoService = pedidoEventoService;
+        this.notificacaoService = notificacaoService;
     }
 
     @Transactional(readOnly = true)
@@ -138,14 +144,38 @@ public class AdminPedidoService {
         }
 
         Pedido salvo = pedidoRepository.save(pedido);
-        if (novoStatus == StatusPedido.CONFIRMADO && statusAnterior != StatusPedido.CONFIRMADO) {
-            emailService.enviarEmailPagamentoAprovado(salvo);
-        } else if (novoStatus == StatusPedido.ENVIADO && statusAnterior != StatusPedido.ENVIADO) {
-            emailService.enviarEmailPedidoEnviado(salvo);
-        } else if (novoStatus == StatusPedido.ENTREGUE && statusAnterior != StatusPedido.ENTREGUE) {
-            emailService.enviarEmailPedidoEntregue(salvo);
-        } else if (novoStatus == StatusPedido.CANCELADO && statusAnterior != StatusPedido.CANCELADO) {
-            emailService.enviarEmailPedidoCancelado(salvo);
+        if (novoStatus != statusAnterior) {
+            String numPedido = String.format("#%04d", salvo.getId());
+            if (novoStatus == StatusPedido.CONFIRMADO) {
+                emailService.enviarEmailPagamentoAprovado(salvo);
+                pedidoEventoService.registrar(salvo, StatusPedido.CONFIRMADO, "Pagamento aprovado",
+                        "Pagamento confirmado pela equipe GuinaCar. Seu pedido seguirá para separação.");
+                notificacaoService.notificarStatusPedido(salvo, "Pagamento aprovado — Pedido " + numPedido,
+                        "Seu pedido foi confirmado e em breve será separado no estoque.");
+            } else if (novoStatus == StatusPedido.EM_SEPARACAO) {
+                pedidoEventoService.registrar(salvo, StatusPedido.EM_SEPARACAO, "Em separação no estoque",
+                        "Nossa equipe está separando e conferindo suas peças com embalagem reforçada.");
+                notificacaoService.notificarStatusPedido(salvo, "Pedido " + numPedido + " em separação",
+                        "Estamos conferindo e embalando suas peças para o envio!");
+            } else if (novoStatus == StatusPedido.ENVIADO) {
+                emailService.enviarEmailPedidoEnviado(salvo);
+                String descEnvio = "Despachado via "
+                        + (salvo.getTransportadora() != null ? salvo.getTransportadora() : "GuinaCar Express")
+                        + (salvo.getCodigoRastreio() != null ? " · Rastreio: " + salvo.getCodigoRastreio() : "") + ".";
+                pedidoEventoService.registrar(salvo, StatusPedido.ENVIADO, "Pedido enviado", descEnvio);
+                notificacaoService.notificarStatusPedido(salvo, "Pedido " + numPedido + " a caminho!", descEnvio);
+            } else if (novoStatus == StatusPedido.ENTREGUE) {
+                emailService.enviarEmailPedidoEntregue(salvo);
+                pedidoEventoService.registrar(salvo, StatusPedido.ENTREGUE, "Pedido entregue",
+                        "Seu pedido foi entregue! Você tem garantia e devolução grátis em até 7 dias corridos.");
+                notificacaoService.notificarStatusPedido(salvo, "Pedido " + numPedido + " entregue!",
+                        "Esperamos que você aproveite suas peças. Conte com nossa garantia de 7 dias para devolução grátis.");
+            } else if (novoStatus == StatusPedido.CANCELADO) {
+                emailService.enviarEmailPedidoCancelado(salvo);
+                String descCanc = "Motivo: " + salvo.getMotivoCancelamento();
+                pedidoEventoService.registrar(salvo, StatusPedido.CANCELADO, "Pedido cancelado pela loja", descCanc);
+                notificacaoService.notificarStatusPedido(salvo, "Pedido " + numPedido + " cancelado", descCanc);
+            }
         }
         return toResponse(salvo);
     }
@@ -176,6 +206,10 @@ public class AdminPedidoService {
 
         Pedido despachado = pedidoRepository.save(pedido);
         emailService.enviarEmailPedidoEnviado(despachado);
+        String numPedido = String.format("#%04d", despachado.getId());
+        String descDespacho = "Pacote despachado via " + transportadora + " · Código de rastreio: " + rastreio + ".";
+        pedidoEventoService.registrar(despachado, StatusPedido.ENVIADO, "Pedido despachado", descDespacho);
+        notificacaoService.notificarStatusPedido(despachado, "Pedido " + numPedido + " enviado!", descDespacho);
         return toResponse(despachado);
     }
 
@@ -207,6 +241,12 @@ public class AdminPedidoService {
         estornarEstoque(pedido);
         Pedido salvo = pedidoRepository.save(pedido);
         emailService.enviarEmailDevolucaoAprovada(salvo);
+        String numPedido = String.format("#%04d", salvo.getId());
+        String descDev = salvo.getRespostaDevolucao() != null
+                ? salvo.getRespostaDevolucao()
+                : "Devolução aprovada e estorno integral solicitado no meio de pagamento original.";
+        pedidoEventoService.registrar(salvo, StatusPedido.DEVOLVIDO, "Devolução aprovada e estornada", descDev);
+        notificacaoService.notificarStatusPedido(salvo, "Devolução aprovada — Pedido " + numPedido, descDev);
         return toResponse(salvo);
     }
 
@@ -229,6 +269,11 @@ public class AdminPedidoService {
 
         Pedido salvo = pedidoRepository.save(pedido);
         emailService.enviarEmailDevolucaoRecusada(salvo);
+        String numPedido = String.format("#%04d", salvo.getId());
+        pedidoEventoService.registrar(salvo, StatusPedido.ENTREGUE, "Solicitação de devolução recusada",
+                salvo.getRespostaDevolucao());
+        notificacaoService.notificarStatusPedido(salvo, "Atualização sobre devolução — Pedido " + numPedido,
+                salvo.getRespostaDevolucao());
         return toResponse(salvo);
     }
 

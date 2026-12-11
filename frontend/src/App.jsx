@@ -9,6 +9,7 @@ import ScrollToTop from './components/ScrollToTop'
 import { CartProvider } from './context/CartContext'
 import { AuthProvider } from './context/AuthContext'
 import { FavoritesProvider } from './context/FavoritesContext'
+import { NotificationsProvider } from './context/NotificationsContext'
 import PrivateRoute from './components/PrivateRoute'
 import AdminRoute from './components/AdminRoute'
 
@@ -30,6 +31,8 @@ import LegalPage from './pages/LegalPage'
 import MyAccount from './pages/MyAccount'
 import MyOrders from './pages/MyOrders'
 import MyFavorites from './pages/MyFavorites'
+import Notifications from './pages/Notifications'
+import MyHistory from './pages/MyHistory'
 import AdminDashboard from './pages/admin/AdminDashboard'
 import AdminOrders from './pages/admin/AdminOrders'
 import AdminProducts from './pages/admin/AdminProducts'
@@ -50,6 +53,7 @@ function ScrollReset() {
 export default function App() {
   return (
     <AuthProvider>
+      <NotificationsProvider>
       <FavoritesProvider>
         <CartProvider>
           <ScrollReset />
@@ -103,6 +107,22 @@ export default function App() {
                 element={
                   <PrivateRoute>
                     <MyFavorites />
+                  </PrivateRoute>
+                }
+              />
+              <Route
+                path="/notificacoes"
+                element={
+                  <PrivateRoute>
+                    <Notifications />
+                  </PrivateRoute>
+                }
+              />
+              <Route
+                path="/meu-historico"
+                element={
+                  <PrivateRoute>
+                    <MyHistory />
                   </PrivateRoute>
                 }
               />
@@ -187,6 +207,7 @@ export default function App() {
           />
         </CartProvider>
       </FavoritesProvider>
+      </NotificationsProvider>
     </AuthProvider>
   )
 }

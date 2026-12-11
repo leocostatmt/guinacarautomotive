@@ -26,15 +26,21 @@ public class PedidoExpiracaoScheduler {
     private final PedidoRepository pedidoRepository;
     private final ProdutoRepository produtoRepository;
     private final CupomService cupomService;
+    private final PedidoEventoService pedidoEventoService;
+    private final NotificacaoService notificacaoService;
 
     public PedidoExpiracaoScheduler(
             PedidoRepository pedidoRepository,
             ProdutoRepository produtoRepository,
-            CupomService cupomService
+            CupomService cupomService,
+            PedidoEventoService pedidoEventoService,
+            NotificacaoService notificacaoService
     ) {
         this.pedidoRepository = pedidoRepository;
         this.produtoRepository = produtoRepository;
         this.cupomService = cupomService;
+        this.pedidoEventoService = pedidoEventoService;
+        this.notificacaoService = notificacaoService;
     }
 
     @Scheduled(fixedDelay = 300_000, initialDelay = 60_000)
@@ -73,7 +79,12 @@ public class PedidoExpiracaoScheduler {
                     });
                 }
             }
-            pedidoRepository.save(pedido);
+            Pedido salvo = pedidoRepository.save(pedido);
+            String numPedido = String.format("#%04d", salvo.getId());
+            pedidoEventoService.registrar(salvo, StatusPedido.CANCELADO, "Cancelado por expiração do pagamento",
+                    salvo.getMotivoCancelamento());
+            notificacaoService.notificarStatusPedido(salvo, "Pedido " + numPedido + " expirou",
+                    "O prazo de pagamento encerrou e o pedido foi cancelado automaticamente. Você pode refazer a compra quando quiser!");
             log.info("Pedido #{} cancelado automaticamente por expiração de pagamento (estoque estornado)", pedido.getId());
         }
     }

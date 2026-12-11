@@ -20,6 +20,7 @@ import guinacar.guinacarautomotive.model.Produto;
 import guinacar.guinacarautomotive.model.ProdutoSpec;
 import guinacar.guinacarautomotive.model.Promocao;
 import guinacar.guinacarautomotive.repository.CategoriaRepository;
+import guinacar.guinacarautomotive.repository.HistoricoVisualizacaoRepository;
 import guinacar.guinacarautomotive.repository.ModeloVeiculoRepository;
 import guinacar.guinacarautomotive.repository.MontadoraRepository;
 import guinacar.guinacarautomotive.repository.OpcaoVeiculoRepository;
@@ -51,6 +52,8 @@ public class ProdutoService {
     private final OpcaoVeiculoRepository opcaoVeiculoRepository;
     private final PromocaoService promocaoService;
     private final PromocaoRepository promocaoRepository;
+    private final NotificacaoService notificacaoService;
+    private final HistoricoVisualizacaoRepository historicoVisualizacaoRepository;
 
     public ProdutoService(ProdutoRepository produtoRepository,
             CategoriaRepository categoriaRepository,
@@ -58,7 +61,9 @@ public class ProdutoService {
             MontadoraRepository montadoraRepository,
             OpcaoVeiculoRepository opcaoVeiculoRepository,
             PromocaoService promocaoService,
-            PromocaoRepository promocaoRepository) {
+            PromocaoRepository promocaoRepository,
+            NotificacaoService notificacaoService,
+            HistoricoVisualizacaoRepository historicoVisualizacaoRepository) {
         this.produtoRepository = produtoRepository;
         this.categoriaRepository = categoriaRepository;
         this.modeloVeiculoRepository = modeloVeiculoRepository;
@@ -66,6 +71,8 @@ public class ProdutoService {
         this.opcaoVeiculoRepository = opcaoVeiculoRepository;
         this.promocaoService = promocaoService;
         this.promocaoRepository = promocaoRepository;
+        this.notificacaoService = notificacaoService;
+        this.historicoVisualizacaoRepository = historicoVisualizacaoRepository;
     }
 
     @Transactional
@@ -82,7 +89,11 @@ public class ProdutoService {
         Produto produto = new Produto();
         aplicarDados(produto, request, slug, categoria);
 
-        return toDTO(produtoRepository.save(produto));
+        Produto salvo = produtoRepository.save(produto);
+        if (salvo.isActive()) {
+            notificacaoService.notificarNovoProdutoParaInteressados(salvo);
+        }
+        return toDTO(salvo);
     }
 
     @Transactional
@@ -131,6 +142,7 @@ public class ProdutoService {
             promo.getProdutos().removeIf(p -> p.getId().equals(id));
             promocaoRepository.save(promo);
         }
+        historicoVisualizacaoRepository.deleteByProdutoId(id);
         produtoRepository.delete(produto);
     }
 

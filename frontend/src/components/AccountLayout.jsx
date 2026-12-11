@@ -1,14 +1,16 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { FaUser, FaBoxOpen, FaHeart, FaSignOutAlt } from 'react-icons/fa'
+import { FaUser, FaBoxOpen, FaHeart, FaSignOutAlt, FaBell, FaHistory } from 'react-icons/fa'
 import Breadcrumb from './Breadcrumb'
 import { useAuth } from '../context/AuthContext'
 import { useFavorites } from '../context/FavoritesContext'
+import { useNotifications } from '../context/NotificationsContext'
 import '../pages/AccountPages.css'
 
 export default function AccountLayout({ eyebrow, title, subtitle, breadcrumbLabel, children }) {
   const { user, logout } = useAuth()
   const { favoritesCount } = useFavorites()
+  const { unreadCount } = useNotifications()
   const navigate = useNavigate()
 
   const handleLogout = () => {
@@ -62,6 +64,25 @@ export default function AccountLayout({ eyebrow, title, subtitle, breadcrumbLabe
               >
                 <FaBoxOpen />
                 <span>Meus Pedidos</span>
+              </NavLink>
+
+              <NavLink
+                to="/notificacoes"
+                className={({ isActive }) => `account-nav-link ${isActive ? 'is-active' : ''}`}
+              >
+                <FaBell />
+                <span>Notificações</span>
+                {unreadCount > 0 && (
+                  <span className="account-nav-badge mono">{unreadCount > 99 ? '99+' : unreadCount}</span>
+                )}
+              </NavLink>
+
+              <NavLink
+                to="/meu-historico"
+                className={({ isActive }) => `account-nav-link ${isActive ? 'is-active' : ''}`}
+              >
+                <FaHistory />
+                <span>Meu Histórico</span>
               </NavLink>
 
               <NavLink

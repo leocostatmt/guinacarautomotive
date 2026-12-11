@@ -1,11 +1,13 @@
 import { useState, useRef, useEffect } from 'react'
 import { NavLink, Link, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { FaShoppingCart, FaBars, FaTimes, FaUser, FaUserPlus, FaSignOutAlt, FaRegUserCircle, FaBoxOpen, FaHeart, FaShieldAlt } from 'react-icons/fa'
+import { FaShoppingCart, FaBars, FaTimes, FaUser, FaUserPlus, FaSignOutAlt, FaRegUserCircle, FaBoxOpen, FaHeart, FaShieldAlt, FaBell, FaHistory } from 'react-icons/fa'
 import Logo from './Logo'
 import SearchBar from './SearchBar'
+import NotificationBell from './NotificationBell'
 import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
+import { useNotifications } from '../context/NotificationsContext'
 import './Navbar.css'
 
 const links = [
@@ -22,6 +24,7 @@ export default function Navbar() {
   const dropdownRef = useRef(null)
   const { itemCount } = useCart()
   const { isLoggedIn, user, logout } = useAuth()
+  const { unreadCount } = useNotifications()
   const navigate = useNavigate()
 
   const close = () => setOpen(false)
@@ -90,11 +93,17 @@ export default function Navbar() {
                   )}
                   <Link to="/minha-conta">Minha Conta</Link>
                   <Link to="/meus-pedidos">Meus Pedidos</Link>
+                  <Link to="/notificacoes">
+                    Notificações{unreadCount > 0 ? ` (${unreadCount})` : ''}
+                  </Link>
+                  <Link to="/meu-historico">Meu Histórico</Link>
                   <Link to="/meus-favoritos">Meus Favoritos</Link>
                   <button onClick={handleLogout}>Sair</button>
                 </div>
               </div>
             )}
+
+            {showUserMenu && <NotificationBell />}
 
             <NavLink to="/carrinho" className="navbar-cart" title="Carrinho">
               <FaShoppingCart />
@@ -166,6 +175,16 @@ export default function Navbar() {
                 <NavLink to="/meus-pedidos" onClick={close} className="sidebar-auth-link">
                   <FaBoxOpen />
                   <span>Meus Pedidos</span>
+                </NavLink>
+                <NavLink to="/notificacoes" onClick={close} className="sidebar-auth-link">
+                  <FaBell />
+                  <span>
+                    Notificações{unreadCount > 0 ? ` (${unreadCount})` : ''}
+                  </span>
+                </NavLink>
+                <NavLink to="/meu-historico" onClick={close} className="sidebar-auth-link">
+                  <FaHistory />
+                  <span>Meu Histórico</span>
                 </NavLink>
                 <NavLink to="/meus-favoritos" onClick={close} className="sidebar-auth-link">
                   <FaHeart />

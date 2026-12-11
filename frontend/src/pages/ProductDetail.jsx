@@ -15,6 +15,7 @@ import NotFound from './NotFound'
 import { useCart } from '../context/CartContext'
 import { useFavorites } from '../context/FavoritesContext'
 import { fetchProductBySlug, quoteShipping } from '../services/productsApi'
+import { trackProductView } from '../services/userActivityApi'
 import { getCategoryBySlug } from '../data/categories'
 import { getBrandBySlug } from '../data/brands'
 import { formatCurrency } from '../utils/formatCurrency'
@@ -49,6 +50,9 @@ export default function ProductDetail() {
         if (!active) return
         setProduct(found)
         setSelectedImg(found?.images?.[0] || found?.image || '')
+        if (found?.slug) {
+          trackProductView(found.slug)
+        }
       })
       .finally(() => {
         if (active) setLoading(false)

@@ -9,6 +9,7 @@ import guinacar.guinacarautomotive.dto.pedido.ItemPedidoResponse;
 import guinacar.guinacarautomotive.dto.pedido.PagamentoResponse;
 import guinacar.guinacarautomotive.exception.RecursoNaoEncontradoException;
 import guinacar.guinacarautomotive.exception.RegraNegocioException;
+import guinacar.guinacarautomotive.model.CanalVenda;
 import guinacar.guinacarautomotive.model.ItemPedido;
 import guinacar.guinacarautomotive.model.Pedido;
 import guinacar.guinacarautomotive.model.StatusPagamento;
@@ -55,7 +56,7 @@ public class AdminPedidoService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<AdminPedidoResponse> listar(String statusRaw, boolean apenasEnvios, String busca, int page, int size) {
+    public PageResponse<AdminPedidoResponse> listar(String statusRaw, String canalRaw, boolean apenasEnvios, String busca, int page, int size) {
         StatusPedido status = null;
         if (statusRaw != null && !statusRaw.isBlank() && !"TODOS".equalsIgnoreCase(statusRaw)) {
             try {
@@ -65,12 +66,26 @@ public class AdminPedidoService {
             }
         }
 
+        CanalVenda canal = CanalVenda.ONLINE;
+        if (canalRaw != null && !canalRaw.isBlank()) {
+            String c = canalRaw.trim().toUpperCase();
+            if ("TODOS".equals(c)) {
+                canal = null;
+            } else {
+                try {
+                    canal = CanalVenda.valueOf(c);
+                } catch (IllegalArgumentException e) {
+                    throw new RegraNegocioException("Canal de venda inválido: " + canalRaw);
+                }
+            }
+        }
+
         int paginaSegura = Math.max(page, 0);
         int tamanhoSeguro = Math.min(Math.max(size, 1), 100);
         Pageable pageable = PageRequest.of(paginaSegura, tamanhoSeguro, Sort.by("criadoEm").descending());
 
         String termo = busca != null ? busca.trim() : null;
-        Page<Pedido> resultado = pedidoRepository.buscarAdmin(status, apenasEnvios, termo, pageable);
+        Page<Pedido> resultado = pedidoRepository.buscarAdmin(status, canal, apenasEnvios, termo, pageable);
 
         return new PageResponse<>(
                 resultado.getContent().stream().map(this::toResponse).toList(),

@@ -4,8 +4,11 @@ import guinacar.guinacarautomotive.dto.common.PageResponse;
 import guinacar.guinacarautomotive.dto.pdv.CaixaSessaoResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvAuditLogResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvClienteResponse;
+import guinacar.guinacarautomotive.dto.pdv.PdvEstoqueDetalheResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvProdutoResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AbrirCaixaRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AjustarEstoquePdvRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AlterarStatusProdutoPdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.ClienteRapidoRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.DevolucaoPdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.FecharCaixaRequest;
@@ -20,6 +23,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -96,6 +100,33 @@ public class PdvController {
             @RequestParam(required = false, defaultValue = "") String q
     ) {
         return ResponseEntity.ok(pdvService.buscarProdutos(q));
+    }
+
+    @GetMapping("/estoque/consultar")
+    public ResponseEntity<List<PdvEstoqueDetalheResponse>> consultarEstoque(
+            @RequestParam(required = false, defaultValue = "") String q,
+            @RequestParam(required = false, defaultValue = "TODOS") String filtro
+    ) {
+        return ResponseEntity.ok(pdvService.consultarEstoque(q, filtro));
+    }
+
+    @PatchMapping("/estoque/{produtoId}/ajustar")
+    public ResponseEntity<PdvEstoqueDetalheResponse> ajustarEstoque(
+            @PathVariable Long produtoId,
+            @RequestBody AjustarEstoquePdvRequest request,
+            @AuthenticationPrincipal UserDetailsImpl operador
+    ) {
+        return ResponseEntity.ok(pdvService.ajustarEstoque(operador.getId(), produtoId, request));
+    }
+
+    @PatchMapping("/estoque/{produtoId}/status")
+    public ResponseEntity<PdvEstoqueDetalheResponse> alterarStatusProduto(
+            @PathVariable Long produtoId,
+            @RequestBody AlterarStatusProdutoPdvRequest request,
+            @AuthenticationPrincipal UserDetailsImpl operador
+    ) {
+        boolean ativo = request != null && Boolean.TRUE.equals(request.ativo());
+        return ResponseEntity.ok(pdvService.alterarStatusProduto(operador.getId(), produtoId, ativo));
     }
 
     @GetMapping("/clientes/buscar")

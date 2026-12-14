@@ -49,6 +49,38 @@ public interface ProdutoRepository extends JpaRepository<Produto, Long>, JpaSpec
     List<Produto> buscarPdv(@Param("termo") String termo, Pageable pageable);
 
     @EntityGraph(attributePaths = {"category"})
+    @Query("""
+            SELECT DISTINCT p FROM Produto p
+            LEFT JOIN p.compatibilidades comp
+            LEFT JOIN comp.modelo mod
+            LEFT JOIN mod.montadora mont
+            WHERE (
+                  :termo IS NULL OR :termo = ''
+                  OR LOWER(p.name) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(p.manufacturer) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(COALESCE(p.sku, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(COALESCE(p.codigoBarras, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(COALESCE(p.ncm, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(p.slug) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(COALESCE(mod.nome, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(COALESCE(mont.name, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
+            )
+              AND (
+                  :filtro IS NULL OR :filtro = '' OR :filtro = 'TODOS'
+                  OR (:filtro = 'DISPONIVEIS' AND p.active = true AND p.stock > 0)
+                  OR (:filtro = 'BAIXO' AND p.active = true AND p.stock > 0 AND p.stock <= 5)
+                  OR (:filtro = 'ESGOTADOS' AND p.stock <= 0)
+                  OR (:filtro = 'INATIVOS' AND p.active = false)
+              )
+            ORDER BY p.name ASC
+            """)
+    List<Produto> buscarEstoquePdv(
+            @Param("termo") String termo,
+            @Param("filtro") String filtro,
+            Pageable pageable
+    );
+
+    @EntityGraph(attributePaths = {"category"})
     List<Produto> findByActiveTrueOrderByCriadoEmDesc();
 
     @EntityGraph(attributePaths = {"category"})

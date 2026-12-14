@@ -22,6 +22,10 @@ import {
   FaPlus,
   FaSearch,
   FaPercentage,
+  FaBoxes,
+  FaCar,
+  FaToggleOn,
+  FaToggleOff,
 } from 'react-icons/fa'
 import { useAuth } from '../../context/AuthContext'
 import { adminFetch } from '../../services/adminApi'
@@ -110,6 +114,17 @@ export default function PdvTerminal() {
   const [saldoConferido, setSaldoConferido] = useState('')
   const [obsFechamento, setObsFechamento] = useState('')
   const [closingCaixa, setClosingCaixa] = useState(false)
+
+  // Modal Consulta de Estoque, Aplicações & Ajuste Rápido (F9)
+  const [stockModalOpen, setStockModalOpen] = useState(false)
+  const [stockQuery, setStockQuery] = useState('')
+  const [stockFilter, setStockFilter] = useState('TODOS')
+  const [stockItems, setStockItems] = useState([])
+  const [loadingStock, setLoadingStock] = useState(false)
+  const [expandedStockId, setExpandedStockId] = useState(null)
+  const [adjustTarget, setAdjustTarget] = useState(null)
+  const [adjustForm, setAdjustForm] = useState({ tipo: 'ENTRADA', quantidade: '1', motivo: '' })
+  const [savingAdjust, setSavingAdjust] = useState(false)
 
   const loadCaixaAtual = useCallback(async () => {
     setLoadingCaixa(true)
@@ -249,10 +264,27 @@ export default function PdvTerminal() {
     setPayModalOpen(true)
   }, [cart.length, isAdmin, discountPercentActual, totalSale])
 
-  // Atalhos de teclado profissionais do PDV (F2, F4, F6, F8, F12, ESC)
+  // Atalhos de teclado profissionais do PDV (F2, F4, F6, F8, F9, F12, ESC)
   useEffect(() => {
-    if (!sessao) return
     const onKeyDown = (e) => {
+      if (e.key === 'F9') {
+        e.preventDefault()
+        setStockModalOpen(true)
+        return
+      }
+      if (e.key === 'Escape') {
+        setPayModalOpen(false)
+        setCustomerModalOpen(false)
+        setMovModalOpen(false)
+        setSalesModalOpen(false)
+        setCloseModalOpen(false)
+        setStockModalOpen(false)
+        setAdjustTarget(null)
+        setCancelTarget(null)
+        setReturnTarget(null)
+        return
+      }
+      if (!sessao) return
       if (e.key === 'F2') {
         e.preventDefault()
         searchInputRef.current?.focus()
@@ -274,19 +306,71 @@ export default function PdvTerminal() {
       } else if (e.key === 'F12') {
         e.preventDefault()
         openPaymentModal()
-      } else if (e.key === 'Escape') {
-        setPayModalOpen(false)
-        setCustomerModalOpen(false)
-        setMovModalOpen(false)
-        setSalesModalOpen(false)
-        setCloseModalOpen(false)
-        setCancelTarget(null)
-        setReturnTarget(null)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [sessao, cart, openPaymentModal])
+
+  // Consulta de estoque detalhada dentro do PDV (funciona com caixa aberto ou fechado)
+  const loadStockConsult = useCallback(async () => {
+    setLoadingStock(true)
+    try {
+      const list = await adminFetch('/api/pdv/estoque/consultar', {
+        params: { q: stockQuery, filtro: stockFilter },
+      })
+      setStockItems(Array.isArray(list) ? list : [])
+    } catch {
+      toast.error('Erro ao consultar estoque')
+    } finally {
+      setLoadingStock(false)
+    }
+  }, [stockQuery, stockFilter])
+
+  useEffect(() => {
+    if (!stockModalOpen) return
+    const timer = setTimeout(loadStockConsult, 200)
+    return () => clearTimeout(timer)
+  }, [stockModalOpen, loadStockConsult])
+
+  const handleAdjustStockSubmit = async (e) => {
+    e.preventDefault()
+    if (!adjustTarget) return
+    setSavingAdjust(true)
+    try {
+      const updated = await adminFetch(`/api/pdv/estoque/${adjustTarget.id}/ajustar`, {
+        method: 'PATCH',
+        body: {
+          tipo: adjustForm.tipo,
+          quantidade: Number(adjustForm.quantidade),
+          motivo: adjustForm.motivo.trim(),
+        },
+      })
+      setStockItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)))
+      toast.success(`Estoque de "${updated.name}" atualizado para ${updated.stock} un.`)
+      setAdjustTarget(null)
+      setAdjustForm({ tipo: 'ENTRADA', quantidade: '1', motivo: '' })
+      if (sessao) loadProducts(searchTerm)
+    } catch (err) {
+      toast.error(err.message || 'Erro ao ajustar estoque')
+    } finally {
+      setSavingAdjust(false)
+    }
+  }
+
+  const handleToggleStockStatus = async (item) => {
+    try {
+      const updated = await adminFetch(`/api/pdv/estoque/${item.id}/status`, {
+        method: 'PATCH',
+        body: { ativo: !item.active },
+      })
+      setStockItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)))
+      toast.success(updated.active ? 'Produto ativado no catálogo!' : 'Produto marcado como inativo.')
+      if (sessao) loadProducts(searchTerm)
+    } catch (err) {
+      toast.error(err.message || 'Erro ao alterar disponibilidade')
+    }
+  }
 
   // ---- Ações de Caixa ----
 
@@ -597,6 +681,9 @@ export default function PdvTerminal() {
         </div>
 
         <div className="pdv-topbar-actions">
+          <button type="button" className="pdv-top-btn" onClick={() => setStockModalOpen(true)}>
+            <FaBoxes /> Estoque &amp; Consulta [F9]
+          </button>
           {sessao && (
             <>
               <button type="button" className="pdv-top-btn" onClick={() => setMovModalOpen(true)}>
@@ -929,6 +1016,7 @@ export default function PdvTerminal() {
               <span><kbd>F4</kbd> +1 Último Item</span>
               <span><kbd>F6</kbd> Cliente / CPF</span>
               <span><kbd>F8</kbd> Desconto</span>
+              <span><kbd>F9</kbd> Estoque/Consulta</span>
               <span><kbd>F12</kbd> Finalizar Venda</span>
               <span><kbd>ESC</kbd> Fechar Modal</span>
             </div>
@@ -1604,6 +1692,249 @@ export default function PdvTerminal() {
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={closingCaixa}>
                   <FaLock /> {closingCaixa ? 'Fechando...' : 'Fechar Caixa e Imprimir Resumo'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL CONSULTA DE ESTOQUE, DISPONIBILIDADE E APLICAÇÕES (F9) ==================== */}
+      {stockModalOpen && (
+        <div className="admin-modal-backdrop" onClick={() => setStockModalOpen(false)}>
+          <div className="admin-modal admin-modal-xl panel" onClick={(e) => e.stopPropagation()}>
+            <div className="admin-modal-head">
+              <h2>Consulta de Estoque, Disponibilidade &amp; Aplicações [F9]</h2>
+              <button type="button" className="admin-modal-close" onClick={() => setStockModalOpen(false)}>
+                <FaTimes />
+              </button>
+            </div>
+
+            <div className="admin-toolbar panel" style={{ marginBottom: 14 }}>
+              <input
+                className="admin-search-input"
+                placeholder="Buscar por peça, fabricante, SKU, código de barras, NCM ou carro (ex: Civic, Onix)..."
+                value={stockQuery}
+                onChange={(e) => setStockQuery(e.target.value)}
+                autoFocus
+              />
+              <select
+                className="admin-select"
+                value={stockFilter}
+                onChange={(e) => setStockFilter(e.target.value)}
+              >
+                <option value="TODOS">Todos os itens</option>
+                <option value="DISPONIVEIS">Disponíveis em estoque</option>
+                <option value="BAIXO">Estoque baixo (1 a 5 un.)</option>
+                <option value="ESGOTADOS">Esgotados (0 un.)</option>
+                <option value="INATIVOS">Inativos no catálogo</option>
+              </select>
+            </div>
+
+            {loadingStock ? (
+              <div className="skeleton" style={{ height: 240 }} />
+            ) : stockItems.length === 0 ? (
+              <p className="admin-subtext">Nenhuma peça encontrada com os filtros informados.</p>
+            ) : (
+              <div style={{ maxHeight: '62vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {stockItems.map((item) => {
+                  const isExpanded = expandedStockId === item.id
+                  const badgeCls =
+                    item.disponibilidade === 'DISPONIVEL'
+                      ? 'admin-badge-green'
+                      : item.disponibilidade === 'ESTOQUE_BAIXO'
+                        ? 'admin-badge-amber'
+                        : item.disponibilidade === 'INATIVO'
+                          ? 'admin-badge-gray'
+                          : 'admin-badge-red'
+                  const badgeLabel =
+                    item.disponibilidade === 'DISPONIVEL'
+                      ? 'DISPONÍVEL'
+                      : item.disponibilidade === 'ESTOQUE_BAIXO'
+                        ? 'ESTOQUE BAIXO'
+                        : item.disponibilidade === 'INATIVO'
+                          ? 'INATIVO'
+                          : 'ESGOTADO'
+
+                  return (
+                    <div
+                      key={item.id}
+                      style={{
+                        padding: '12px 14px',
+                        borderRadius: 8,
+                        border: '1px solid var(--line)',
+                        background: 'var(--surface-2)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 10,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                          {item.image && (
+                            <img src={item.image} alt="" style={{ width: 52, height: 52, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--line)' }} />
+                          )}
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              <strong style={{ fontSize: '0.92rem', color: '#fff' }}>{item.name}</strong>
+                              <span className={`admin-badge ${badgeCls}`}>{badgeLabel}</span>
+                            </div>
+                            <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)', marginTop: 2 }}>
+                              {item.manufacturer} · {item.categoryName}
+                              {item.sku ? ` · SKU: ${item.sku}` : ''}
+                              {item.codigoBarras ? ` · EAN: ${item.codigoBarras}` : ''}
+                              {item.ncm ? ` · NCM: ${item.ncm}` : ''}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+                          <div className="mono" style={{ textAlign: 'right' }}>
+                            <strong style={{ fontSize: '0.98rem', color: '#fff' }}>{formatCurrency(Number(item.price))}</strong>
+                            <div style={{ fontSize: '0.74rem', color: item.stock <= 0 ? '#f87171' : item.stock <= 5 ? '#fbbf24' : '#4ade80' }}>
+                              Saldo: <strong>{item.stock} un.</strong>
+                            </div>
+                          </div>
+
+                          <div className="admin-row-actions">
+                            <button
+                              type="button"
+                              className="admin-icon-btn"
+                              onClick={() => setExpandedStockId(isExpanded ? null : item.id)}
+                              title="Ver aplicações veiculares e especificações"
+                            >
+                              <FaCar /> {isExpanded ? 'Ocultar Ficha' : `Ficha (${item.compatibilidades?.length || 0})`}
+                            </button>
+                            <button
+                              type="button"
+                              className="admin-icon-btn is-primary"
+                              onClick={() => {
+                                setAdjustTarget(item)
+                                setAdjustForm({ tipo: 'ENTRADA', quantidade: '1', motivo: '' })
+                              }}
+                            >
+                              <FaPlus /> Estoque
+                            </button>
+                            <button
+                              type="button"
+                              className="admin-icon-btn"
+                              onClick={() => handleToggleStockStatus(item)}
+                              title={item.active ? 'Desativar no catálogo' : 'Ativar no catálogo'}
+                            >
+                              {item.active ? <FaToggleOn style={{ color: '#4ade80' }} /> : <FaToggleOff />}
+                            </button>
+                            {sessao && item.active && item.stock > 0 && (
+                              <button
+                                type="button"
+                                className="admin-icon-btn is-primary"
+                                onClick={() => {
+                                  addProductToCart(item)
+                                  toast.success(`+1 ${item.name} na venda`)
+                                  setStockModalOpen(false)
+                                }}
+                              >
+                                Lançar na Venda
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {isExpanded && (
+                        <div style={{ borderTop: '1px solid var(--line)', paddingTop: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12, fontSize: '0.78rem' }}>
+                          <div>
+                            <strong className="mono" style={{ color: 'var(--red)' }}>APLICAÇÕES VEICULARES</strong>
+                            {item.compatibilidades?.length > 0 ? (
+                              <ul style={{ margin: '6px 0 0', paddingLeft: 16, color: 'var(--gray)', lineHeight: 1.5 }}>
+                                {item.compatibilidades.map((c, idx) => (
+                                  <li key={idx}>
+                                    <strong style={{ color: '#fff' }}>{c.montadora} {c.modelo}</strong>{' '}
+                                    ({c.anoInicio}{c.anoFim ? `–${c.anoFim}` : '+'})
+                                    {c.motorizacao ? ` · ${c.motorizacao}` : ''}
+                                    {c.versao ? ` · ${c.versao}` : ''}
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <p style={{ margin: '4px 0 0', color: 'var(--gray)' }}>Aplicação universal / sem veículo específico.</p>
+                            )}
+                          </div>
+                          <div>
+                            <strong className="mono" style={{ color: 'var(--red)' }}>ESPECIFICAÇÕES TÉCNICAS</strong>
+                            {item.specs?.length > 0 ? (
+                              <ul style={{ margin: '6px 0 0', paddingLeft: 16, color: 'var(--gray)', lineHeight: 1.5 }}>
+                                {item.specs.map((s, idx) => (
+                                  <li key={idx}>
+                                    <strong>{s.label}:</strong> {s.value}
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <p style={{ margin: '4px 0 0', color: 'var(--gray)' }}>Sem especificações cadastradas.</p>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Submodal Ajuste Rápido de Estoque no PDV */}
+      {adjustTarget && (
+        <div className="admin-modal-backdrop" style={{ zIndex: 970 }} onClick={() => !savingAdjust && setAdjustTarget(null)}>
+          <div className="admin-modal panel" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <div className="admin-modal-head">
+              <h2>Ajustar Estoque — {adjustTarget.name}</h2>
+              <button type="button" className="admin-modal-close" onClick={() => setAdjustTarget(null)}>
+                <FaTimes />
+              </button>
+            </div>
+            <p className="mono" style={{ fontSize: '0.8rem', color: 'var(--gray)', marginTop: 0 }}>
+              Saldo atual unificado (Site + Balcão): <strong style={{ color: '#fff' }}>{adjustTarget.stock} un.</strong>
+            </p>
+            <form onSubmit={handleAdjustStockSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div className="form-field" style={{ marginBottom: 0 }}>
+                  <label>Operação</label>
+                  <select value={adjustForm.tipo} onChange={(e) => setAdjustForm((p) => ({ ...p, tipo: e.target.value }))}>
+                    <option value="ENTRADA">Entrada (+)</option>
+                    <option value="SAIDA">Saída (-)</option>
+                    <option value="DEFINIR">Definir Saldo Exato (=)</option>
+                  </select>
+                </div>
+                <div className="form-field" style={{ marginBottom: 0 }}>
+                  <label>Quantidade *</label>
+                  <input
+                    required
+                    type="number"
+                    min={adjustForm.tipo === 'DEFINIR' ? '0' : '1'}
+                    className="mono"
+                    value={adjustForm.quantidade}
+                    onChange={(e) => setAdjustForm((p) => ({ ...p, quantidade: e.target.value }))}
+                  />
+                </div>
+              </div>
+              <div className="form-field" style={{ marginBottom: 0 }}>
+                <label>Motivo do ajuste *</label>
+                <input
+                  required
+                  value={adjustForm.motivo}
+                  onChange={(e) => setAdjustForm((p) => ({ ...p, motivo: e.target.value }))}
+                  placeholder="Ex: Chegada de mercadoria NF 4512 / Inventário"
+                  autoFocus
+                />
+              </div>
+              <div className="admin-modal-footer">
+                <button type="button" className="btn btn-outline" onClick={() => setAdjustTarget(null)}>
+                  Cancelar
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={savingAdjust}>
+                  {savingAdjust ? 'Salvando...' : 'Confirmar Ajuste'}
                 </button>
               </div>
             </form>

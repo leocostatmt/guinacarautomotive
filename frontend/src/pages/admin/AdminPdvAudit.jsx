@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { FaCashRegister, FaHistory, FaClipboardList, FaPrint } from 'react-icons/fa'
+import { FaCashRegister, FaHistory, FaClipboardList, FaPrint, FaReceipt } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import { adminFetch } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
-import { printCashCloseReport } from '../../utils/pdvReceipt'
+import { printCashCloseReport, printPdvReceipt } from '../../utils/pdvReceipt'
 
 const AUDIT_ACTIONS = [
   { value: '', label: 'Todas as ações' },
@@ -18,6 +18,8 @@ const AUDIT_ACTIONS = [
   { value: 'SANGRIA', label: 'Sangria' },
   { value: 'SUPRIMENTO', label: 'Suprimento' },
   { value: 'REIMPRESSAO_CUPOM', label: 'Reimpressão de cupom' },
+  { value: 'AJUSTE_ESTOQUE', label: 'Ajuste de estoque (PDV)' },
+  { value: 'PRODUTO_STATUS', label: 'Status produto (PDV)' },
   { value: 'CLIENTE_CADASTRADO', label: 'Cliente cadastrado' },
 ]
 
@@ -30,9 +32,14 @@ function formatDate(iso) {
 }
 
 export default function AdminPdvAudit() {
-  const [tab, setTab] = useState('CAIXAS') // CAIXAS | AUDITORIA
+  const [tab, setTab] = useState('VENDAS') // VENDAS | CAIXAS | AUDITORIA
   const [caixas, setCaixas] = useState([])
   const [loadingCaixas, setLoadingCaixas] = useState(true)
+
+  const [vendasBusca, setVendasBusca] = useState('')
+  const [vendasPage, setVendasPage] = useState(0)
+  const [vendasData, setVendasData] = useState({ content: [], totalElements: 0, totalPages: 0 })
+  const [loadingVendas, setLoadingVendas] = useState(false)
 
   const [acaoFilter, setAcaoFilter] = useState('')
   const [busca, setBusca] = useState('')
@@ -66,6 +73,26 @@ export default function AdminPdvAudit() {
     }
   }, [acaoFilter, busca, page])
 
+  const loadVendasBalcao = useCallback(async () => {
+    setLoadingVendas(true)
+    try {
+      const res = await adminFetch('/api/admin/pedidos', {
+        params: { canal: 'BALCAO', busca: vendasBusca, page: vendasPage, size: 15 },
+      })
+      setVendasData(res || { content: [], totalElements: 0, totalPages: 0 })
+    } catch (err) {
+      toast.error(err.message || 'Erro ao carregar vendas do balcão')
+    } finally {
+      setLoadingVendas(false)
+    }
+  }, [vendasBusca, vendasPage])
+
+  useEffect(() => {
+    if (tab !== 'VENDAS') return
+    const timer = setTimeout(loadVendasBalcao, 200)
+    return () => clearTimeout(timer)
+  }, [tab, loadVendasBalcao])
+
   useEffect(() => {
     if (tab === 'CAIXAS') loadCaixas()
   }, [tab, loadCaixas])
@@ -90,6 +117,13 @@ export default function AdminPdvAudit() {
       <div className="admin-tabs">
         <button
           type="button"
+          className={`admin-tab ${tab === 'VENDAS' ? 'is-active' : ''}`}
+          onClick={() => setTab('VENDAS')}
+        >
+          <FaReceipt /> Vendas do Balcão (PDV)
+        </button>
+        <button
+          type="button"
           className={`admin-tab ${tab === 'CAIXAS' ? 'is-active' : ''}`}
           onClick={() => setTab('CAIXAS')}
         >
@@ -103,6 +137,134 @@ export default function AdminPdvAudit() {
           <FaClipboardList /> Logs de Auditoria &amp; Eventos
         </button>
       </div>
+
+      {tab === 'VENDAS' && (
+        <>
+          <div className="admin-toolbar panel">
+            <input
+              className="admin-search-input"
+              placeholder="Buscar venda do balcão por cupom (PDV-...), #id ou cliente..."
+              value={vendasBusca}
+              onChange={(e) => {
+                setVendasBusca(e.target.value)
+                setVendasPage(0)
+              }}
+            />
+          </div>
+
+          <div className="admin-card panel">
+            {loadingVendas ? (
+              <div className="skeleton" style={{ height: 220 }} />
+            ) : vendasData.content.length === 0 ? (
+              <p className="admin-subtext">Nenhuma venda de balcão registrada com os filtros atuais.</p>
+            ) : (
+              <>
+                <div className="admin-table-wrap">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>Cupom</th>
+                        <th>Cliente</th>
+                        <th>Operador</th>
+                        <th>Pagamento</th>
+                        <th>Total</th>
+                        <th>Status</th>
+                        <th>Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {vendasData.content.map((v) => (
+                        <tr key={v.id}>
+                          <td>
+                            <strong className="mono">{v.numeroCupomFiscal || `#${String(v.id).padStart(4, '0')}`}</strong>
+                            <span className="admin-subtext mono">{formatDate(v.criadoEm)}</span>
+                          </td>
+                          <td>
+                            <strong>{v.clienteNome}</strong>
+                            <span className="admin-subtext mono">{v.itens?.length || 0} item(ns)</span>
+                          </td>
+                          <td>{v.vendedorNome || 'Balcão'}</td>
+                          <td className="mono" style={{ fontSize: '0.76rem' }}>
+                            {v.detalhesPagamentoPdv || v.pagamento?.formaPagamento || '—'}
+                          </td>
+                          <td className="mono">
+                            <strong style={{ color: '#4ade80' }}>{formatCurrency(Number(v.total))}</strong>
+                          </td>
+                          <td>
+                            <span
+                              className={`admin-badge ${
+                                v.status === 'CANCELADO'
+                                  ? 'admin-badge-red'
+                                  : v.status === 'DEVOLVIDO'
+                                    ? 'admin-badge-blue'
+                                    : 'admin-badge-green'
+                              }`}
+                            >
+                              {v.status}
+                            </span>
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="admin-icon-btn"
+                              onClick={() =>
+                                printPdvReceipt(
+                                  {
+                                    id: v.id,
+                                    numeroCupom: v.numeroCupomFiscal || `PDV-${v.id}`,
+                                    status: v.status,
+                                    vendedorNome: v.vendedorNome,
+                                    clienteNome: v.clienteNome,
+                                    formaPagamento: v.pagamento?.formaPagamento,
+                                    detalhesPagamento: v.detalhesPagamentoPdv,
+                                    subtotal: v.subtotal,
+                                    desconto: v.desconto,
+                                    total: v.total,
+                                    criadoEm: v.criadoEm,
+                                    itens: v.itens,
+                                  },
+                                  { isReprint: true }
+                                )
+                              }
+                            >
+                              <FaPrint /> Cupom
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="admin-pagination">
+                  <span className="mono">
+                    Total: {vendasData.totalElements} venda(s) no balcão · Página {vendasPage + 1} de{' '}
+                    {Math.max(1, vendasData.totalPages)}
+                  </span>
+                  <div className="admin-pagination-btns">
+                    <button
+                      type="button"
+                      className="admin-icon-btn"
+                      disabled={vendasPage === 0}
+                      onClick={() => setVendasPage((p) => Math.max(0, p - 1))}
+                    >
+                      Anterior
+                    </button>
+                    <button
+                      type="button"
+                      className="admin-icon-btn"
+                      disabled={vendasPage + 1 >= vendasData.totalPages}
+                      onClick={() => setVendasPage((p) => p + 1)}
+                    >
+                      Próxima
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </>
+      )}
 
       {tab === 'CAIXAS' && (
         <div className="admin-card panel">

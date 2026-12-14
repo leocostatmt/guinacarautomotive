@@ -175,6 +175,7 @@ export default function AdminOrders() {
         tab === 'ENVIOS' ? '' : tab === 'DEVOLUCOES' ? 'DEVOLUCAO_SOLICITADA' : statusFilter
       const res = await adminFetch('/api/admin/pedidos', {
         params: {
+          canal: 'ONLINE',
           somenteEnvios: tab === 'ENVIOS',
           status: effectiveStatus,
           busca,
@@ -276,9 +277,9 @@ export default function AdminOrders() {
 
   return (
     <AdminLayout
-      eyebrow="Operação & Logística"
+      eyebrow="Operação & Logística · E-commerce"
       title="Pedidos & Envios do Dia"
-      subtitle="Gerencie todas as vendas, atualize status em tempo real e despache pacotes com código de rastreio."
+      subtitle="Gerencie exclusivamente as vendas online do e-commerce, atualize status em tempo real e despache pacotes com código de rastreio."
     >
       <div className="admin-tabs">
         <button

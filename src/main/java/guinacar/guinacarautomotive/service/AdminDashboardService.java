@@ -122,7 +122,7 @@ public class AdminDashboardService {
                 ))
                 .toList();
 
-        List<AdminPedidoResponse> recentes = pedidoRepository.findTop6ByOrderByCriadoEmDesc()
+        List<AdminPedidoResponse> recentes = pedidoRepository.findRecentesEcommerce(PageRequest.of(0, 6))
                 .stream()
                 .map(adminPedidoService::toResponse)
                 .toList();
@@ -151,7 +151,7 @@ public class AdminDashboardService {
     }
 
     @Transactional(readOnly = true)
-    public RelatorioVendasResponse gerarRelatorioVendas(LocalDate inicio, LocalDate fim) {
+    public RelatorioVendasResponse gerarRelatorioVendas(LocalDate inicio, LocalDate fim, String canalRaw) {
         LocalDate dataFim = fim != null ? fim : LocalDate.now();
         LocalDate dataInicio = inicio != null ? inicio : dataFim.minusDays(29);
         if (dataInicio.isAfter(dataFim)) {
@@ -160,8 +160,16 @@ public class AdminDashboardService {
             dataFim = tmp;
         }
 
-        List<Pedido> pedidos = pedidoRepository.findByCriadoEmBetweenOrderByCriadoEmAsc(
+        String canalFiltro = canalRaw != null && !canalRaw.isBlank() ? canalRaw.trim().toUpperCase() : "ONLINE";
+        List<Pedido> todosPeriodo = pedidoRepository.findByCriadoEmBetweenOrderByCriadoEmAsc(
                 dataInicio.atStartOfDay(), dataFim.atTime(LocalTime.MAX));
+        List<Pedido> pedidos = todosPeriodo.stream()
+                .filter(p -> {
+                    if ("TODOS".equals(canalFiltro)) return true;
+                    if ("BALCAO".equals(canalFiltro)) return p.getCanalVenda() == CanalVenda.BALCAO;
+                    return p.getCanalVenda() != CanalVenda.BALCAO;
+                })
+                .toList();
 
         long totalPedidos = pedidos.size();
         long cancelados = 0;

@@ -14,6 +14,7 @@ function isoDaysAgo(days) {
 export default function AdminReports() {
   const [inicio, setInicio] = useState(() => isoDaysAgo(29))
   const [fim, setFim] = useState(() => isoDaysAgo(0))
+  const [canal, setCanal] = useState('ONLINE') // ONLINE | BALCAO | TODOS
   const [report, setReport] = useState(null)
   const [loading, setLoading] = useState(true)
 
@@ -21,7 +22,7 @@ export default function AdminReports() {
     setLoading(true)
     try {
       const data = await adminFetch('/api/admin/relatorios/vendas', {
-        params: { inicio, fim },
+        params: { inicio, fim, canal },
       })
       setReport(data)
     } catch (err) {
@@ -29,7 +30,7 @@ export default function AdminReports() {
     } finally {
       setLoading(false)
     }
-  }, [inicio, fim])
+  }, [inicio, fim, canal])
 
   useEffect(() => {
     loadReport()
@@ -96,6 +97,16 @@ export default function AdminReports() {
           </button>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginLeft: 'auto', flexWrap: 'wrap' }}>
+          <select
+            className="admin-select"
+            value={canal}
+            onChange={(e) => setCanal(e.target.value)}
+            aria-label="Filtrar canal de vendas"
+          >
+            <option value="ONLINE">Somente E-commerce (Online)</option>
+            <option value="BALCAO">Somente Balcão (PDV)</option>
+            <option value="TODOS">Consolidado (Online + Balcão)</option>
+          </select>
           <input
             type="date"
             className="admin-select mono"

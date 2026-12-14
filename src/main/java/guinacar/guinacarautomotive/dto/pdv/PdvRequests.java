@@ -38,4 +38,12 @@ public record PdvRequests() {
             List<ItemDevolucaoPdvRequest> itens,
             boolean estornarEmDinheiro
     ) {}
+
+    public record AjustarEstoquePdvRequest(
+            String tipo,
+            Integer quantidade,
+            String motivo
+    ) {}
+
+    public record AlterarStatusProdutoPdvRequest(Boolean ativo) {}
 }

@@ -31,12 +31,13 @@ public class AdminPedidoController {
     @GetMapping
     public ResponseEntity<PageResponse<AdminPedidoResponse>> listar(
             @RequestParam(required = false) String status,
+            @RequestParam(required = false, defaultValue = "ONLINE") String canal,
             @RequestParam(defaultValue = "false") boolean somenteEnvios,
             @RequestParam(required = false) String busca,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "15") int size
     ) {
-        return ResponseEntity.ok(adminPedidoService.listar(status, somenteEnvios, busca, page, size));
+        return ResponseEntity.ok(adminPedidoService.listar(status, canal, somenteEnvios, busca, page, size));
     }
 
     @PatchMapping("/{id}/status")

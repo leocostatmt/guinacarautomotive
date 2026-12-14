@@ -67,25 +67,41 @@ public interface PedidoRepository extends JpaRepository<Pedido, Long> {
     );
 
     @EntityGraph(attributePaths = {"itens", "usuario"})
-    List<Pedido> findTop6ByOrderByCriadoEmDesc();
+    @Query("""
+            SELECT p FROM Pedido p
+            WHERE p.canalVenda IS NULL OR p.canalVenda <> guinacar.guinacarautomotive.model.CanalVenda.BALCAO
+            ORDER BY p.criadoEm DESC
+            """)
+    List<Pedido> findRecentesEcommerce(Pageable pageable);
 
     @EntityGraph(attributePaths = {"itens", "usuario"})
+    List<Pedido> findTop6ByOrderByCriadoEmDesc();
+
+    @EntityGraph(attributePaths = {"itens", "usuario", "vendedor"})
     @Query("""
             SELECT p FROM Pedido p
             JOIN p.usuario u
             WHERE (:status IS NULL OR p.status = :status)
+              AND (
+                  :canal IS NULL
+                  OR (:canal = guinacar.guinacarautomotive.model.CanalVenda.BALCAO AND p.canalVenda = guinacar.guinacarautomotive.model.CanalVenda.BALCAO)
+                  OR (:canal <> guinacar.guinacarautomotive.model.CanalVenda.BALCAO AND (p.canalVenda IS NULL OR p.canalVenda <> guinacar.guinacarautomotive.model.CanalVenda.BALCAO))
+              )
               AND (:apenasEnvios IS FALSE OR p.status IN (guinacar.guinacarautomotive.model.StatusPedido.CONFIRMADO, guinacar.guinacarautomotive.model.StatusPedido.EM_SEPARACAO))
               AND (
                   :busca IS NULL OR :busca = ''
                   OR CAST(p.id AS string) LIKE CONCAT('%', :busca, '%')
                   OR LOWER(u.nome) LIKE LOWER(CONCAT('%', :busca, '%'))
                   OR LOWER(u.email) LIKE LOWER(CONCAT('%', :busca, '%'))
+                  OR LOWER(COALESCE(p.clienteNomeAvulso, '')) LIKE LOWER(CONCAT('%', :busca, '%'))
+                  OR LOWER(COALESCE(p.numeroCupomFiscal, '')) LIKE LOWER(CONCAT('%', :busca, '%'))
                   OR LOWER(COALESCE(p.destinatario, '')) LIKE LOWER(CONCAT('%', :busca, '%'))
                   OR LOWER(COALESCE(p.codigoRastreio, '')) LIKE LOWER(CONCAT('%', :busca, '%'))
               )
             """)
     Page<Pedido> buscarAdmin(
             @Param("status") StatusPedido status,
+            @Param("canal") CanalVenda canal,
             @Param("apenasEnvios") boolean apenasEnvios,
             @Param("busca") String busca,
             Pageable pageable

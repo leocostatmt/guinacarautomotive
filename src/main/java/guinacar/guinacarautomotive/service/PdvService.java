@@ -4,8 +4,10 @@ import guinacar.guinacarautomotive.dto.common.PageResponse;
 import guinacar.guinacarautomotive.dto.pdv.CaixaSessaoResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvAuditLogResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvClienteResponse;
+import guinacar.guinacarautomotive.dto.pdv.PdvEstoqueDetalheResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvProdutoResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AbrirCaixaRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AjustarEstoquePdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.ClienteRapidoRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.DevolucaoPdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.FecharCaixaRequest;
@@ -16,6 +18,8 @@ import guinacar.guinacarautomotive.dto.pdv.PdvRequests.MovimentacaoCaixaRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.PagamentoPdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvVendaResponse;
 import guinacar.guinacarautomotive.dto.pedido.ItemPedidoResponse;
+import guinacar.guinacarautomotive.dto.produto.CompatibilidadeDTO;
+import guinacar.guinacarautomotive.dto.produto.ProdutoSpecDTO;
 import guinacar.guinacarautomotive.exception.RecursoNaoEncontradoException;
 import guinacar.guinacarautomotive.exception.RegraNegocioException;
 import guinacar.guinacarautomotive.model.CaixaMovimentacao;
@@ -263,6 +267,140 @@ public class PdvService {
         return encontrados.stream()
                 .map(p -> toPdvProduto(p, promos, false))
                 .toList();
+    }
+
+    // ==================== CONSULTA DETALHADA E GESTÃO DE ESTOQUE NO PDV ====================
+
+    @Transactional(readOnly = true)
+    public List<PdvEstoqueDetalheResponse> consultarEstoque(String query, String filtroRaw) {
+        String termo = query != null ? query.trim() : "";
+        String filtro = !isBlank(filtroRaw) ? filtroRaw.trim().toUpperCase() : "TODOS";
+        Map<Long, PromocaoService.PromocaoAplicada> promos = promocaoService.resolverPromocoesAtivas();
+
+        List<Produto> lista = produtoRepository.buscarEstoquePdv(termo, filtro, PageRequest.of(0, 40));
+        return lista.stream()
+                .map(p -> toEstoqueDetalhe(p, promos))
+                .toList();
+    }
+
+    @Transactional
+    public PdvEstoqueDetalheResponse ajustarEstoque(Long operadorId, Long produtoId, AjustarEstoquePdvRequest request) {
+        if (request == null || isBlank(request.tipo()) || request.quantidade() == null) {
+            throw new RegraNegocioException("Informe o tipo de ajuste (ENTRADA, SAIDA ou DEFINIR) e a quantidade.");
+        }
+        String tipo = request.tipo().trim().toUpperCase();
+        int qtd = request.quantidade();
+        if (("ENTRADA".equals(tipo) || "SAIDA".equals(tipo)) && qtd <= 0) {
+            throw new RegraNegocioException("A quantidade de entrada/saída deve ser maior que zero.");
+        }
+        if ("DEFINIR".equals(tipo) && qtd < 0) {
+            throw new RegraNegocioException("O estoque não pode ser negativo.");
+        }
+        String motivo = limpar(request.motivo(), 200);
+        if (motivo == null || motivo.length() < 3) {
+            throw new RegraNegocioException("Informe o motivo do ajuste de estoque (ex.: Chegada de mercadoria, Conferência).");
+        }
+
+        Produto produto = produtoRepository.findById(produtoId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Produto não encontrado."));
+        int anterior = produto.getStock() != null ? produto.getStock() : 0;
+        int novo = switch (tipo) {
+            case "ENTRADA" -> anterior + qtd;
+            case "SAIDA" -> {
+                if (anterior < qtd) {
+                    throw new RegraNegocioException("Saída (" + qtd + ") maior que o estoque atual (" + anterior + ").");
+                }
+                yield anterior - qtd;
+            }
+            case "DEFINIR" -> qtd;
+            default -> throw new RegraNegocioException("Tipo de ajuste inválido. Use ENTRADA, SAIDA ou DEFINIR.");
+        };
+
+        produto.setStock(novo);
+        Produto salvo = produtoRepository.save(produto);
+
+        Usuario operador = buscarUsuario(operadorId);
+        CaixaSessao sessaoAberta = caixaSessaoRepository
+                .findFirstByOperadorIdAndStatusOrderByAbertoEmDesc(operadorId, StatusCaixa.ABERTO)
+                .orElse(null);
+
+        registrarLog(sessaoAberta != null ? sessaoAberta.getId() : null, null, operador, "AJUSTE_ESTOQUE", null,
+                "Produto '" + salvo.getName() + "' (" + tipo + "): " + anterior + " un. -> " + novo + " un. · Motivo: " + motivo);
+
+        return toEstoqueDetalhe(salvo, promocaoService.resolverPromocoesAtivas());
+    }
+
+    @Transactional
+    public PdvEstoqueDetalheResponse alterarStatusProduto(Long operadorId, Long produtoId, boolean ativo) {
+        Produto produto = produtoRepository.findById(produtoId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Produto não encontrado."));
+        produto.setActive(ativo);
+        Produto salvo = produtoRepository.save(produto);
+
+        Usuario operador = buscarUsuario(operadorId);
+        CaixaSessao sessaoAberta = caixaSessaoRepository
+                .findFirstByOperadorIdAndStatusOrderByAbertoEmDesc(operadorId, StatusCaixa.ABERTO)
+                .orElse(null);
+
+        registrarLog(sessaoAberta != null ? sessaoAberta.getId() : null, null, operador, "PRODUTO_STATUS", null,
+                "Produto '" + salvo.getName() + "' marcado como " + (ativo ? "ATIVO" : "INATIVO") + " pelo PDV.");
+
+        return toEstoqueDetalhe(salvo, promocaoService.resolverPromocoesAtivas());
+    }
+
+    private PdvEstoqueDetalheResponse toEstoqueDetalhe(Produto p, Map<Long, PromocaoService.PromocaoAplicada> promos) {
+        PromocaoService.PromocaoAplicada promo = promos != null ? promos.get(p.getId()) : null;
+        BigDecimal precoFinal = promo != null ? promo.precoFinal() : p.getPrice();
+        BigDecimal precoOrig = promo != null ? promo.precoOriginal() : p.getPrice();
+        int stock = p.getStock() != null ? p.getStock() : 0;
+        String disponibilidade = !p.isActive()
+                ? "INATIVO"
+                : stock <= 0
+                ? "ESGOTADO"
+                : stock <= 5
+                ? "ESTOQUE_BAIXO"
+                : "DISPONIVEL";
+
+        List<ProdutoSpecDTO> specsDTO = p.getSpecs() != null
+                ? p.getSpecs().stream().map(s -> new ProdutoSpecDTO(s.getLabel(), s.getValue())).toList()
+                : List.of();
+
+        List<CompatibilidadeDTO> compatDTO = p.getCompatibilidades() != null
+                ? p.getCompatibilidades().stream()
+                .map(c -> new CompatibilidadeDTO(
+                        c.getModelo().getId(),
+                        c.getModelo().getMontadora().getName(),
+                        c.getModelo().getNome(),
+                        c.getAnoInicio(),
+                        c.getAnoFim(),
+                        c.getMotorizacao(),
+                        c.getVersao(),
+                        c.getObservacoesTecnicas()))
+                .toList()
+                : List.of();
+
+        return new PdvEstoqueDetalheResponse(
+                p.getId(),
+                p.getSlug(),
+                p.getSku(),
+                p.getCodigoBarras(),
+                p.getNcm(),
+                p.getName(),
+                p.getManufacturer(),
+                p.getCategory() != null ? p.getCategory().getName() : "Autopeças",
+                precoFinal,
+                precoOrig,
+                promo != null ? promo.descontoPercentual() : null,
+                promo != null ? promo.badge() : null,
+                p.getPrecoCusto(),
+                stock,
+                p.isActive(),
+                disponibilidade,
+                p.getImage(),
+                specsDTO,
+                compatDTO,
+                p.getAtualizadoEm()
+        );
     }
 
     // ==================== CONSULTA E CADASTRO RÁPIDO DE CLIENTES ====================

@@ -13,6 +13,7 @@ import guinacar.guinacarautomotive.dto.pedido.PedidoRequest;
 import guinacar.guinacarautomotive.dto.pedido.PedidoResponse;
 import guinacar.guinacarautomotive.exception.RecursoNaoEncontradoException;
 import guinacar.guinacarautomotive.exception.RegraNegocioException;
+import guinacar.guinacarautomotive.model.CanalVenda;
 import guinacar.guinacarautomotive.model.FormaPagamento;
 import guinacar.guinacarautomotive.model.ItemPedido;
 import guinacar.guinacarautomotive.model.Pedido;
@@ -264,7 +265,10 @@ public class PedidoService {
 
     @Transactional(readOnly = true)
     public List<PedidoResponse> listarPorUsuario(Long usuarioId) {
-        List<Pedido> pedidos = pedidoRepository.findByUsuarioIdOrderByCriadoEmDesc(usuarioId);
+        List<Pedido> pedidos = pedidoRepository.findByUsuarioIdOrderByCriadoEmDesc(usuarioId)
+                .stream()
+                .filter(p -> p.getCanalVenda() != CanalVenda.BALCAO)
+                .toList();
         Map<Long, List<PedidoEventoResponse>> eventosMap = pedidoEventoService.listarEmLote(pedidos);
         return pedidos.stream()
                 .map(p -> toResponse(p, eventosMap.getOrDefault(p.getId(), List.of())))

@@ -28,7 +28,7 @@ public class AdminExportController {
 
     @GetMapping("/{modulo}")
     public ResponseEntity<byte[]> exportar(
-            @PathVariable String modulo,
+            @PathVariable("modulo") String modulo,
             @RequestParam(defaultValue = "xlsx") String formato,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fim,

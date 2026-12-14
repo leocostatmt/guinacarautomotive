@@ -109,7 +109,7 @@ public class PdvController {
 
     @GetMapping("/produtos/{produtoId}")
     public ResponseEntity<PdvEstoqueDetalheResponse> obterDetalheProduto(
-            @PathVariable Long produtoId
+            @PathVariable("produtoId") Long produtoId
     ) {
         return ResponseEntity.ok(pdvService.obterDetalheProduto(produtoId));
     }
@@ -124,7 +124,7 @@ public class PdvController {
 
     @PatchMapping("/estoque/{produtoId}/ajustar")
     public ResponseEntity<PdvEstoqueDetalheResponse> ajustarEstoque(
-            @PathVariable Long produtoId,
+            @PathVariable("produtoId") Long produtoId,
             @RequestBody AjustarEstoquePdvRequest request,
             @AuthenticationPrincipal UserDetailsImpl operador
     ) {
@@ -133,7 +133,7 @@ public class PdvController {
 
     @PatchMapping("/estoque/{produtoId}/status")
     public ResponseEntity<PdvEstoqueDetalheResponse> alterarStatusProduto(
-            @PathVariable Long produtoId,
+            @PathVariable("produtoId") Long produtoId,
             @RequestBody AlterarStatusProdutoPdvRequest request,
             @AuthenticationPrincipal UserDetailsImpl operador
     ) {
@@ -176,20 +176,20 @@ public class PdvController {
     }
 
     @GetMapping("/vendas/{id}")
-    public ResponseEntity<PdvVendaResponse> obterVendaDetalhe(@PathVariable Long id) {
+    public ResponseEntity<PdvVendaResponse> obterVendaDetalhe(@PathVariable("id") Long id) {
         return ResponseEntity.ok(pdvService.obterVendaDetalhe(id));
     }
 
     @GetMapping("/caixa/{sessaoId}/vendas")
     public ResponseEntity<List<PdvVendaResponse>> listarVendasPorSessao(
-            @PathVariable Long sessaoId
+            @PathVariable("sessaoId") Long sessaoId
     ) {
         return ResponseEntity.ok(pdvService.listarVendasPorSessao(sessaoId));
     }
 
     @PostMapping("/vendas/{id}/cancelar")
     public ResponseEntity<PdvVendaResponse> cancelarVenda(
-            @PathVariable Long id,
+            @PathVariable("id") Long id,
             @RequestBody MotivoPdvRequest request,
             @AuthenticationPrincipal UserDetailsImpl operador
     ) {
@@ -198,7 +198,7 @@ public class PdvController {
 
     @PostMapping("/vendas/{id}/devolucao")
     public ResponseEntity<PdvVendaResponse> devolverOuTrocar(
-            @PathVariable Long id,
+            @PathVariable("id") Long id,
             @RequestBody DevolucaoPdvRequest request,
             @AuthenticationPrincipal UserDetailsImpl operador
     ) {
@@ -207,7 +207,7 @@ public class PdvController {
 
     @PostMapping("/vendas/{id}/reimpressao")
     public ResponseEntity<Void> registrarReimpressao(
-            @PathVariable Long id,
+            @PathVariable("id") Long id,
             @AuthenticationPrincipal UserDetailsImpl operador
     ) {
         pdvService.registrarReimpressaoCupom(operador.getId(), id);
@@ -242,7 +242,7 @@ public class PdvController {
 
     @PatchMapping("/orcamentos/{id}/cancelar")
     public ResponseEntity<OrcamentoPdvResponse> cancelarOrcamento(
-            @PathVariable Long id,
+            @PathVariable("id") Long id,
             @AuthenticationPrincipal UserDetailsImpl operador
     ) {
         return ResponseEntity.ok(pdvService.cancelarOrcamento(operador.getId(), id));
@@ -259,7 +259,7 @@ public class PdvController {
 
     @PostMapping("/retiradas-online/{pedidoId}/entregar")
     public ResponseEntity<Void> confirmarRetiradaOnline(
-            @PathVariable Long pedidoId,
+            @PathVariable("pedidoId") Long pedidoId,
             @RequestBody(required = false) Map<String, String> body,
             @AuthenticationPrincipal UserDetailsImpl operador
     ) {
@@ -276,7 +276,7 @@ public class PdvController {
     }
 
     @GetMapping("/pix/{paymentId}/status")
-    public ResponseEntity<Map<String, Object>> consultarStatusPixPdv(@PathVariable String paymentId) {
+    public ResponseEntity<Map<String, Object>> consultarStatusPixPdv(@PathVariable("paymentId") String paymentId) {
         return ResponseEntity.ok(pdvService.consultarStatusPixPdv(paymentId));
     }
 

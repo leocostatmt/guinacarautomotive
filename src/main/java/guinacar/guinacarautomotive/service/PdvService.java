@@ -386,11 +386,15 @@ public class PdvService {
                 : "DISPONIVEL";
 
         List<ProdutoSpecDTO> specsDTO = p.getSpecs() != null
-                ? p.getSpecs().stream().map(s -> new ProdutoSpecDTO(s.getLabel(), s.getValue())).toList()
+                ? p.getSpecs().stream()
+                .filter(s -> s != null)
+                .map(s -> new ProdutoSpecDTO(s.getLabel(), s.getValue()))
+                .toList()
                 : List.of();
 
         List<CompatibilidadeDTO> compatDTO = p.getCompatibilidades() != null
                 ? p.getCompatibilidades().stream()
+                .filter(c -> c != null && c.getModelo() != null && c.getModelo().getMontadora() != null)
                 .map(c -> new CompatibilidadeDTO(
                         c.getModelo().getId(),
                         c.getModelo().getMontadora().getName(),
@@ -403,8 +407,11 @@ public class PdvService {
                 .toList()
                 : List.of();
 
-        List<String> imagesDTO = (p.getImages() != null && !p.getImages().isEmpty())
-                ? List.copyOf(p.getImages())
+        List<String> galeriaLimpa = p.getImages() != null
+                ? p.getImages().stream().filter(u -> u != null && !u.isBlank()).toList()
+                : List.of();
+        List<String> imagesDTO = !galeriaLimpa.isEmpty()
+                ? galeriaLimpa
                 : (p.getImage() != null && !p.getImage().isBlank() ? List.of(p.getImage()) : List.of());
 
         BigDecimal precoCusto = p.getPrecoCusto();

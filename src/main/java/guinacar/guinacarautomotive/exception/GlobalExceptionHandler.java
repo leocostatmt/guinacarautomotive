@@ -10,9 +10,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -72,6 +75,21 @@ public class GlobalExceptionHandler {
         return construir(HttpStatus.CONFLICT,
                 "O estoque de um dos itens acabou de ser atualizado por outra compra. Tente finalizar novamente.",
                 request, null);
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponse> handleRotaNaoEncontrada(NoResourceFoundException ex, HttpServletRequest request) {
+        return construir(HttpStatus.NOT_FOUND, "Recurso ou rota não encontrada.", request, null);
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> handleMetodoNaoSuportado(HttpRequestMethodNotSupportedException ex, HttpServletRequest request) {
+        return construir(HttpStatus.METHOD_NOT_ALLOWED, "Método HTTP não suportado para esta rota.", request, null);
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleParametroInvalido(MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
+        return construir(HttpStatus.BAD_REQUEST, "Parâmetro inválido na requisição.", request, null);
     }
 
     @ExceptionHandler(Exception.class)

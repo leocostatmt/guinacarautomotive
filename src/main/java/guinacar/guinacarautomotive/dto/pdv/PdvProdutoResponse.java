@@ -1,0 +1,22 @@
+package guinacar.guinacarautomotive.dto.pdv;
+
+import java.math.BigDecimal;
+
+public record PdvProdutoResponse(
+        Long id,
+        String slug,
+        String sku,
+        String codigoBarras,
+        String ncm,
+        String name,
+        String manufacturer,
+        String categoryName,
+        BigDecimal price,
+        BigDecimal originalPrice,
+        Integer discountPercent,
+        String promoBadge,
+        Integer stock,
+        String image,
+        boolean exactMatch
+) {
+}

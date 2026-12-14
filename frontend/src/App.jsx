@@ -39,6 +39,8 @@ import AdminProducts from './pages/admin/AdminProducts'
 import AdminPromotions from './pages/admin/AdminPromotions'
 import AdminUsers from './pages/admin/AdminUsers'
 import AdminReports from './pages/admin/AdminReports'
+import AdminPdvAudit from './pages/admin/AdminPdvAudit'
+import PdvTerminal from './pages/pdv/PdvTerminal'
 import NotFound from './pages/NotFound'
 
 // Reseta a rolagem da página sempre que a rota muda
@@ -51,13 +53,16 @@ function ScrollReset() {
 }
 
 export default function App() {
+  const { pathname } = useLocation()
+  const isPdvFullscreen = pathname.startsWith('/pdv')
+
   return (
     <AuthProvider>
       <NotificationsProvider>
       <FavoritesProvider>
         <CartProvider>
           <ScrollReset />
-          <Navbar />
+          {!isPdvFullscreen && <Navbar />}
 
           <main>
             <Routes>
@@ -184,13 +189,29 @@ export default function App() {
                   </AdminRoute>
                 }
               />
+              <Route
+                path="/admin/pdv-auditoria"
+                element={
+                  <AdminRoute allowedRoles={['ADMIN']}>
+                    <AdminPdvAudit />
+                  </AdminRoute>
+                }
+              />
+              <Route
+                path="/pdv"
+                element={
+                  <AdminRoute allowedRoles={['ADMIN', 'FUNCIONARIO']}>
+                    <PdvTerminal />
+                  </AdminRoute>
+                }
+              />
 
               <Route path="*" element={<NotFound />} />
             </Routes>
           </main>
 
-          <Footer />
-          <ScrollToTop />
+          {!isPdvFullscreen && <Footer />}
+          {!isPdvFullscreen && <ScrollToTop />}
 
           <Toaster
             position="bottom-right"

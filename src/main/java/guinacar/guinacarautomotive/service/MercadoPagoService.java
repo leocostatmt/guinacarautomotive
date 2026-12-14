@@ -192,6 +192,7 @@ public class MercadoPagoService {
                 pedido.setParcelas(1);
                 pedido.setPagamentoExpiraEm(LocalDateTime.now().plusDays(3));
             }
+            default -> throw new RegraNegocioException("Esta forma de pagamento é exclusiva para vendas presenciais no balcão.");
         }
 
         Map<String, Object> mpResponse = criarPagamentoApi(body, "gc-" + pedido.getId() + "-" + pedido.getCodigoTransacao());

@@ -8,6 +8,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
@@ -36,7 +37,13 @@ import java.util.List;
  * estoque em tempo real do módulo de Pedidos (próxima etapa).
  */
 @Entity
-@Table(name = "produtos")
+@Table(
+        name = "produtos",
+        indexes = {
+                @Index(name = "idx_produtos_codigo_barras", columnList = "codigo_barras"),
+                @Index(name = "idx_produtos_sku", columnList = "sku")
+        }
+)
 public class Produto {
 
     @Id
@@ -51,6 +58,18 @@ public class Produto {
 
     @Column(nullable = false, length = 100)
     private String manufacturer;
+
+    @Column(unique = true, length = 60)
+    private String sku;
+
+    @Column(name = "codigo_barras", length = 32)
+    private String codigoBarras;
+
+    @Column(length = 10)
+    private String ncm;
+
+    @Column(name = "preco_custo", precision = 10, scale = 2)
+    private BigDecimal precoCusto;
 
     @Column(columnDefinition = "TEXT")
     private String description;
@@ -279,4 +298,13 @@ public class Produto {
     public LocalDateTime getAtualizadoEm() {
         return atualizadoEm;
     }
+
+    public String getSku() { return sku; }
+    public void setSku(String sku) { this.sku = sku; }
+    public String getCodigoBarras() { return codigoBarras; }
+    public void setCodigoBarras(String codigoBarras) { this.codigoBarras = codigoBarras; }
+    public String getNcm() { return ncm; }
+    public void setNcm(String ncm) { this.ncm = ncm; }
+    public BigDecimal getPrecoCusto() { return precoCusto; }
+    public void setPrecoCusto(BigDecimal precoCusto) { this.precoCusto = precoCusto; }
 }

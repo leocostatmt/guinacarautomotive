@@ -1,0 +1,41 @@
+package guinacar.guinacarautomotive.dto.pdv;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+public record PdvRequests() {
+
+    public record AbrirCaixaRequest(BigDecimal saldoInicial, String observacao) {}
+
+    public record MovimentacaoCaixaRequest(String tipo, BigDecimal valor, String motivo) {}
+
+    public record FecharCaixaRequest(BigDecimal saldoInformado, String observacao) {}
+
+    public record ClienteRapidoRequest(String nome, String cpf, String telefone, String email) {}
+
+    public record ItemVendaPdvRequest(Long produtoId, String produtoSlug, Integer quantidade) {}
+
+    public record PagamentoPdvRequest(String forma, BigDecimal valor, Integer parcelas, String nsu) {}
+
+    public record FinalizarVendaPdvRequest(
+            List<ItemVendaPdvRequest> itens,
+            Long clienteId,
+            String clienteNomeAvulso,
+            String cpfNota,
+            BigDecimal descontoValor,
+            BigDecimal descontoPercentual,
+            List<PagamentoPdvRequest> pagamentos,
+            BigDecimal valorRecebidoDinheiro,
+            String observacao
+    ) {}
+
+    public record MotivoPdvRequest(String motivo) {}
+
+    public record ItemDevolucaoPdvRequest(String produtoSlug, Integer quantidade) {}
+
+    public record DevolucaoPdvRequest(
+            String motivo,
+            List<ItemDevolucaoPdvRequest> itens,
+            boolean estornarEmDinheiro
+    ) {}
+}

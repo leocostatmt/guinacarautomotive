@@ -1,0 +1,945 @@
+package guinacar.guinacarautomotive.service;
+
+import guinacar.guinacarautomotive.dto.common.PageResponse;
+import guinacar.guinacarautomotive.dto.pdv.CaixaSessaoResponse;
+import guinacar.guinacarautomotive.dto.pdv.PdvAuditLogResponse;
+import guinacar.guinacarautomotive.dto.pdv.PdvClienteResponse;
+import guinacar.guinacarautomotive.dto.pdv.PdvProdutoResponse;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AbrirCaixaRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.ClienteRapidoRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.DevolucaoPdvRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.FecharCaixaRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.FinalizarVendaPdvRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.ItemDevolucaoPdvRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.ItemVendaPdvRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.MovimentacaoCaixaRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.PagamentoPdvRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvVendaResponse;
+import guinacar.guinacarautomotive.dto.pedido.ItemPedidoResponse;
+import guinacar.guinacarautomotive.exception.RecursoNaoEncontradoException;
+import guinacar.guinacarautomotive.exception.RegraNegocioException;
+import guinacar.guinacarautomotive.model.CaixaMovimentacao;
+import guinacar.guinacarautomotive.model.CaixaSessao;
+import guinacar.guinacarautomotive.model.CanalVenda;
+import guinacar.guinacarautomotive.model.FormaPagamento;
+import guinacar.guinacarautomotive.model.ItemPedido;
+import guinacar.guinacarautomotive.model.PdvAuditLog;
+import guinacar.guinacarautomotive.model.Pedido;
+import guinacar.guinacarautomotive.model.Produto;
+import guinacar.guinacarautomotive.model.Role;
+import guinacar.guinacarautomotive.model.StatusCaixa;
+import guinacar.guinacarautomotive.model.StatusPagamento;
+import guinacar.guinacarautomotive.model.StatusPedido;
+import guinacar.guinacarautomotive.model.TipoEntrega;
+import guinacar.guinacarautomotive.model.TipoMovimentacaoCaixa;
+import guinacar.guinacarautomotive.model.Usuario;
+import guinacar.guinacarautomotive.repository.CaixaMovimentacaoRepository;
+import guinacar.guinacarautomotive.repository.CaixaSessaoRepository;
+import guinacar.guinacarautomotive.repository.PdvAuditLogRepository;
+import guinacar.guinacarautomotive.repository.PedidoRepository;
+import guinacar.guinacarautomotive.repository.ProdutoRepository;
+import guinacar.guinacarautomotive.repository.UsuarioRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.text.NumberFormat;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+@Service
+public class PdvService {
+
+    private static final String CONSUMIDOR_FINAL_EMAIL = "consumidor.final@guinacar.com.br";
+    private static final BigDecimal MAX_DESCONTO_FUNCIONARIO_PCT = new BigDecimal("5.00");
+    private static final BigDecimal MAX_DESCONTO_ADMIN_PCT = new BigDecimal("90.00");
+    private static final BigDecimal CEM = new BigDecimal("100");
+    private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
+
+    private final CaixaSessaoRepository caixaSessaoRepository;
+    private final CaixaMovimentacaoRepository caixaMovimentacaoRepository;
+    private final PdvAuditLogRepository pdvAuditLogRepository;
+    private final ProdutoRepository produtoRepository;
+    private final PedidoRepository pedidoRepository;
+    private final UsuarioRepository usuarioRepository;
+    private final PromocaoService promocaoService;
+    private final PedidoEventoService pedidoEventoService;
+    private final NotificacaoService notificacaoService;
+    private final PasswordEncoder passwordEncoder;
+    private final CpfValidator cpfValidator;
+
+    public PdvService(CaixaSessaoRepository caixaSessaoRepository,
+                      CaixaMovimentacaoRepository caixaMovimentacaoRepository,
+                      PdvAuditLogRepository pdvAuditLogRepository,
+                      ProdutoRepository produtoRepository,
+                      PedidoRepository pedidoRepository,
+                      UsuarioRepository usuarioRepository,
+                      PromocaoService promocaoService,
+                      PedidoEventoService pedidoEventoService,
+                      NotificacaoService notificacaoService,
+                      PasswordEncoder passwordEncoder,
+                      CpfValidator cpfValidator) {
+        this.caixaSessaoRepository = caixaSessaoRepository;
+        this.caixaMovimentacaoRepository = caixaMovimentacaoRepository;
+        this.pdvAuditLogRepository = pdvAuditLogRepository;
+        this.produtoRepository = produtoRepository;
+        this.pedidoRepository = pedidoRepository;
+        this.usuarioRepository = usuarioRepository;
+        this.promocaoService = promocaoService;
+        this.pedidoEventoService = pedidoEventoService;
+        this.notificacaoService = notificacaoService;
+        this.passwordEncoder = passwordEncoder;
+        this.cpfValidator = cpfValidator;
+    }
+
+    // ==================== GESTÃO DE CAIXA ====================
+
+    @Transactional(readOnly = true)
+    public CaixaSessaoResponse obterCaixaAberto(Long operadorId) {
+        return caixaSessaoRepository
+                .findFirstByOperadorIdAndStatusOrderByAbertoEmDesc(operadorId, StatusCaixa.ABERTO)
+                .map(this::toCaixaResponse)
+                .orElse(null);
+    }
+
+    @Transactional
+    public CaixaSessaoResponse abrirCaixa(Long operadorId, AbrirCaixaRequest request) {
+        Usuario operador = buscarUsuario(operadorId);
+        Optional<CaixaSessao> jaAberto = caixaSessaoRepository
+                .findFirstByOperadorIdAndStatusOrderByAbertoEmDesc(operadorId, StatusCaixa.ABERTO);
+        if (jaAberto.isPresent()) {
+            throw new RegraNegocioException("Você já possui o caixa #" + jaAberto.get().getId() + " aberto.");
+        }
+
+        BigDecimal saldoInicial = request != null && request.saldoInicial() != null
+                ? request.saldoInicial().setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        if (saldoInicial.compareTo(BigDecimal.ZERO) < 0) {
+            throw new RegraNegocioException("O fundo de troco inicial não pode ser negativo.");
+        }
+
+        CaixaSessao sessao = new CaixaSessao();
+        sessao.setOperador(operador);
+        sessao.setStatus(StatusCaixa.ABERTO);
+        sessao.setSaldoInicial(saldoInicial);
+        sessao.setObservacaoAbertura(limpar(request != null ? request.observacao() : null, 300));
+        sessao.recalcularSaldoEsperadoDinheiro();
+
+        CaixaSessao salva = caixaSessaoRepository.save(sessao);
+        registrarLog(salva.getId(), null, operador, "ABERTURA_CAIXA", saldoInicial,
+                "Caixa #" + salva.getId() + " aberto com fundo de troco de " + fmtBrl(saldoInicial)
+                        + (salva.getObservacaoAbertura() != null ? " · Obs: " + salva.getObservacaoAbertura() : ""));
+        return toCaixaResponse(salva);
+    }
+
+    @Transactional
+    public CaixaSessaoResponse registrarMovimentacao(Long operadorId, MovimentacaoCaixaRequest request) {
+        if (request == null || isBlank(request.tipo()) || request.valor() == null) {
+            throw new RegraNegocioException("Informe tipo, valor e motivo da movimentação.");
+        }
+        TipoMovimentacaoCaixa tipo;
+        try {
+            tipo = TipoMovimentacaoCaixa.valueOf(request.tipo().trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new RegraNegocioException("Tipo de movimentação inválido. Use SANGRIA ou SUPRIMENTO.");
+        }
+
+        BigDecimal valor = request.valor().setScale(2, RoundingMode.HALF_UP);
+        if (valor.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new RegraNegocioException("O valor da movimentação deve ser maior que zero.");
+        }
+        String motivo = limpar(request.motivo(), 300);
+        if (motivo == null || motivo.length() < 3) {
+            throw new RegraNegocioException("Informe o motivo da " + (tipo == TipoMovimentacaoCaixa.SANGRIA ? "sangria" : "suprimento") + ".");
+        }
+
+        Usuario operador = buscarUsuario(operadorId);
+        CaixaSessao sessao = exigirCaixaAberto(operadorId);
+
+        if (tipo == TipoMovimentacaoCaixa.SANGRIA) {
+            sessao.recalcularSaldoEsperadoDinheiro();
+            if (valor.compareTo(sessao.getSaldoEsperadoDinheiro()) > 0) {
+                throw new RegraNegocioException(
+                        "Sangria (" + fmtBrl(valor) + ") excede o saldo atual em dinheiro na gaveta ("
+                                + fmtBrl(sessao.getSaldoEsperadoDinheiro()) + ").");
+            }
+            sessao.setTotalSangrias(sessao.getTotalSangrias().add(valor));
+        } else {
+            sessao.setTotalSuprimentos(sessao.getTotalSuprimentos().add(valor));
+        }
+        sessao.recalcularSaldoEsperadoDinheiro();
+        caixaSessaoRepository.save(sessao);
+
+        CaixaMovimentacao mov = new CaixaMovimentacao();
+        mov.setSessaoCaixa(sessao);
+        mov.setTipo(tipo);
+        mov.setValor(valor);
+        mov.setMotivo(motivo);
+        mov.setOperador(operador);
+        caixaMovimentacaoRepository.save(mov);
+
+        registrarLog(sessao.getId(), null, operador, tipo.name(), valor,
+                (tipo == TipoMovimentacaoCaixa.SANGRIA ? "Sangria" : "Suprimento") + " de " + fmtBrl(valor) + " · Motivo: " + motivo);
+
+        return toCaixaResponse(sessao);
+    }
+
+    @Transactional
+    public CaixaSessaoResponse fecharCaixa(Long operadorId, FecharCaixaRequest request) {
+        if (request == null || request.saldoInformado() == null) {
+            throw new RegraNegocioException("Informe o saldo em dinheiro conferido na gaveta para fechar o caixa.");
+        }
+        BigDecimal informado = request.saldoInformado().setScale(2, RoundingMode.HALF_UP);
+        if (informado.compareTo(BigDecimal.ZERO) < 0) {
+            throw new RegraNegocioException("O saldo conferido não pode ser negativo.");
+        }
+
+        Usuario operador = buscarUsuario(operadorId);
+        CaixaSessao sessao = exigirCaixaAberto(operadorId);
+        sessao.recalcularSaldoEsperadoDinheiro();
+
+        BigDecimal diferenca = informado.subtract(sessao.getSaldoEsperadoDinheiro()).setScale(2, RoundingMode.HALF_UP);
+        sessao.setSaldoInformadoFechamento(informado);
+        sessao.setDiferencaFechamento(diferenca);
+        sessao.setObservacaoFechamento(limpar(request.observacao(), 400));
+        sessao.setStatus(StatusCaixa.FECHADO);
+        sessao.setFechadoEm(LocalDateTime.now());
+        sessao.setFechadoPor(operador);
+
+        CaixaSessao fechada = caixaSessaoRepository.save(sessao);
+        String resumoDif = diferenca.compareTo(BigDecimal.ZERO) == 0
+                ? "Caixa bateu exato"
+                : (diferenca.compareTo(BigDecimal.ZERO) > 0
+                ? "Sobra de " + fmtBrl(diferenca)
+                : "Falta de " + fmtBrl(diferenca.abs()));
+
+        registrarLog(fechada.getId(), null, operador, "FECHAMENTO_CAIXA", fechada.getTotalVendidoBruto(),
+                "Caixa #" + fechada.getId() + " fechado · Vendido: " + fmtBrl(fechada.getTotalVendidoBruto())
+                        + " · Gaveta esperada: " + fmtBrl(fechada.getSaldoEsperadoDinheiro())
+                        + " · Conferida: " + fmtBrl(informado) + " (" + resumoDif + ")");
+
+        return toCaixaResponse(fechada);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CaixaSessaoResponse> listarHistoricoCaixas(Long operadorId, boolean isAdmin) {
+        List<CaixaSessao> lista = isAdmin
+                ? caixaSessaoRepository.findTop30ByOrderByAbertoEmDesc()
+                : caixaSessaoRepository.findTop20ByOperadorIdOrderByAbertoEmDesc(operadorId);
+        return lista.stream().map(this::toCaixaResponse).toList();
+    }
+
+    // ==================== BUSCA RÁPIDA DE PRODUTOS (EAN / SKU / TEXTO) ====================
+
+    @Transactional(readOnly = true)
+    public List<PdvProdutoResponse> buscarProdutos(String query) {
+        String termo = query != null ? query.trim() : "";
+        Map<Long, PromocaoService.PromocaoAplicada> promos = promocaoService.resolverPromocoesAtivas();
+
+        if (!termo.isEmpty()) {
+            Optional<Produto> porBarras = produtoRepository.findFirstByCodigoBarrasIgnoreCaseAndActiveTrue(termo);
+            if (porBarras.isPresent()) {
+                return List.of(toPdvProduto(porBarras.get(), promos, true));
+            }
+            Optional<Produto> porSku = produtoRepository.findFirstBySkuIgnoreCaseAndActiveTrue(termo);
+            if (porSku.isPresent()) {
+                return List.of(toPdvProduto(porSku.get(), promos, true));
+            }
+        }
+
+        List<Produto> encontrados = produtoRepository.buscarPdv(termo, PageRequest.of(0, 20));
+        return encontrados.stream()
+                .map(p -> toPdvProduto(p, promos, false))
+                .toList();
+    }
+
+    // ==================== CONSULTA E CADASTRO RÁPIDO DE CLIENTES ====================
+
+    @Transactional(readOnly = true)
+    public List<PdvClienteResponse> buscarClientes(String query) {
+        String termo = query != null ? query.trim() : "";
+        return usuarioRepository.buscarClientesPdv(termo, PageRequest.of(0, 15))
+                .stream()
+                .map(u -> new PdvClienteResponse(u.getId(), u.getNome(), u.getEmail(), u.getCpf(), u.getTelefone()))
+                .toList();
+    }
+
+    @Transactional
+    public PdvClienteResponse cadastrarClienteRapido(Long operadorId, ClienteRapidoRequest request) {
+        if (request == null || isBlank(request.nome()) || request.nome().trim().length() < 3) {
+            throw new RegraNegocioException("Informe o nome completo do cliente.");
+        }
+        String cpfLimpo = request.cpf() != null ? request.cpf().replaceAll("\\D", "") : "";
+        cpfValidator.validarOuLancar(cpfLimpo);
+        if (usuarioRepository.existsByCpf(cpfLimpo)) {
+            throw new RegraNegocioException("Já existe um cliente cadastrado com este CPF. Use a busca para selecioná-lo.");
+        }
+
+        String email = !isBlank(request.email())
+                ? request.email().trim().toLowerCase()
+                : "cliente." + cpfLimpo + "@balcao.guinacar.com.br";
+        if (usuarioRepository.existsByEmailIgnoreCase(email)) {
+            throw new RegraNegocioException("Já existe um cadastro com o e-mail informado.");
+        }
+
+        String telefone = request.telefone() != null ? request.telefone().replaceAll("\\D", "") : "11999999999";
+        if (telefone.length() < 10) {
+            telefone = "11999999999";
+        }
+
+        Usuario novo = new Usuario();
+        novo.setNome(request.nome().trim());
+        novo.setCpf(cpfLimpo);
+        novo.setEmail(email);
+        novo.setTelefone(telefone);
+        novo.setRole(Role.USER);
+        novo.setAtivo(true);
+        novo.setSenha(passwordEncoder.encode("GcPdv@" + UUID.randomUUID().toString().substring(0, 10)));
+        Usuario salvo = usuarioRepository.save(novo);
+
+        Usuario operador = buscarUsuario(operadorId);
+        CaixaSessao sessao = caixaSessaoRepository
+                .findFirstByOperadorIdAndStatusOrderByAbertoEmDesc(operadorId, StatusCaixa.ABERTO)
+                .orElse(null);
+
+        registrarLog(sessao != null ? sessao.getId() : null, null, operador, "CLIENTE_CADASTRADO", null,
+                "Cadastro rápido no balcão: " + salvo.getNome() + " (CPF " + formatarCpf(cpfLimpo) + ")");
+
+        return new PdvClienteResponse(salvo.getId(), salvo.getNome(), salvo.getEmail(), salvo.getCpf(), salvo.getTelefone());
+    }
+
+    // ==================== FINALIZAR VENDA DE BALCÃO ====================
+
+    @Transactional
+    public PdvVendaResponse finalizarVenda(Long operadorId, FinalizarVendaPdvRequest request) {
+        if (request == null || request.itens() == null || request.itens().isEmpty()) {
+            throw new RegraNegocioException("Adicione ao menos uma peça para finalizar a venda.");
+        }
+        if (request.pagamentos() == null || request.pagamentos().isEmpty()) {
+            throw new RegraNegocioException("Informe ao menos uma forma de pagamento.");
+        }
+
+        Usuario operador = buscarUsuario(operadorId);
+        CaixaSessao sessao = exigirCaixaAberto(operadorId);
+        boolean isAdmin = operador.getRole() == Role.ADMIN;
+
+        // Consolida quantidades por produto
+        Map<String, Integer> qtdPorSlug = new LinkedHashMap<>();
+        for (ItemVendaPdvRequest itemReq : request.itens()) {
+            if (itemReq == null || itemReq.quantidade() == null || itemReq.quantidade() <= 0) {
+                throw new RegraNegocioException("Quantidade inválida nos itens da venda.");
+            }
+            Produto prod = resolverProdutoItem(itemReq);
+            qtdPorSlug.merge(prod.getSlug(), itemReq.quantidade(), Integer::sum);
+        }
+
+        Map<Long, PromocaoService.PromocaoAplicada> promosAtivas = promocaoService.resolverPromocoesAtivas();
+        BigDecimal subtotal = BigDecimal.ZERO;
+        Pedido pedido = new Pedido();
+        pedido.setCanalVenda(CanalVenda.BALCAO);
+        pedido.setVendedor(operador);
+        pedido.setSessaoCaixa(sessao);
+
+        for (Map.Entry<String, Integer> entry : qtdPorSlug.entrySet()) {
+            Produto produto = produtoRepository.findBySlug(entry.getKey())
+                    .orElseThrow(() -> new RecursoNaoEncontradoException("Produto não encontrado: " + entry.getKey()));
+            int qtd = entry.getValue();
+
+            if (!produto.isActive()) {
+                throw new RegraNegocioException("O produto '" + produto.getName() + "' está inativo.");
+            }
+            int estoqueAtual = produto.getStock() != null ? produto.getStock() : 0;
+            if (estoqueAtual < qtd) {
+                throw new RegraNegocioException(
+                        "Estoque insuficiente para '" + produto.getName() + "'. Disponível: " + estoqueAtual + " un.");
+            }
+
+            PromocaoService.PromocaoAplicada promo = promosAtivas.get(produto.getId());
+            BigDecimal precoUnit = (promo != null ? promo.precoFinal() : produto.getPrice())
+                    .setScale(2, RoundingMode.HALF_UP);
+
+            // Baixa atômica no mesmo estoque do e-commerce (protegida por @Version)
+            produto.setStock(estoqueAtual - qtd);
+            produtoRepository.save(produto);
+
+            subtotal = subtotal.add(precoUnit.multiply(BigDecimal.valueOf(qtd)));
+
+            ItemPedido item = new ItemPedido();
+            item.setProdutoSlug(produto.getSlug());
+            item.setNome(produto.getName());
+            item.setImagem(produto.getImage());
+            item.setQuantidade(qtd);
+            item.setPrecoUnitario(precoUnit);
+            pedido.adicionarItem(item);
+        }
+
+        subtotal = subtotal.setScale(2, RoundingMode.HALF_UP);
+
+        // Cálculo e trava de desconto (FUNCIONARIO até 5%, ADMIN até 90%)
+        BigDecimal desconto = BigDecimal.ZERO;
+        if (request.descontoValor() != null && request.descontoValor().compareTo(BigDecimal.ZERO) > 0) {
+            desconto = request.descontoValor().setScale(2, RoundingMode.HALF_UP);
+        } else if (request.descontoPercentual() != null && request.descontoPercentual().compareTo(BigDecimal.ZERO) > 0) {
+            desconto = subtotal.multiply(request.descontoPercentual())
+                    .divide(CEM, 2, RoundingMode.HALF_UP);
+        }
+
+        if (desconto.compareTo(BigDecimal.ZERO) > 0 && subtotal.compareTo(BigDecimal.ZERO) > 0) {
+            BigDecimal pctReal = desconto.multiply(CEM).divide(subtotal, 2, RoundingMode.HALF_UP);
+            BigDecimal limite = isAdmin ? MAX_DESCONTO_ADMIN_PCT : MAX_DESCONTO_FUNCIONARIO_PCT;
+            if (pctReal.compareTo(limite) > 0) {
+                throw new RegraNegocioException(
+                        isAdmin
+                                ? "O desconto máximo permitido é de 90%."
+                                : "Funcionários podem conceder até 5% de desconto no balcão. Para descontos maiores, solicite ao ADMIN.");
+            }
+        }
+        if (desconto.compareTo(subtotal) > 0) {
+            desconto = subtotal;
+        }
+
+        BigDecimal totalFinal = subtotal.subtract(desconto).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+
+        // Valida pagamentos (simples ou misto)
+        BigDecimal somaDinheiro = BigDecimal.ZERO;
+        BigDecimal somaPix = BigDecimal.ZERO;
+        BigDecimal somaDebito = BigDecimal.ZERO;
+        BigDecimal somaCredito = BigDecimal.ZERO;
+        BigDecimal somaTotalPagamentos = BigDecimal.ZERO;
+        int parcelasCartao = 1;
+        List<String> formasUsadas = new ArrayList<>();
+        List<String> detalhesPartes = new ArrayList<>();
+
+        for (PagamentoPdvRequest pag : request.pagamentos()) {
+            if (pag == null || isBlank(pag.forma()) || pag.valor() == null || pag.valor().compareTo(BigDecimal.ZERO) <= 0) {
+                continue;
+            }
+            BigDecimal val = pag.valor().setScale(2, RoundingMode.HALF_UP);
+            FormaPagamento fp = parseFormaPdv(pag.forma());
+            somaTotalPagamentos = somaTotalPagamentos.add(val);
+            if (!formasUsadas.contains(fp.name())) {
+                formasUsadas.add(fp.name());
+            }
+
+            switch (fp) {
+                case DINHEIRO -> {
+                    somaDinheiro = somaDinheiro.add(val);
+                    detalhesPartes.add("Dinheiro: " + fmtBrl(val));
+                }
+                case PIX -> {
+                    somaPix = somaPix.add(val);
+                    detalhesPartes.add("PIX: " + fmtBrl(val));
+                }
+                case CARTAO_DEBITO -> {
+                    somaDebito = somaDebito.add(val);
+                    detalhesPartes.add("Débito: " + fmtBrl(val) + (!isBlank(pag.nsu()) ? " (NSU " + pag.nsu().trim() + ")" : ""));
+                }
+                case CARTAO_CREDITO -> {
+                    somaCredito = somaCredito.add(val);
+                    int parc = pag.parcelas() != null && pag.parcelas() >= 1 && pag.parcelas() <= 12 ? pag.parcelas() : 1;
+                    parcelasCartao = Math.max(parcelasCartao, parc);
+                    detalhesPartes.add("Crédito " + parc + "x: " + fmtBrl(val) + (!isBlank(pag.nsu()) ? " (NSU " + pag.nsu().trim() + ")" : ""));
+                }
+                default -> throw new RegraNegocioException("Forma de pagamento não permitida no PDV: " + pag.forma());
+            }
+        }
+
+        if (formasUsadas.isEmpty()) {
+            throw new RegraNegocioException("Informe o valor do pagamento.");
+        }
+        if (somaTotalPagamentos.add(new BigDecimal("0.02")).compareTo(totalFinal) < 0) {
+            throw new RegraNegocioException(
+                    "Valor pago (" + fmtBrl(somaTotalPagamentos) + ") é menor que o total da venda (" + fmtBrl(totalFinal) + ").");
+        }
+
+        BigDecimal valorRecebido = request.valorRecebidoDinheiro() != null
+                && request.valorRecebidoDinheiro().compareTo(somaTotalPagamentos) > 0
+                ? request.valorRecebidoDinheiro().setScale(2, RoundingMode.HALF_UP)
+                : somaTotalPagamentos;
+        BigDecimal troco = valorRecebido.subtract(totalFinal).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+        if (troco.compareTo(BigDecimal.ZERO) > 0 && somaDinheiro.compareTo(BigDecimal.ZERO) == 0) {
+            throw new RegraNegocioException("Só é possível gerar troco quando houver pagamento em Dinheiro.");
+        }
+
+        // Dinheiro líquido que efetivamente entra na gaveta
+        BigDecimal dinheiroLiquidoGaveta = somaDinheiro.subtract(troco).max(BigDecimal.ZERO);
+
+        // Cliente vinculado ou Consumidor Final
+        Usuario clienteVinculado = resolverClienteVenda(request.clienteId());
+        String nomeClienteFinal = !isBlank(request.clienteNomeAvulso())
+                ? request.clienteNomeAvulso().trim()
+                : clienteVinculado.getNome();
+        String cpfNota = !isBlank(request.cpfNota())
+                ? request.cpfNota().replaceAll("\\D", "")
+                : (!CONSUMIDOR_FINAL_EMAIL.equalsIgnoreCase(clienteVinculado.getEmail()) ? clienteVinculado.getCpf() : null);
+
+        FormaPagamento formaPrincipal = formasUsadas.size() > 1
+                ? FormaPagamento.MISTO
+                : FormaPagamento.valueOf(formasUsadas.get(0));
+
+        LocalDateTime agora = LocalDateTime.now();
+        pedido.setUsuario(clienteVinculado);
+        pedido.setClienteNomeAvulso(limpar(nomeClienteFinal, 150));
+        pedido.setCpfNota(limpar(cpfNota, 18));
+        pedido.setDestinatario(limpar(nomeClienteFinal, 150));
+        pedido.setTipoEntrega(TipoEntrega.RETIRADA);
+        pedido.setPrazoEntrega("Retirada imediata no balcão");
+        pedido.setSubtotal(subtotal);
+        pedido.setFrete(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+        pedido.setDesconto(desconto);
+        pedido.setDescontoCupom(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+        pedido.setTotal(totalFinal);
+        pedido.setFormaPagamento(formaPrincipal);
+        pedido.setParcelas(parcelasCartao);
+        pedido.setStatusPagamento(StatusPagamento.APROVADO);
+        pedido.setStatus(StatusPedido.ENTREGUE);
+        pedido.setGatewayPagamento("PDV_BALCAO");
+        pedido.setCodigoTransacao("PDV-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
+        pedido.setPagoEm(agora);
+        pedido.setEntregueEm(agora);
+        pedido.setValorRecebido(valorRecebido);
+        pedido.setTroco(troco);
+        pedido.setDetalhesPagamentoPdv(limpar(String.join(" | ", detalhesPartes), 400));
+        pedido.setObservacaoPdv(limpar(request.observacao(), 400));
+
+        Pedido salvo = pedidoRepository.saveAndFlush(pedido);
+        String numeroCupom = String.format("PDV-%d-%05d", LocalDate.now().getYear(), salvo.getId());
+        salvo.setNumeroCupomFiscal(numeroCupom);
+        salvo = pedidoRepository.save(salvo);
+
+        // Atualiza totais da sessão de caixa
+        sessao.setTotalVendasDinheiro(sessao.getTotalVendasDinheiro().add(dinheiroLiquidoGaveta));
+        sessao.setTotalVendasPix(sessao.getTotalVendasPix().add(somaPix));
+        sessao.setTotalVendasDebito(sessao.getTotalVendasDebito().add(somaDebito));
+        sessao.setTotalVendasCredito(sessao.getTotalVendasCredito().add(somaCredito));
+        sessao.setQuantidadeVendas(sessao.getQuantidadeVendas() + 1);
+        sessao.recalcularSaldoEsperadoDinheiro();
+        caixaSessaoRepository.save(sessao);
+
+        // Eventos + Logs de auditoria + Notificação (se cliente real vinculado)
+        pedidoEventoService.registrar(salvo, StatusPedido.ENTREGUE, "Venda de balcão concluída",
+                "Cupom " + numeroCupom + " · Atendido por " + operador.getNome() + " · " + salvo.getDetalhesPagamentoPdv());
+
+        registrarLog(sessao.getId(), salvo.getId(), operador, "VENDA_FINALIZADA", totalFinal,
+                "Cupom " + numeroCupom + " · Cliente: " + nomeClienteFinal
+                        + " · " + salvo.getItens().size() + " item(ns) · " + salvo.getDetalhesPagamentoPdv()
+                        + (desconto.compareTo(BigDecimal.ZERO) > 0 ? " · Desconto: " + fmtBrl(desconto) : ""));
+
+        if (desconto.compareTo(BigDecimal.ZERO) > 0) {
+            registrarLog(sessao.getId(), salvo.getId(), operador, "DESCONTO_APLICADO", desconto,
+                    "Desconto de " + fmtBrl(desconto) + " concedido na venda #" + salvo.getId()
+                            + " (Subtotal " + fmtBrl(subtotal) + " → Total " + fmtBrl(totalFinal) + ")");
+        }
+
+        if (!CONSUMIDOR_FINAL_EMAIL.equalsIgnoreCase(clienteVinculado.getEmail())) {
+            notificacaoService.notificarStatusPedido(
+                    salvo,
+                    "Compra no balcão registrada — Cupom " + numeroCupom,
+                    "Obrigado pela visita na GuinaCar! Total: " + fmtBrl(totalFinal) + " (" + salvo.getDetalhesPagamentoPdv() + ")."
+            );
+        }
+
+        return toVendaResponse(salvo);
+    }
+
+    // ==================== LISTAR VENDAS DO TURNO / CANCELAR / TROCA-DEVOLUÇÃO ====================
+
+    @Transactional(readOnly = true)
+    public List<PdvVendaResponse> listarVendasSessaoAtual(Long operadorId) {
+        Optional<CaixaSessao> aberta = caixaSessaoRepository
+                .findFirstByOperadorIdAndStatusOrderByAbertoEmDesc(operadorId, StatusCaixa.ABERTO);
+        if (aberta.isEmpty()) {
+            return List.of();
+        }
+        return pedidoRepository.findBySessaoCaixaIdOrderByCriadoEmDesc(aberta.get().getId())
+                .stream()
+                .map(this::toVendaResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<PdvVendaResponse> listarVendasPorSessao(Long sessaoId) {
+        return pedidoRepository.findBySessaoCaixaIdOrderByCriadoEmDesc(sessaoId)
+                .stream()
+                .map(this::toVendaResponse)
+                .toList();
+    }
+
+    @Transactional
+    public PdvVendaResponse cancelarVendaPdv(Long operadorId, Long pedidoId, String motivoRaw) {
+        String motivo = limpar(motivoRaw, 160);
+        if (motivo == null || motivo.length() < 3) {
+            throw new RegraNegocioException("Informe o motivo do cancelamento da venda.");
+        }
+
+        Usuario operador = buscarUsuario(operadorId);
+        Pedido pedido = pedidoRepository.findWithDetailsById(pedidoId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Venda não encontrada."));
+
+        if (pedido.getCanalVenda() != CanalVenda.BALCAO) {
+            throw new RegraNegocioException("Esta venda não pertence ao PDV de Balcão. Gerencie em Admin > Pedidos.");
+        }
+        if (pedido.getStatus() == StatusPedido.CANCELADO || pedido.getStatus() == StatusPedido.DEVOLVIDO) {
+            throw new RegraNegocioException("Esta venda já está cancelada ou devolvida.");
+        }
+
+        pedido.setStatus(StatusPedido.CANCELADO);
+        pedido.setStatusPagamento(StatusPagamento.ESTORNADO);
+        pedido.setMotivoCancelamento(motivo);
+        pedido.setCanceladoPor(operador.getRole() == Role.ADMIN ? "ADMIN_PDV" : "OPERADOR_PDV");
+        pedido.setCanceladoEm(LocalDateTime.now());
+
+        // Repõe estoque dos itens
+        for (ItemPedido item : pedido.getItens()) {
+            produtoRepository.findBySlug(item.getProdutoSlug()).ifPresent(prod -> {
+                prod.setStock((prod.getStock() != null ? prod.getStock() : 0) + item.getQuantidade());
+                produtoRepository.save(prod);
+            });
+        }
+
+        // Atualiza caixa caso pertença a uma sessão aberta
+        CaixaSessao sessao = pedido.getSessaoCaixa();
+        if (sessao != null) {
+            CaixaSessao s = caixaSessaoRepository.findById(sessao.getId()).orElse(null);
+            if (s != null) {
+                s.setQuantidadeCancelamentos(s.getQuantidadeCancelamentos() + 1);
+                if (s.getStatus() == StatusCaixa.ABERTO && pedido.getFormaPagamento() == FormaPagamento.DINHEIRO) {
+                    s.setTotalEstornosDinheiro(s.getTotalEstornosDinheiro().add(pedido.getTotal()));
+                    s.recalcularSaldoEsperadoDinheiro();
+                }
+                caixaSessaoRepository.save(s);
+            }
+        }
+
+        Pedido salvo = pedidoRepository.save(pedido);
+        pedidoEventoService.registrar(salvo, StatusPedido.CANCELADO, "Venda de balcão cancelada",
+                "Cancelado por " + operador.getNome() + " · Motivo: " + motivo);
+        registrarLog(sessao != null ? sessao.getId() : null, salvo.getId(), operador, "VENDA_CANCELADA", salvo.getTotal(),
+                "Cancelamento da venda #" + salvo.getId() + " (" + salvo.getNumeroCupomFiscal() + ") · Estoque estornado · Motivo: " + motivo);
+
+        return toVendaResponse(salvo);
+    }
+
+    @Transactional
+    public PdvVendaResponse registrarDevolucaoOuTroca(Long operadorId, Long pedidoId, DevolucaoPdvRequest request) {
+        if (request == null || isBlank(request.motivo())) {
+            throw new RegraNegocioException("Informe o motivo da devolução ou troca.");
+        }
+        String motivo = limpar(request.motivo(), 160);
+        Usuario operador = buscarUsuario(operadorId);
+        Pedido pedido = pedidoRepository.findWithDetailsById(pedidoId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Venda não encontrada."));
+
+        if (pedido.getStatus() == StatusPedido.CANCELADO || pedido.getStatus() == StatusPedido.DEVOLVIDO) {
+            throw new RegraNegocioException("Esta venda já foi cancelada ou totalmente devolvida.");
+        }
+
+        // Calcula itens devolvidos (se lista vazia, devolução total de todos os itens)
+        Map<String, Integer> devolverMap = new LinkedHashMap<>();
+        if (request.itens() == null || request.itens().isEmpty()) {
+            for (ItemPedido it : pedido.getItens()) {
+                devolverMap.put(it.getProdutoSlug(), it.getQuantidade());
+            }
+        } else {
+            for (ItemDevolucaoPdvRequest ir : request.itens()) {
+                if (ir != null && !isBlank(ir.produtoSlug()) && ir.quantidade() != null && ir.quantidade() > 0) {
+                    devolverMap.merge(ir.produtoSlug().trim(), ir.quantidade(), Integer::sum);
+                }
+            }
+        }
+
+        if (devolverMap.isEmpty()) {
+            throw new RegraNegocioException("Selecione ao menos um item para devolução/troca.");
+        }
+
+        BigDecimal valorEstornado = BigDecimal.ZERO;
+        boolean devolucaoTotal = true;
+        List<String> resumoItens = new ArrayList<>();
+
+        for (ItemPedido item : pedido.getItens()) {
+            int qtdDev = devolverMap.getOrDefault(item.getProdutoSlug(), 0);
+            if (qtdDev > item.getQuantidade()) {
+                throw new RegraNegocioException("Quantidade devolvida de '" + item.getNome() + "' excede a comprada.");
+            }
+            if (qtdDev < item.getQuantidade()) {
+                devolucaoTotal = false;
+            }
+            if (qtdDev > 0) {
+                BigDecimal sub = item.getPrecoUnitario().multiply(BigDecimal.valueOf(qtdDev));
+                valorEstornado = valorEstornado.add(sub);
+                resumoItens.add(qtdDev + "x " + item.getNome());
+                produtoRepository.findBySlug(item.getProdutoSlug()).ifPresent(prod -> {
+                    prod.setStock((prod.getStock() != null ? prod.getStock() : 0) + qtdDev);
+                    produtoRepository.save(prod);
+                });
+            }
+        }
+
+        valorEstornado = valorEstornado.min(pedido.getTotal()).setScale(2, RoundingMode.HALF_UP);
+
+        if (devolucaoTotal) {
+            pedido.setStatus(StatusPedido.DEVOLVIDO);
+            pedido.setStatusPagamento(StatusPagamento.ESTORNADO);
+        }
+        pedido.setMotivoCancelamento("Devolução/Troca Balcão: " + motivo);
+        pedido.setCanceladoPor(operador.getNome());
+        pedido.setCanceladoEm(LocalDateTime.now());
+        pedido.setRespostaDevolucao("Itens devolvidos: " + String.join(", ", resumoItens) + " (" + fmtBrl(valorEstornado) + ")");
+        Pedido salvo = pedidoRepository.save(pedido);
+
+        // Registra saída em dinheiro no caixa aberto do operador se o estorno for em espécie
+        CaixaSessao sessaoAberta = caixaSessaoRepository
+                .findFirstByOperadorIdAndStatusOrderByAbertoEmDesc(operadorId, StatusCaixa.ABERTO)
+                .orElse(null);
+        if (request.estornarEmDinheiro() && sessaoAberta != null && valorEstornado.compareTo(BigDecimal.ZERO) > 0) {
+            sessaoAberta.setTotalEstornosDinheiro(sessaoAberta.getTotalEstornosDinheiro().add(valorEstornado));
+            sessaoAberta.recalcularSaldoEsperadoDinheiro();
+            caixaSessaoRepository.save(sessaoAberta);
+        }
+
+        String desc = (devolucaoTotal ? "Devolução total" : "Devolução/Troca parcial")
+                + " de " + String.join(", ", resumoItens) + " (" + fmtBrl(valorEstornado) + ")"
+                + (request.estornarEmDinheiro() ? " · Estornado em dinheiro no caixa" : " · Crédito/Estorno externo")
+                + " · Motivo: " + motivo;
+
+        pedidoEventoService.registrar(salvo, salvo.getStatus(), "Troca / Devolução no balcão", desc);
+        registrarLog(sessaoAberta != null ? sessaoAberta.getId() : null, salvo.getId(), operador, "TROCA_DEVOLUCAO", valorEstornado, desc);
+
+        return toVendaResponse(salvo);
+    }
+
+    @Transactional
+    public void registrarReimpressaoCupom(Long operadorId, Long pedidoId) {
+        Usuario operador = buscarUsuario(operadorId);
+        CaixaSessao sessaoAberta = caixaSessaoRepository
+                .findFirstByOperadorIdAndStatusOrderByAbertoEmDesc(operadorId, StatusCaixa.ABERTO)
+                .orElse(null);
+        registrarLog(sessaoAberta != null ? sessaoAberta.getId() : null, pedidoId, operador, "REIMPRESSAO_CUPOM", null,
+                "Reimpressão de comprovante da venda #" + String.format("%04d", pedidoId));
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<PdvAuditLogResponse> listarLogsAuditoria(String acao, Long sessaoId, String busca, int page, int size) {
+        int paginaSegura = Math.max(page, 0);
+        int tamanhoSeguro = Math.min(Math.max(size, 1), 100);
+        Pageable pageable = PageRequest.of(paginaSegura, tamanhoSeguro);
+        Page<PdvAuditLog> res = pdvAuditLogRepository.buscarLogs(
+                isBlank(acao) ? null : acao.trim().toUpperCase(),
+                sessaoId,
+                isBlank(busca) ? null : busca.trim(),
+                pageable
+        );
+        List<PdvAuditLogResponse> content = res.getContent().stream()
+                .map(l -> new PdvAuditLogResponse(
+                        l.getId(),
+                        l.getSessaoCaixaId(),
+                        l.getPedidoId(),
+                        l.getOperadorNome(),
+                        l.getOperadorRole(),
+                        l.getAcao(),
+                        l.getValor(),
+                        l.getDetalhes(),
+                        l.getCriadoEm()
+                ))
+                .toList();
+        return new PageResponse<>(content, res.getNumber(), res.getSize(), res.getTotalElements(), res.getTotalPages());
+    }
+
+    // ==================== HELPERS ====================
+
+    private Usuario buscarUsuario(Long id) {
+        return usuarioRepository.findById(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Operador não encontrado."));
+    }
+
+    private CaixaSessao exigirCaixaAberto(Long operadorId) {
+        return caixaSessaoRepository
+                .findFirstByOperadorIdAndStatusOrderByAbertoEmDesc(operadorId, StatusCaixa.ABERTO)
+                .orElseThrow(() -> new RegraNegocioException("Nenhum caixa aberto para o seu usuário. Abra o caixa antes de operar."));
+    }
+
+    private Usuario resolverClienteVenda(Long clienteId) {
+        if (clienteId != null) {
+            return usuarioRepository.findById(clienteId)
+                    .orElseThrow(() -> new RecursoNaoEncontradoException("Cliente selecionado não encontrado."));
+        }
+        return usuarioRepository.findByEmail(CONSUMIDOR_FINAL_EMAIL)
+                .orElseGet(() -> {
+                    Usuario consumidor = new Usuario();
+                    consumidor.setNome("Consumidor Final (Balcão)");
+                    consumidor.setEmail(CONSUMIDOR_FINAL_EMAIL);
+                    consumidor.setSenha(passwordEncoder.encode("Pdv@ConsumidorFinal#2026!Locked"));
+                    consumidor.setCpf("00000000000");
+                    consumidor.setTelefone("11998158461");
+                    consumidor.setRole(Role.USER);
+                    consumidor.setAtivo(false);
+                    return usuarioRepository.save(consumidor);
+                });
+    }
+
+    private Produto resolverProdutoItem(ItemVendaPdvRequest itemReq) {
+        if (itemReq.produtoId() != null) {
+            return produtoRepository.findById(itemReq.produtoId())
+                    .orElseThrow(() -> new RecursoNaoEncontradoException("Produto não encontrado: id " + itemReq.produtoId()));
+        }
+        if (!isBlank(itemReq.produtoSlug())) {
+            return produtoRepository.findBySlug(itemReq.produtoSlug().trim())
+                    .orElseThrow(() -> new RecursoNaoEncontradoException("Produto não encontrado: " + itemReq.produtoSlug()));
+        }
+        throw new RegraNegocioException("Item sem identificador de produto.");
+    }
+
+    private FormaPagamento parseFormaPdv(String raw) {
+        try {
+            return FormaPagamento.valueOf(raw.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new RegraNegocioException("Forma de pagamento inválida: " + raw);
+        }
+    }
+
+    private void registrarLog(Long sessaoId, Long pedidoId, Usuario operador, String acao, BigDecimal valor, String detalhes) {
+        PdvAuditLog log = new PdvAuditLog();
+        log.setSessaoCaixaId(sessaoId);
+        log.setPedidoId(pedidoId);
+        log.setOperador(operador);
+        log.setOperadorNome(operador != null ? operador.getNome() : "Sistema");
+        log.setOperadorRole(operador != null && operador.getRole() != null ? operador.getRole().name() : "SISTEMA");
+        log.setAcao(acao);
+        log.setValor(valor);
+        log.setDetalhes(limpar(detalhes, 600));
+        pdvAuditLogRepository.save(log);
+    }
+
+    private CaixaSessaoResponse toCaixaResponse(CaixaSessao s) {
+        s.recalcularSaldoEsperadoDinheiro();
+        List<CaixaSessaoResponse.CaixaMovimentacaoResponse> movs = caixaMovimentacaoRepository
+                .findBySessaoCaixaIdOrderByCriadoEmDesc(s.getId())
+                .stream()
+                .map(m -> new CaixaSessaoResponse.CaixaMovimentacaoResponse(
+                        m.getId(),
+                        m.getTipo().name(),
+                        m.getValor(),
+                        m.getMotivo(),
+                        m.getOperador() != null ? m.getOperador().getNome() : "—",
+                        m.getCriadoEm()
+                ))
+                .toList();
+
+        return new CaixaSessaoResponse(
+                s.getId(),
+                s.getOperador() != null ? s.getOperador().getId() : null,
+                s.getOperador() != null ? s.getOperador().getNome() : "Operador",
+                s.getStatus().name(),
+                s.getSaldoInicial(),
+                s.getTotalVendasDinheiro(),
+                s.getTotalVendasPix(),
+                s.getTotalVendasDebito(),
+                s.getTotalVendasCredito(),
+                s.getTotalVendidoBruto(),
+                s.getTotalSuprimentos(),
+                s.getTotalSangrias(),
+                s.getTotalEstornosDinheiro(),
+                s.getSaldoEsperadoDinheiro(),
+                s.getSaldoInformadoFechamento(),
+                s.getDiferencaFechamento(),
+                s.getQuantidadeVendas(),
+                s.getQuantidadeCancelamentos(),
+                s.getObservacaoAbertura(),
+                s.getObservacaoFechamento(),
+                s.getAbertoEm(),
+                s.getFechadoEm(),
+                s.getFechadoPor() != null ? s.getFechadoPor().getNome() : null,
+                movs
+        );
+    }
+
+    private PdvProdutoResponse toPdvProduto(Produto p, Map<Long, PromocaoService.PromocaoAplicada> promos, boolean exactMatch) {
+        PromocaoService.PromocaoAplicada promo = promos != null ? promos.get(p.getId()) : null;
+        BigDecimal precoFinal = promo != null ? promo.precoFinal() : p.getPrice();
+        BigDecimal precoOrig = promo != null ? promo.precoOriginal() : p.getPrice();
+        return new PdvProdutoResponse(
+                p.getId(),
+                p.getSlug(),
+                p.getSku(),
+                p.getCodigoBarras(),
+                p.getNcm(),
+                p.getName(),
+                p.getManufacturer(),
+                p.getCategory() != null ? p.getCategory().getName() : "Autopeças",
+                precoFinal,
+                precoOrig,
+                promo != null ? promo.descontoPercentual() : null,
+                promo != null ? promo.badge() : null,
+                p.getStock(),
+                p.getImage(),
+                exactMatch
+        );
+    }
+
+    private PdvVendaResponse toVendaResponse(Pedido p) {
+        List<ItemPedidoResponse> itens = p.getItens().stream()
+                .map(i -> new ItemPedidoResponse(
+                        i.getId(), i.getProdutoSlug(), i.getNome(), i.getImagem(), i.getQuantidade(), i.getPrecoUnitario()))
+                .toList();
+
+        boolean isAvulso = p.getUsuario() != null && CONSUMIDOR_FINAL_EMAIL.equalsIgnoreCase(p.getUsuario().getEmail());
+        String nomeCli = !isBlank(p.getClienteNomeAvulso())
+                ? p.getClienteNomeAvulso()
+                : (p.getUsuario() != null ? p.getUsuario().getNome() : "Consumidor Final");
+
+        return new PdvVendaResponse(
+                p.getId(),
+                p.getNumeroCupomFiscal() != null ? p.getNumeroCupomFiscal() : String.format("PDV-%04d", p.getId()),
+                p.getStatus().name(),
+                p.getCanalVenda().name(),
+                p.getSessaoCaixa() != null ? p.getSessaoCaixa().getId() : null,
+                p.getVendedor() != null ? p.getVendedor().getNome() : "Balcão GuinaCar",
+                isAvulso ? null : (p.getUsuario() != null ? p.getUsuario().getId() : null),
+                nomeCli,
+                p.getCpfNota(),
+                p.getFormaPagamento() != null ? p.getFormaPagamento().name() : null,
+                p.getDetalhesPagamentoPdv(),
+                p.getSubtotal(),
+                p.getDesconto() != null ? p.getDesconto() : BigDecimal.ZERO,
+                p.getTotal(),
+                p.getValorRecebido(),
+                p.getTroco(),
+                p.getObservacaoPdv(),
+                p.getMotivoCancelamento(),
+                p.getCriadoEm(),
+                p.getCanceladoEm(),
+                itens
+        );
+    }
+
+    private String fmtBrl(BigDecimal v) {
+        return NumberFormat.getCurrencyInstance(PT_BR).format(v != null ? v : BigDecimal.ZERO);
+    }
+
+    private String formatarCpf(String d) {
+        if (d == null || d.length() != 11) return d;
+        return d.substring(0, 3) + "." + d.substring(3, 6) + "." + d.substring(6, 9) + "-" + d.substring(9);
+    }
+
+    private boolean isBlank(String s) {
+        return s == null || s.trim().isEmpty();
+    }
+
+    private String limpar(String s, int max) {
+        if (s == null || s.trim().isEmpty()) return null;
+        String t = s.trim();
+        return t.length() > max ? t.substring(0, max) : t;
+    }
+}

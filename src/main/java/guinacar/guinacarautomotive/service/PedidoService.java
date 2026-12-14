@@ -514,6 +514,7 @@ public class PedidoService {
                 pedido.setLinhaDigitavelBoleto(gerarLinhaDigitavel(totalFinal));
                 pedido.setPagamentoExpiraEm(LocalDateTime.now().plusDays(3));
             }
+            default -> throw new RegraNegocioException("Forma de pagamento exclusiva para vendas presenciais no PDV de balcão.");
         }
     }
 

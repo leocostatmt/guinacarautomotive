@@ -45,6 +45,10 @@ const EMPTY_PRODUCT = {
   name: '',
   slug: '',
   manufacturer: '',
+  sku: '',
+  codigoBarras: '',
+  ncm: '',
+  precoCusto: '',
   categoryId: '',
   price: '',
   stock: 0,
@@ -210,6 +214,10 @@ export default function AdminProducts() {
       name: prod.name || '',
       slug: prod.slug || '',
       manufacturer: prod.manufacturer || '',
+      sku: prod.sku || '',
+      codigoBarras: prod.codigoBarras || '',
+      ncm: prod.ncm || '',
+      precoCusto: prod.precoCusto != null ? String(prod.precoCusto) : '',
       categoryId: prod.category?.id || '',
       price: String(prod.originalPrice ?? prod.price ?? ''),
       stock: prod.stock ?? 0,
@@ -503,6 +511,10 @@ export default function AdminProducts() {
         name: form.name.trim(),
         slug: form.slug.trim(),
         manufacturer: form.manufacturer.trim(),
+        sku: form.sku.trim() || null,
+        codigoBarras: form.codigoBarras.trim() || null,
+        ncm: form.ncm.trim() || null,
+        precoCusto: form.precoCusto !== '' ? Number(form.precoCusto) : null,
         categoryId: Number(form.categoryId),
         price: Number(form.price),
         stock: Number(form.stock),
@@ -900,6 +912,87 @@ export default function AdminProducts() {
                       onChange={(e) => setForm((p) => ({ ...p, stock: e.target.value }))}
                       required
                     />
+                  </div>
+
+                  {/* Códigos para PDV de Balcão & Dados Fiscais */}
+                  <div
+                    className="admin-form-full"
+                    style={{
+                      padding: '14px 16px',
+                      borderRadius: 10,
+                      border: '1px solid rgba(224,18,42,0.22)',
+                      background: 'rgba(224,18,42,0.04)',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: 8,
+                        marginBottom: 10,
+                      }}
+                    >
+                      <strong style={{ fontSize: '0.78rem', letterSpacing: '0.08em', textTransform: 'uppercase', color: '#fff' }}>
+                        Identificação PDV (Balcão) &amp; Fiscal
+                      </strong>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--gray)' }}>
+                        Leitor de código de barras USB, código interno SKU e NCM para NFC-e/NF-e
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+                        gap: 12,
+                      }}
+                    >
+                      <div className="form-field" style={{ marginBottom: 0 }}>
+                        <label htmlFor="p-sku">SKU / Cód. Interno</label>
+                        <input
+                          id="p-sku"
+                          className="mono"
+                          value={form.sku}
+                          onChange={(e) => setForm((p) => ({ ...p, sku: e.target.value.toUpperCase() }))}
+                          placeholder="Ex: GC-FREIO-001"
+                        />
+                      </div>
+                      <div className="form-field" style={{ marginBottom: 0 }}>
+                        <label htmlFor="p-ean">Código de Barras (EAN)</label>
+                        <input
+                          id="p-ean"
+                          className="mono"
+                          value={form.codigoBarras}
+                          onChange={(e) => setForm((p) => ({ ...p, codigoBarras: e.target.value }))}
+                          placeholder="Bipe ou digite o EAN-13"
+                        />
+                      </div>
+                      <div className="form-field" style={{ marginBottom: 0 }}>
+                        <label htmlFor="p-ncm">NCM (8 dígitos)</label>
+                        <input
+                          id="p-ncm"
+                          className="mono"
+                          maxLength={10}
+                          value={form.ncm}
+                          onChange={(e) => setForm((p) => ({ ...p, ncm: e.target.value }))}
+                          placeholder="Ex: 87083019"
+                        />
+                      </div>
+                      <div className="form-field" style={{ marginBottom: 0 }}>
+                        <label htmlFor="p-custo">Preço de Custo (R$)</label>
+                        <input
+                          id="p-custo"
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          className="mono"
+                          value={form.precoCusto}
+                          onChange={(e) => setForm((p) => ({ ...p, precoCusto: e.target.value }))}
+                          placeholder="Opcional (margem)"
+                        />
+                      </div>
+                    </div>
                   </div>
 
                   {/* Dimensões & Peso para Melhor Envio */}

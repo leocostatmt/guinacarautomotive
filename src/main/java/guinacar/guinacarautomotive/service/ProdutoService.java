@@ -339,6 +339,20 @@ public class ProdutoService {
         produto.setSlug(slug);
         produto.setName(request.name().trim());
         produto.setManufacturer(request.manufacturer().trim());
+        String skuLimpo = limparOpcional(request.sku(), 60);
+        if (skuLimpo != null) {
+            skuLimpo = skuLimpo.toUpperCase();
+            boolean duplicado = produto.getId() == null
+                    ? produtoRepository.existsBySkuIgnoreCase(skuLimpo)
+                    : produtoRepository.existsBySkuIgnoreCaseAndIdNot(skuLimpo, produto.getId());
+            if (duplicado) {
+                throw new RegraNegocioException("Já existe outro produto cadastrado com o SKU '" + skuLimpo + "'");
+            }
+        }
+        produto.setSku(skuLimpo);
+        produto.setCodigoBarras(limparOpcional(request.codigoBarras(), 32));
+        produto.setNcm(limparOpcional(request.ncm(), 10));
+        produto.setPrecoCusto(request.precoCusto());
         produto.setDescription(request.description());
         produto.setPrice(request.price());
         produto.setStock(request.stock());
@@ -455,7 +469,9 @@ public class ProdutoService {
         LocalDateTime promoEndsAt = promo != null ? promo.terminaEm() : null;
 
         return new ProdutoDTO(
-                p.getId(), p.getSlug(), p.getName(), p.getManufacturer(), p.getDescription(),
+                p.getId(), p.getSlug(), p.getName(), p.getManufacturer(),
+                p.getSku(), p.getCodigoBarras(), p.getNcm(), p.getPrecoCusto(),
+                p.getDescription(),
                 precoFinal, precoOriginal, descontoPercentual, promoBadge, promoName, promoEndsAt,
                 p.getStock(),
                 p.getPesoKg() != null ? p.getPesoKg() : new BigDecimal("1.000"),

@@ -36,6 +36,39 @@ public class Pedido {
     @Column(nullable = false, length = 30)
     private StatusPedido status = StatusPedido.AGUARDANDO_PAGAMENTO;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "canal_venda", length = 20)
+    private CanalVenda canalVenda = CanalVenda.ONLINE;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "vendedor_id")
+    private Usuario vendedor;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "sessao_caixa_id")
+    private CaixaSessao sessaoCaixa;
+
+    @Column(name = "cliente_nome_avulso", length = 150)
+    private String clienteNomeAvulso;
+
+    @Column(name = "cpf_nota", length = 18)
+    private String cpfNota;
+
+    @Column(name = "valor_recebido", precision = 12, scale = 2)
+    private BigDecimal valorRecebido;
+
+    @Column(precision = 12, scale = 2)
+    private BigDecimal troco;
+
+    @Column(name = "detalhes_pagamento_pdv", length = 400)
+    private String detalhesPagamentoPdv;
+
+    @Column(name = "numero_cupom_fiscal", length = 60)
+    private String numeroCupomFiscal;
+
+    @Column(name = "observacao_pdv", length = 400)
+    private String observacaoPdv;
+
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal subtotal;
 
@@ -279,4 +312,24 @@ public class Pedido {
     public LocalDateTime getCriadoEm() { return criadoEm; }
     public List<ItemPedido> getItens() { return itens; }
     public void setItens(List<ItemPedido> itens) { this.itens = itens; }
+    public CanalVenda getCanalVenda() { return canalVenda != null ? canalVenda : CanalVenda.ONLINE; }
+    public void setCanalVenda(CanalVenda canalVenda) { this.canalVenda = canalVenda; }
+    public Usuario getVendedor() { return vendedor; }
+    public void setVendedor(Usuario vendedor) { this.vendedor = vendedor; }
+    public CaixaSessao getSessaoCaixa() { return sessaoCaixa; }
+    public void setSessaoCaixa(CaixaSessao sessaoCaixa) { this.sessaoCaixa = sessaoCaixa; }
+    public String getClienteNomeAvulso() { return clienteNomeAvulso; }
+    public void setClienteNomeAvulso(String clienteNomeAvulso) { this.clienteNomeAvulso = clienteNomeAvulso; }
+    public String getCpfNota() { return cpfNota; }
+    public void setCpfNota(String cpfNota) { this.cpfNota = cpfNota; }
+    public BigDecimal getValorRecebido() { return valorRecebido; }
+    public void setValorRecebido(BigDecimal valorRecebido) { this.valorRecebido = valorRecebido; }
+    public BigDecimal getTroco() { return troco; }
+    public void setTroco(BigDecimal troco) { this.troco = troco; }
+    public String getDetalhesPagamentoPdv() { return detalhesPagamentoPdv; }
+    public void setDetalhesPagamentoPdv(String detalhesPagamentoPdv) { this.detalhesPagamentoPdv = detalhesPagamentoPdv; }
+    public String getNumeroCupomFiscal() { return numeroCupomFiscal; }
+    public void setNumeroCupomFiscal(String numeroCupomFiscal) { this.numeroCupomFiscal = numeroCupomFiscal; }
+    public String getObservacaoPdv() { return observacaoPdv; }
+    public void setObservacaoPdv(String observacaoPdv) { this.observacaoPdv = observacaoPdv; }
 }

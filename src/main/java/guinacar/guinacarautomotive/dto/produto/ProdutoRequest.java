@@ -14,6 +14,10 @@ public record ProdutoRequest(
         String slug,
         @NotBlank(message = "O nome é obrigatório") String name,
         @NotBlank(message = "O fabricante é obrigatório") String manufacturer,
+        String sku,
+        String codigoBarras,
+        String ncm,
+        BigDecimal precoCusto,
         String description,
 
         @NotNull(message = "O preço é obrigatório")

@@ -341,13 +341,21 @@ public class AdminPedidoService {
                 simulado
         );
 
+        String clienteNomeExibicao = pedido.getClienteNomeAvulso() != null && !pedido.getClienteNomeAvulso().isBlank()
+                ? pedido.getClienteNomeAvulso()
+                : pedido.getUsuario().getNome();
+
         return new AdminPedidoResponse(
                 pedido.getId(),
                 pedido.getUsuario().getId(),
-                pedido.getUsuario().getNome(),
+                clienteNomeExibicao,
                 pedido.getUsuario().getEmail(),
                 pedido.getUsuario().getTelefone(),
                 pedido.getStatus().name(),
+                pedido.getCanalVenda().name(),
+                pedido.getVendedor() != null ? pedido.getVendedor().getNome() : null,
+                pedido.getNumeroCupomFiscal(),
+                pedido.getDetalhesPagamentoPdv(),
                 pedido.getSubtotal(),
                 pedido.getFrete(),
                 pedido.getDesconto() != null ? pedido.getDesconto() : BigDecimal.ZERO,

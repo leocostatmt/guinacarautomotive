@@ -369,8 +369,18 @@ export default function AdminOrders() {
                     return (
                       <tr key={order.id}>
                         <td>
-                          <strong className="mono">#{String(order.id).padStart(4, '0')}</strong>
-                          <span className="admin-subtext mono">{formatDate(order.criadoEm)}</span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <strong className="mono">#{String(order.id).padStart(4, '0')}</strong>
+                            {order.canalVenda === 'BALCAO' && (
+                              <span className="admin-badge admin-badge-purple" style={{ fontSize: '0.62rem', padding: '2px 6px' }}>
+                                BALCÃO
+                              </span>
+                            )}
+                          </div>
+                          <span className="admin-subtext mono">
+                            {formatDate(order.criadoEm)}
+                            {order.numeroCupomFiscal ? ` · ${order.numeroCupomFiscal}` : ''}
+                          </span>
                         </td>
                         <td>
                           <strong>{order.clienteNome}</strong>

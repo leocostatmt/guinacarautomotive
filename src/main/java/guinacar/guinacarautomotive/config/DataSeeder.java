@@ -78,6 +78,7 @@ public class DataSeeder implements CommandLineRunner {
         sincronizarMontadorasEModelos();
         sincronizarOpcoesAplicacao();
         seedAdminPadrao();
+        seedConsumidorFinalPdv();
         seedProdutosIniciais();
     }
 
@@ -99,7 +100,19 @@ public class DataSeeder implements CommandLineRunner {
                     "ALTER TABLE IF EXISTS pedidos ADD CONSTRAINT pedidos_status_check " +
                             "CHECK (status IN ('AGUARDANDO_PAGAMENTO', 'CONFIRMADO', 'EM_SEPARACAO', 'ENVIADO', 'ENTREGUE', 'DEVOLUCAO_SOLICITADA', 'DEVOLVIDO', 'CANCELADO'))");
 
-            log.info("Constraints de enum (usuarios_role_check / pedidos_status_check) sincronizadas.");
+            stmt.execute("ALTER TABLE IF EXISTS pedidos DROP CONSTRAINT IF EXISTS pedidos_forma_pagamento_check");
+            stmt.execute(
+                    "ALTER TABLE IF EXISTS pedidos ADD CONSTRAINT pedidos_forma_pagamento_check " +
+                            "CHECK (forma_pagamento IS NULL OR forma_pagamento IN ('PIX', 'CARTAO_CREDITO', 'CARTAO_DEBITO', 'DINHEIRO', 'MISTO', 'BOLETO'))");
+
+            stmt.execute("ALTER TABLE IF EXISTS pedidos DROP CONSTRAINT IF EXISTS pedidos_canal_venda_check");
+            stmt.execute(
+                    "ALTER TABLE IF EXISTS pedidos ADD CONSTRAINT pedidos_canal_venda_check " +
+                            "CHECK (canal_venda IS NULL OR canal_venda IN ('ONLINE', 'BALCAO', 'APP'))");
+
+            stmt.execute("UPDATE pedidos SET canal_venda = 'ONLINE' WHERE canal_venda IS NULL");
+
+            log.info("Constraints de enum (usuarios / pedidos status, pagamento, canal_venda) sincronizadas.");
         } catch (Exception e) {
             log.warn("Não foi possível atualizar constraints de enum automaticamente: {}", e.getMessage());
         }
@@ -125,6 +138,23 @@ public class DataSeeder implements CommandLineRunner {
         admin.setAtivo(true);
         usuarioRepository.save(admin);
         log.info("Conta ADMIN inicial criada -> email: {} (senha definida por ambiente)", emailAdmin);
+    }
+
+    private void seedConsumidorFinalPdv() {
+        String email = "consumidor.final@guinacar.com.br";
+        if (usuarioRepository.existsByEmail(email)) {
+            return;
+        }
+        Usuario consumidor = new Usuario();
+        consumidor.setNome("Consumidor Final (Balcão)");
+        consumidor.setEmail(email);
+        consumidor.setSenha(passwordEncoder.encode("Pdv@ConsumidorFinal#2026!Locked"));
+        consumidor.setCpf("00000000000");
+        consumidor.setTelefone("11998158461");
+        consumidor.setRole(Role.USER);
+        consumidor.setAtivo(false);
+        usuarioRepository.save(consumidor);
+        log.info("Perfil técnico Consumidor Final (Balcão) criado para vendas avulsas no PDV.");
     }
 
     private void seedProdutosIniciais() {

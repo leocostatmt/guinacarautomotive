@@ -1,5 +1,6 @@
 package guinacar.guinacarautomotive.repository;
 
+import guinacar.guinacarautomotive.model.CanalVenda;
 import guinacar.guinacarautomotive.model.Pedido;
 import guinacar.guinacarautomotive.model.StatusPagamento;
 import guinacar.guinacarautomotive.model.StatusPedido;
@@ -41,6 +42,28 @@ public interface PedidoRepository extends JpaRepository<Pedido, Long> {
             StatusPedido status,
             StatusPagamento statusPagamento,
             LocalDateTime limite
+    );
+
+    @EntityGraph(attributePaths = {"itens", "usuario", "vendedor"})
+    List<Pedido> findBySessaoCaixaIdOrderByCriadoEmDesc(Long sessaoCaixaId);
+
+    @Query("""
+            SELECT COALESCE(SUM(p.total), 0) FROM Pedido p
+            WHERE p.status NOT IN (guinacar.guinacarautomotive.model.StatusPedido.CANCELADO, guinacar.guinacarautomotive.model.StatusPedido.DEVOLVIDO)
+              AND (p.canalVenda = :canal OR (:canal = guinacar.guinacarautomotive.model.CanalVenda.ONLINE AND p.canalVenda IS NULL))
+            """)
+    BigDecimal somarFaturamentoPorCanal(@Param("canal") CanalVenda canal);
+
+    @Query("""
+            SELECT COALESCE(SUM(p.total), 0) FROM Pedido p
+            WHERE p.status NOT IN (guinacar.guinacarautomotive.model.StatusPedido.CANCELADO, guinacar.guinacarautomotive.model.StatusPedido.DEVOLVIDO)
+              AND (p.canalVenda = :canal OR (:canal = guinacar.guinacarautomotive.model.CanalVenda.ONLINE AND p.canalVenda IS NULL))
+              AND p.criadoEm >= :inicio AND p.criadoEm <= :fim
+            """)
+    BigDecimal somarFaturamentoPorCanalPeriodo(
+            @Param("canal") CanalVenda canal,
+            @Param("inicio") LocalDateTime inicio,
+            @Param("fim") LocalDateTime fim
     );
 
     @EntityGraph(attributePaths = {"itens", "usuario"})

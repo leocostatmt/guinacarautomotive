@@ -28,6 +28,9 @@ const STATUS_META = {
 const PAYMENT_LABELS = {
   PIX: 'PIX',
   CARTAO_CREDITO: 'Cartão de Crédito',
+  CARTAO_DEBITO: 'Cartão de Débito',
+  DINHEIRO: 'Dinheiro (Balcão)',
+  MISTO: 'Misto (Balcão)',
   BOLETO: 'Boleto Bancário',
 }
 
@@ -90,8 +93,12 @@ export default function AdminDashboard() {
               </div>
               <div className="admin-kpi-value mono">{formatCurrency(Number(data.faturamentoMes))}</div>
               <span className="admin-kpi-foot mono">
-                Hoje: {formatCurrency(Number(data.faturamentoHoje))} · Total:{' '}
-                {formatCurrency(Number(data.faturamentoTotal))}
+                Online: {formatCurrency(Number(data.faturamentoOnlineMes || 0))} · Balcão:{' '}
+                {formatCurrency(Number(data.faturamentoBalcaoMes || 0))}
+              </span>
+              <span className="admin-kpi-foot mono">
+                Hoje: {formatCurrency(Number(data.faturamentoHoje))} (PDV:{' '}
+                {formatCurrency(Number(data.faturamentoBalcaoHoje || 0))})
               </span>
             </div>
 

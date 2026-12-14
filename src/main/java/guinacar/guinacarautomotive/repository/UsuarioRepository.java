@@ -50,4 +50,18 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
             @Param("busca") String busca,
             Pageable pageable
     );
+
+    @Query("""
+            SELECT u FROM Usuario u
+            WHERE u.email <> 'consumidor.final@guinacar.com.br'
+              AND (
+                  :busca IS NULL OR :busca = ''
+                  OR LOWER(u.nome) LIKE LOWER(CONCAT('%', :busca, '%'))
+                  OR LOWER(u.email) LIKE LOWER(CONCAT('%', :busca, '%'))
+                  OR u.cpf LIKE CONCAT('%', :busca, '%')
+                  OR COALESCE(u.telefone, '') LIKE CONCAT('%', :busca, '%')
+              )
+            ORDER BY u.nome ASC
+            """)
+    List<Usuario> buscarClientesPdv(@Param("busca") String busca, Pageable pageable);
 }

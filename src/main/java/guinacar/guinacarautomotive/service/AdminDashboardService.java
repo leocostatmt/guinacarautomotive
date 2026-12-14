@@ -6,6 +6,7 @@ import guinacar.guinacarautomotive.dto.admin.DashboardResponse.ResumoPagamentoDT
 import guinacar.guinacarautomotive.dto.admin.DashboardResponse.TopProdutoDTO;
 import guinacar.guinacarautomotive.dto.admin.DashboardResponse.VendaDiariaDTO;
 import guinacar.guinacarautomotive.dto.admin.RelatorioVendasResponse;
+import guinacar.guinacarautomotive.model.CanalVenda;
 import guinacar.guinacarautomotive.model.ItemPedido;
 import guinacar.guinacarautomotive.model.Pedido;
 import guinacar.guinacarautomotive.model.Role;
@@ -58,6 +59,12 @@ public class AdminDashboardService {
         BigDecimal faturamentoTotal = safeBigDecimal(pedidoRepository.somarFaturamentoTotal());
         BigDecimal faturamentoHoje = safeBigDecimal(pedidoRepository.somarFaturamentoPeriodo(inicioHoje, fimHoje));
         BigDecimal faturamentoMes = safeBigDecimal(pedidoRepository.somarFaturamentoPeriodo(inicioMes, fimHoje));
+        BigDecimal faturamentoOnlineMes = safeBigDecimal(
+                pedidoRepository.somarFaturamentoPorCanalPeriodo(CanalVenda.ONLINE, inicioMes, fimHoje));
+        BigDecimal faturamentoBalcaoMes = safeBigDecimal(
+                pedidoRepository.somarFaturamentoPorCanalPeriodo(CanalVenda.BALCAO, inicioMes, fimHoje));
+        BigDecimal faturamentoBalcaoHoje = safeBigDecimal(
+                pedidoRepository.somarFaturamentoPorCanalPeriodo(CanalVenda.BALCAO, inicioHoje, fimHoje));
 
         long totalPedidos = pedidoRepository.count();
         long pedidosHoje = pedidoRepository.countByCriadoEmBetween(inicioHoje, fimHoje);
@@ -124,6 +131,9 @@ public class AdminDashboardService {
                 faturamentoTotal,
                 faturamentoHoje,
                 faturamentoMes,
+                faturamentoOnlineMes,
+                faturamentoBalcaoMes,
+                faturamentoBalcaoHoje,
                 ticketMedio,
                 totalPedidos,
                 pedidosHoje,

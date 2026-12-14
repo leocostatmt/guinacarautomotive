@@ -25,7 +25,9 @@ public final class ProdutoSpecifications {
         String like = "%" + termo.toLowerCase() + "%";
         return (root, query, cb) -> cb.or(
                 cb.like(cb.lower(root.get("name")), like),
-                cb.like(cb.lower(root.get("manufacturer")), like)
+                cb.like(cb.lower(root.get("manufacturer")), like),
+                cb.like(cb.lower(cb.coalesce(root.get("sku"), "")), like),
+                cb.like(cb.lower(cb.coalesce(root.get("codigoBarras"), "")), like)
         );
     }
 

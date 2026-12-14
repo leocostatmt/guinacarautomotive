@@ -1,0 +1,199 @@
+import toast from 'react-hot-toast'
+import { formatCurrency } from './formatCurrency'
+
+function escapeHtml(str = '') {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+function fmtDate(iso) {
+  if (!iso) return new Date().toLocaleString('pt-BR')
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime())
+    ? iso
+    : d.toLocaleString('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
+}
+
+function fmtCpf(cpf = '') {
+  const d = String(cpf).replace(/\D/g, '')
+  if (d.length === 11) {
+    return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`
+  }
+  if (d.length === 14) {
+    return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`
+  }
+  return cpf
+}
+
+export function printPdvReceipt(sale, { isReprint = false } = {}) {
+  if (!sale) return
+  const win = window.open('', '_blank', 'width=380,height=720')
+  if (!win) {
+    toast.error('Permita pop-ups no navegador para imprimir o cupom térmico.')
+    return
+  }
+
+  const itemsHtml = (sale.itens || [])
+    .map(
+      (item, idx) => `
+      <tr>
+        <td colspan="3" class="item-name">${String(idx + 1).padStart(2, '0')} ${escapeHtml(item.nome)}</td>
+      </tr>
+      <tr class="item-nums">
+        <td>${item.quantidade} UN x ${formatCurrency(Number(item.precoUnitario))}</td>
+        <td></td>
+        <td class="right bold">${formatCurrency(Number(item.precoUnitario) * item.quantidade)}</td>
+      </tr>`
+    )
+    .join('')
+
+  win.document.write(`<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>Cupom ${escapeHtml(sale.numeroCupom || `#${sale.id}`)}</title>
+  <style>
+    @page { size: 80mm auto; margin: 3mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Courier New', Courier, monospace;
+      color: #000;
+      width: 74mm;
+      margin: 0 auto;
+      padding: 4px 2px 18px;
+      font-size: 11px;
+      line-height: 1.35;
+    }
+    .center { text-align: center; }
+    .right { text-align: right; }
+    .bold { font-weight: 700; }
+    .title { font-size: 14px; font-weight: 700; letter-spacing: 0.5px; }
+    .hr { border-top: 1px dashed #000; margin: 7px 0; }
+    table { width: 100%; border-collapse: collapse; }
+    .item-name { padding-top: 4px; font-weight: 700; font-size: 10.5px; }
+    .item-nums td { padding-bottom: 3px; font-size: 10.5px; }
+    .totals td { padding: 2px 0; font-size: 11px; }
+    .grand td { font-size: 13px; font-weight: 700; padding-top: 4px; }
+    .tag { display: inline-block; border: 1px solid #000; padding: 1px 6px; font-size: 10px; font-weight: 700; margin-top: 4px; }
+    .muted { font-size: 9.5px; color: #222; }
+  </style>
+</head>
+<body>
+  <div class="center">
+    <div class="title">GUINACAR AUTOPEÇAS</div>
+    <div class="muted">CNPJ: 24.642.205/0001-39</div>
+    <div class="muted">Rua Iguape, 7 - Jd. Maria Helena - Barueri/SP</div>
+    <div class="muted">WhatsApp: (11) 99815-8461</div>
+    <div class="tag">${isReprint ? '2ª VIA · ' : ''}COMPROVANTE DE VENDA PDV</div>
+  </div>
+
+  <div class="hr"></div>
+  <div><strong>CUPOM:</strong> ${escapeHtml(sale.numeroCupom || `#${sale.id}`)}</div>
+  <div><strong>DATA:</strong> ${fmtDate(sale.criadoEm)}</div>
+  <div><strong>OPERADOR:</strong> ${escapeHtml(sale.vendedorNome || 'Balcão')}</div>
+  <div><strong>CLIENTE:</strong> ${escapeHtml(sale.clienteNome || 'Consumidor Final')}</div>
+  ${sale.cpfNota ? `<div><strong>CPF/CNPJ:</strong> ${escapeHtml(fmtCpf(sale.cpfNota))}</div>` : ''}
+  ${sale.status === 'CANCELADO' ? `<div class="center tag">*** VENDA CANCELADA ***</div>` : ''}
+
+  <div class="hr"></div>
+  <table>
+    <tbody>
+      ${itemsHtml}
+    </tbody>
+  </table>
+
+  <div class="hr"></div>
+  <table class="totals">
+    <tr><td>Subtotal</td><td class="right">${formatCurrency(Number(sale.subtotal))}</td></tr>
+    ${Number(sale.desconto) > 0 ? `<tr><td>Desconto</td><td class="right">- ${formatCurrency(Number(sale.desconto))}</td></tr>` : ''}
+    <tr class="grand"><td>TOTAL A PAGAR</td><td class="right">${formatCurrency(Number(sale.total))}</td></tr>
+  </table>
+
+  <div class="hr"></div>
+  <div><strong>PAGAMENTO:</strong> ${escapeHtml(sale.detalhesPagamento || sale.formaPagamento || '—')}</div>
+  ${Number(sale.valorRecebido) > 0 ? `<div><strong>VALOR RECEBIDO:</strong> ${formatCurrency(Number(sale.valorRecebido))}</div>` : ''}
+  ${Number(sale.troco) > 0 ? `<div><strong>TROCO:</strong> ${formatCurrency(Number(sale.troco))}</div>` : ''}
+  ${sale.observacao ? `<div><strong>OBS:</strong> ${escapeHtml(sale.observacao)}</div>` : ''}
+
+  <div class="hr"></div>
+  <div class="center muted">
+    Documento sem valor fiscal (Recibo de Balcão)<br/>
+    Módulo preparado para emissão NFC-e SEFAZ<br/>
+    Trocas em até 7 dias com apresentação deste cupom.<br/>
+    <strong>Obrigado pela preferência!</strong>
+  </div>
+  <script>window.onload = function(){ window.print(); }</script>
+</body>
+</html>`)
+  win.document.close()
+}
+
+export function printCashCloseReport(sessao) {
+  if (!sessao) return
+  const win = window.open('', '_blank', 'width=380,height=720')
+  if (!win) return
+
+  const dif = Number(sessao.diferencaFechamento || 0)
+  const difLabel =
+    dif === 0 ? 'BATEU EXATO' : dif > 0 ? `SOBRA (+${formatCurrency(dif)})` : `FALTA (${formatCurrency(dif)})`
+
+  win.document.write(`<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>Fechamento Caixa #${sessao.id}</title>
+  <style>
+    @page { size: 80mm auto; margin: 3mm; }
+    body { font-family: 'Courier New', monospace; width: 74mm; margin: 0 auto; font-size: 11px; color: #000; }
+    .center { text-align: center; }
+    .right { text-align: right; }
+    .bold { font-weight: 700; }
+    .hr { border-top: 1px dashed #000; margin: 7px 0; }
+    table { width: 100%; border-collapse: collapse; }
+    td { padding: 2px 0; }
+  </style>
+</head>
+<body>
+  <div class="center bold" style="font-size:13px;">GUINACAR AUTOPEÇAS</div>
+  <div class="center bold">RESUMO DE FECHAMENTO DE CAIXA #${sessao.id}</div>
+  <div class="hr"></div>
+  <div><strong>Operador:</strong> ${escapeHtml(sessao.operadorNome)}</div>
+  <div><strong>Abertura:</strong> ${fmtDate(sessao.abertoEm)}</div>
+  <div><strong>Fechamento:</strong> ${fmtDate(sessao.fechadoEm)}</div>
+  <div><strong>Vendas:</strong> ${sessao.quantidadeVendas} · <strong>Cancelamentos:</strong> ${sessao.quantidadeCancelamentos}</div>
+  <div class="hr"></div>
+  <table>
+    <tr><td>Fundo de Troco Inicial</td><td class="right">${formatCurrency(Number(sessao.saldoInicial))}</td></tr>
+    <tr><td>Vendas em Dinheiro</td><td class="right">${formatCurrency(Number(sessao.totalVendasDinheiro))}</td></tr>
+    <tr><td>Vendas em PIX</td><td class="right">${formatCurrency(Number(sessao.totalVendasPix))}</td></tr>
+    <tr><td>Cartão Débito</td><td class="right">${formatCurrency(Number(sessao.totalVendasDebito))}</td></tr>
+    <tr><td>Cartão Crédito</td><td class="right">${formatCurrency(Number(sessao.totalVendasCredito))}</td></tr>
+    <tr class="bold"><td>TOTAL VENDIDO</td><td class="right">${formatCurrency(Number(sessao.totalVendidoBruto))}</td></tr>
+  </table>
+  <div class="hr"></div>
+  <table>
+    <tr><td>(+) Suprimentos</td><td class="right">${formatCurrency(Number(sessao.totalSuprimentos))}</td></tr>
+    <tr><td>(-) Sangrias</td><td class="right">${formatCurrency(Number(sessao.totalSangrias))}</td></tr>
+    <tr><td>(-) Estornos Dinheiro</td><td class="right">${formatCurrency(Number(sessao.totalEstornosDinheiro))}</td></tr>
+    <tr class="bold"><td>Esperado na Gaveta</td><td class="right">${formatCurrency(Number(sessao.saldoEsperadoDinheiro))}</td></tr>
+    <tr class="bold"><td>Conferido na Gaveta</td><td class="right">${formatCurrency(Number(sessao.saldoInformadoFechamento || 0))}</td></tr>
+    <tr class="bold"><td>Resultado</td><td class="right">${difLabel}</td></tr>
+  </table>
+  ${sessao.observacaoFechamento ? `<div class="hr"></div><div><strong>Obs:</strong> ${escapeHtml(sessao.observacaoFechamento)}</div>` : ''}
+  <div class="hr"></div>
+  <div class="center" style="margin-top:24px;">_______________________________<br/>Assinatura Operador / Gerente</div>
+  <script>window.onload = function(){ window.print(); }</script>
+</body>
+</html>`)
+  win.document.close()
+}

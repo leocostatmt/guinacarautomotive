@@ -539,7 +539,9 @@ public class HistoricoService {
         LocalDateTime promoEndsAt = promo != null ? promo.terminaEm() : null;
 
         return new ProdutoDTO(
-                p.getId(), p.getSlug(), p.getName(), p.getManufacturer(), p.getDescription(),
+                p.getId(), p.getSlug(), p.getName(), p.getManufacturer(),
+                p.getSku(), p.getCodigoBarras(), p.getNcm(), p.getPrecoCusto(),
+                p.getDescription(),
                 precoFinal, precoOriginal, descontoPercentual, promoBadge, promoName, promoEndsAt,
                 p.getStock(),
                 p.getPesoKg() != null ? p.getPesoKg() : new BigDecimal("1.000"),

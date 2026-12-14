@@ -1,0 +1,181 @@
+package guinacar.guinacarautomotive.controller;
+
+import guinacar.guinacarautomotive.dto.common.PageResponse;
+import guinacar.guinacarautomotive.dto.pdv.CaixaSessaoResponse;
+import guinacar.guinacarautomotive.dto.pdv.PdvAuditLogResponse;
+import guinacar.guinacarautomotive.dto.pdv.PdvClienteResponse;
+import guinacar.guinacarautomotive.dto.pdv.PdvProdutoResponse;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AbrirCaixaRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.ClienteRapidoRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.DevolucaoPdvRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.FecharCaixaRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.FinalizarVendaPdvRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.MotivoPdvRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.MovimentacaoCaixaRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvVendaResponse;
+import guinacar.guinacarautomotive.security.UserDetailsImpl;
+import guinacar.guinacarautomotive.service.PdvService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/pdv")
+@PreAuthorize("hasAnyRole('ADMIN', 'FUNCIONARIO')")
+public class PdvController {
+
+    private final PdvService pdvService;
+
+    public PdvController(PdvService pdvService) {
+        this.pdvService = pdvService;
+    }
+
+    // ---- Gestão de Caixa ----
+
+    @GetMapping("/caixa/atual")
+    public ResponseEntity<Map<String, Object>> obterCaixaAtual(
+            @AuthenticationPrincipal UserDetailsImpl operador
+    ) {
+        CaixaSessaoResponse sessao = pdvService.obterCaixaAberto(operador.getId());
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("aberto", sessao != null);
+        body.put("sessao", sessao);
+        return ResponseEntity.ok(body);
+    }
+
+    @PostMapping("/caixa/abrir")
+    public ResponseEntity<CaixaSessaoResponse> abrirCaixa(
+            @RequestBody(required = false) AbrirCaixaRequest request,
+            @AuthenticationPrincipal UserDetailsImpl operador
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(pdvService.abrirCaixa(operador.getId(), request));
+    }
+
+    @PostMapping("/caixa/movimentacoes")
+    public ResponseEntity<CaixaSessaoResponse> movimentarCaixa(
+            @RequestBody MovimentacaoCaixaRequest request,
+            @AuthenticationPrincipal UserDetailsImpl operador
+    ) {
+        return ResponseEntity.ok(pdvService.registrarMovimentacao(operador.getId(), request));
+    }
+
+    @PostMapping("/caixa/fechar")
+    public ResponseEntity<CaixaSessaoResponse> fecharCaixa(
+            @RequestBody FecharCaixaRequest request,
+            @AuthenticationPrincipal UserDetailsImpl operador
+    ) {
+        return ResponseEntity.ok(pdvService.fecharCaixa(operador.getId(), request));
+    }
+
+    @GetMapping("/caixa/historico")
+    public ResponseEntity<List<CaixaSessaoResponse>> historicoCaixas(
+            @AuthenticationPrincipal UserDetailsImpl operador
+    ) {
+        boolean isAdmin = operador.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        return ResponseEntity.ok(pdvService.listarHistoricoCaixas(operador.getId(), isAdmin));
+    }
+
+    // ---- Produtos & Clientes ----
+
+    @GetMapping("/produtos/buscar")
+    public ResponseEntity<List<PdvProdutoResponse>> buscarProdutos(
+            @RequestParam(required = false, defaultValue = "") String q
+    ) {
+        return ResponseEntity.ok(pdvService.buscarProdutos(q));
+    }
+
+    @GetMapping("/clientes/buscar")
+    public ResponseEntity<List<PdvClienteResponse>> buscarClientes(
+            @RequestParam(required = false, defaultValue = "") String q
+    ) {
+        return ResponseEntity.ok(pdvService.buscarClientes(q));
+    }
+
+    @PostMapping("/clientes/rapido")
+    public ResponseEntity<PdvClienteResponse> cadastrarClienteRapido(
+            @RequestBody ClienteRapidoRequest request,
+            @AuthenticationPrincipal UserDetailsImpl operador
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(pdvService.cadastrarClienteRapido(operador.getId(), request));
+    }
+
+    // ---- Vendas, Cancelamento, Troca/Devolução e Reimpressão ----
+
+    @PostMapping("/vendas")
+    public ResponseEntity<PdvVendaResponse> finalizarVenda(
+            @RequestBody FinalizarVendaPdvRequest request,
+            @AuthenticationPrincipal UserDetailsImpl operador
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(pdvService.finalizarVenda(operador.getId(), request));
+    }
+
+    @GetMapping("/vendas/sessao")
+    public ResponseEntity<List<PdvVendaResponse>> listarVendasSessaoAtual(
+            @AuthenticationPrincipal UserDetailsImpl operador
+    ) {
+        return ResponseEntity.ok(pdvService.listarVendasSessaoAtual(operador.getId()));
+    }
+
+    @GetMapping("/caixa/{sessaoId}/vendas")
+    public ResponseEntity<List<PdvVendaResponse>> listarVendasPorSessao(
+            @PathVariable Long sessaoId
+    ) {
+        return ResponseEntity.ok(pdvService.listarVendasPorSessao(sessaoId));
+    }
+
+    @PostMapping("/vendas/{id}/cancelar")
+    public ResponseEntity<PdvVendaResponse> cancelarVenda(
+            @PathVariable Long id,
+            @RequestBody MotivoPdvRequest request,
+            @AuthenticationPrincipal UserDetailsImpl operador
+    ) {
+        return ResponseEntity.ok(pdvService.cancelarVendaPdv(operador.getId(), id, request != null ? request.motivo() : null));
+    }
+
+    @PostMapping("/vendas/{id}/devolucao")
+    public ResponseEntity<PdvVendaResponse> devolverOuTrocar(
+            @PathVariable Long id,
+            @RequestBody DevolucaoPdvRequest request,
+            @AuthenticationPrincipal UserDetailsImpl operador
+    ) {
+        return ResponseEntity.ok(pdvService.registrarDevolucaoOuTroca(operador.getId(), id, request));
+    }
+
+    @PostMapping("/vendas/{id}/reimpressao")
+    public ResponseEntity<Void> registrarReimpressao(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetailsImpl operador
+    ) {
+        pdvService.registrarReimpressaoCupom(operador.getId(), id);
+        return ResponseEntity.noContent().build();
+    }
+
+    // ---- Logs de Auditoria ----
+
+    @GetMapping("/auditoria")
+    public ResponseEntity<PageResponse<PdvAuditLogResponse>> listarAuditoria(
+            @RequestParam(required = false) String acao,
+            @RequestParam(required = false) Long sessaoId,
+            @RequestParam(required = false) String busca,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size
+    ) {
+        return ResponseEntity.ok(pdvService.listarLogsAuditoria(acao, sessaoId, busca, page, size));
+    }
+}

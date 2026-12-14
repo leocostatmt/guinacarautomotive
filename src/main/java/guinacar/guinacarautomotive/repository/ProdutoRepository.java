@@ -1,9 +1,12 @@
 package guinacar.guinacarautomotive.repository;
 
 import guinacar.guinacarautomotive.model.Produto;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
 import java.util.List;
@@ -18,6 +21,32 @@ import java.util.Optional;
 public interface ProdutoRepository extends JpaRepository<Produto, Long>, JpaSpecificationExecutor<Produto> {
 
     Optional<Produto> findBySlug(String slug);
+
+    @EntityGraph(attributePaths = {"category"})
+    Optional<Produto> findFirstByCodigoBarrasIgnoreCaseAndActiveTrue(String codigoBarras);
+
+    @EntityGraph(attributePaths = {"category"})
+    Optional<Produto> findFirstBySkuIgnoreCaseAndActiveTrue(String sku);
+
+    boolean existsBySkuIgnoreCase(String sku);
+
+    boolean existsBySkuIgnoreCaseAndIdNot(String sku, Long id);
+
+    @EntityGraph(attributePaths = {"category"})
+    @Query("""
+            SELECT p FROM Produto p
+            WHERE p.active = true
+              AND (
+                  :termo IS NULL OR :termo = ''
+                  OR LOWER(p.name) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(p.manufacturer) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(COALESCE(p.sku, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(COALESCE(p.codigoBarras, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(p.slug) LIKE LOWER(CONCAT('%', :termo, '%'))
+              )
+            ORDER BY p.name ASC
+            """)
+    List<Produto> buscarPdv(@Param("termo") String termo, Pageable pageable);
 
     @EntityGraph(attributePaths = {"category"})
     List<Produto> findByActiveTrueOrderByCriadoEmDesc();

@@ -197,3 +197,111 @@ export function printCashCloseReport(sessao) {
 </html>`)
   win.document.close()
 }
+
+export function printPdvQuote(quote) {
+  if (!quote) return
+  const win = window.open('', '_blank', 'width=380,height=720')
+  if (!win) {
+    toast.error('Permita pop-ups no navegador para imprimir o orçamento.')
+    return
+  }
+
+  const itemsHtml = (quote.itens || [])
+    .map(
+      (item, idx) => `
+      <tr>
+        <td colspan="3" class="item-name">${String(idx + 1).padStart(2, '0')} ${escapeHtml(item.nome)}</td>
+      </tr>
+      <tr class="item-nums">
+        <td>${item.quantidade} UN x ${formatCurrency(Number(item.precoUnitario))}</td>
+        <td></td>
+        <td class="right bold">${formatCurrency(Number(item.precoUnitario) * item.quantidade)}</td>
+      </tr>`
+    )
+    .join('')
+
+  win.document.write(`<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>Orçamento ${escapeHtml(quote.codigo || `#${quote.id}`)}</title>
+  <style>
+    @page { size: 80mm auto; margin: 3mm; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Courier New', Courier, monospace; color: #000; width: 74mm; margin: 0 auto; padding: 4px 2px 18px; font-size: 11px; line-height: 1.35; }
+    .center { text-align: center; }
+    .right { text-align: right; }
+    .bold { font-weight: 700; }
+    .title { font-size: 14px; font-weight: 700; }
+    .hr { border-top: 1px dashed #000; margin: 7px 0; }
+    table { width: 100%; border-collapse: collapse; }
+    .item-name { padding-top: 4px; font-weight: 700; font-size: 10.5px; }
+    .item-nums td { padding-bottom: 3px; font-size: 10.5px; }
+    .totals td { padding: 2px 0; font-size: 11px; }
+    .grand td { font-size: 13px; font-weight: 700; padding-top: 4px; }
+    .tag { display: inline-block; border: 1px solid #000; padding: 2px 6px; font-size: 10px; font-weight: 700; margin-top: 4px; }
+    .muted { font-size: 9.5px; color: #222; }
+  </style>
+</head>
+<body>
+  <div class="center">
+    <div class="title">GUINACAR AUTOPEÇAS</div>
+    <div class="muted">CNPJ: 24.642.205/0001-39 · Barueri/SP</div>
+    <div class="muted">WhatsApp: (11) 99815-8461</div>
+    <div class="tag">ORÇAMENTO / PRÉ-VENDA</div>
+  </div>
+
+  <div class="hr"></div>
+  <div><strong>CÓDIGO:</strong> ${escapeHtml(quote.codigo || `#${quote.id}`)}</div>
+  <div><strong>DATA:</strong> ${fmtDate(quote.criadoEm)}</div>
+  <div><strong>VÁLIDO ATÉ:</strong> ${fmtDate(quote.validoAte)}</div>
+  <div><strong>ATENDENTE:</strong> ${escapeHtml(quote.operadorNome || 'Balcão')}</div>
+  <div><strong>CLIENTE:</strong> ${escapeHtml(quote.clienteNome || 'Cliente Balcão')}</div>
+  ${quote.clienteTelefone ? `<div><strong>FONE:</strong> ${escapeHtml(quote.clienteTelefone)}</div>` : ''}
+  ${quote.cpfNota ? `<div><strong>CPF/CNPJ:</strong> ${escapeHtml(fmtCpf(quote.cpfNota))}</div>` : ''}
+
+  <div class="hr"></div>
+  <table><tbody>${itemsHtml}</tbody></table>
+
+  <div class="hr"></div>
+  <table class="totals">
+    <tr><td>Subtotal</td><td class="right">${formatCurrency(Number(quote.subtotal))}</td></tr>
+    ${Number(quote.desconto) > 0 ? `<tr><td>Desconto</td><td class="right">- ${formatCurrency(Number(quote.desconto))}</td></tr>` : ''}
+    <tr class="grand"><td>TOTAL ORÇADO</td><td class="right">${formatCurrency(Number(quote.total))}</td></tr>
+  </table>
+  ${quote.observacao ? `<div class="hr"></div><div><strong>OBS:</strong> ${escapeHtml(quote.observacao)}</div>` : ''}
+
+  <div class="hr"></div>
+  <div class="center muted">
+    Este documento é um orçamento e <strong>não garante reserva de estoque</strong> nem tem valor fiscal.<br/>
+    Sujeito à disponibilidade no momento da compra.
+  </div>
+  <script>window.onload = function(){ window.print(); }</script>
+</body>
+</html>`)
+  win.document.close()
+}
+
+export function buildQuoteWhatsAppUrl(quote) {
+  if (!quote) return '#'
+  const digits = String(quote.clienteTelefone || '').replace(/\D/g, '')
+  const phone = digits.length >= 10 ? (digits.startsWith('55') ? digits : `55${digits}`) : ''
+  const lines = [
+    `*GUINACAR AUTOPEÇAS — Orçamento ${quote.codigo}*`,
+    `Cliente: ${quote.clienteNome || 'Cliente'}`,
+    '',
+    ...(quote.itens || []).map(
+      (it) => `• ${it.quantidade}x ${it.nome} — ${formatCurrency(Number(it.precoUnitario) * it.quantidade)}`
+    ),
+    '',
+    ...(Number(quote.desconto) > 0 ? [`Subtotal: ${formatCurrency(Number(quote.subtotal))}`, `Desconto: - ${formatCurrency(Number(quote.desconto))}`] : []),
+    `*Total: ${formatCurrency(Number(quote.total))}*`,
+    `Válido até: ${fmtDate(quote.validoAte)}`,
+    quote.observacao ? `Obs: ${quote.observacao}` : '',
+    '',
+    '_Valores sujeitos à disponibilidade de estoque._',
+  ].filter(Boolean)
+
+  const text = encodeURIComponent(lines.join('\n'))
+  return phone ? `https://wa.me/${phone}?text=${text}` : `https://wa.me/?text=${text}`
+}

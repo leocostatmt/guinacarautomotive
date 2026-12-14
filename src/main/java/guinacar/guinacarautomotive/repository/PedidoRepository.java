@@ -69,6 +69,28 @@ public interface PedidoRepository extends JpaRepository<Pedido, Long> {
     @EntityGraph(attributePaths = {"itens", "usuario"})
     @Query("""
             SELECT p FROM Pedido p
+            JOIN p.usuario u
+            WHERE (p.canalVenda IS NULL OR p.canalVenda <> guinacar.guinacarautomotive.model.CanalVenda.BALCAO)
+              AND p.tipoEntrega = guinacar.guinacarautomotive.model.TipoEntrega.RETIRADA
+              AND p.status IN (
+                  guinacar.guinacarautomotive.model.StatusPedido.CONFIRMADO,
+                  guinacar.guinacarautomotive.model.StatusPedido.EM_SEPARACAO,
+                  guinacar.guinacarautomotive.model.StatusPedido.ENVIADO
+              )
+              AND (
+                  :busca IS NULL OR :busca = ''
+                  OR CAST(p.id AS string) LIKE CONCAT('%', :busca, '%')
+                  OR LOWER(u.nome) LIKE LOWER(CONCAT('%', :busca, '%'))
+                  OR LOWER(u.email) LIKE LOWER(CONCAT('%', :busca, '%'))
+                  OR COALESCE(u.cpf, '') LIKE CONCAT('%', :busca, '%')
+              )
+            ORDER BY p.criadoEm ASC
+            """)
+    List<Pedido> buscarRetiradasOnlinePendentes(@Param("busca") String busca);
+
+    @EntityGraph(attributePaths = {"itens", "usuario"})
+    @Query("""
+            SELECT p FROM Pedido p
             WHERE p.canalVenda IS NULL OR p.canalVenda <> guinacar.guinacarautomotive.model.CanalVenda.BALCAO
             ORDER BY p.criadoEm DESC
             """)

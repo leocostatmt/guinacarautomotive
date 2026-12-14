@@ -20,6 +20,10 @@ const AUDIT_ACTIONS = [
   { value: 'REIMPRESSAO_CUPOM', label: 'Reimpressão de cupom' },
   { value: 'AJUSTE_ESTOQUE', label: 'Ajuste de estoque (PDV)' },
   { value: 'PRODUTO_STATUS', label: 'Status produto (PDV)' },
+  { value: 'ORCAMENTO_CRIADO', label: 'Orçamento criado' },
+  { value: 'ORCAMENTO_CONVERTIDO', label: 'Orçamento convertido em venda' },
+  { value: 'ORCAMENTO_CANCELADO', label: 'Orçamento cancelado' },
+  { value: 'RETIRADA_ONLINE_ENTREGUE', label: 'Retirada online entregue' },
   { value: 'CLIENTE_CADASTRADO', label: 'Cliente cadastrado' },
 ]
 

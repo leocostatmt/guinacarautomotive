@@ -2,6 +2,7 @@ package guinacar.guinacarautomotive.service;
 
 import guinacar.guinacarautomotive.dto.common.PageResponse;
 import guinacar.guinacarautomotive.dto.pdv.CaixaSessaoResponse;
+import guinacar.guinacarautomotive.dto.pdv.OrcamentoPdvResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvAuditLogResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvClienteResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvEstoqueDetalheResponse;
@@ -9,14 +10,18 @@ import guinacar.guinacarautomotive.dto.pdv.PdvProdutoResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AbrirCaixaRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AjustarEstoquePdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.ClienteRapidoRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.CriarOrcamentoPdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.DevolucaoPdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.FecharCaixaRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.FinalizarVendaPdvRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.GerarPixPdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.ItemDevolucaoPdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.ItemVendaPdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.MovimentacaoCaixaRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.PagamentoPdvRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.ValidarGerenteRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvVendaResponse;
+import guinacar.guinacarautomotive.dto.pdv.RetiradaOnlineResponse;
 import guinacar.guinacarautomotive.dto.pedido.ItemPedidoResponse;
 import guinacar.guinacarautomotive.dto.produto.CompatibilidadeDTO;
 import guinacar.guinacarautomotive.dto.produto.ProdutoSpecDTO;
@@ -26,7 +31,9 @@ import guinacar.guinacarautomotive.model.CaixaMovimentacao;
 import guinacar.guinacarautomotive.model.CaixaSessao;
 import guinacar.guinacarautomotive.model.CanalVenda;
 import guinacar.guinacarautomotive.model.FormaPagamento;
+import guinacar.guinacarautomotive.model.ItemOrcamentoPdv;
 import guinacar.guinacarautomotive.model.ItemPedido;
+import guinacar.guinacarautomotive.model.OrcamentoPdv;
 import guinacar.guinacarautomotive.model.PdvAuditLog;
 import guinacar.guinacarautomotive.model.Pedido;
 import guinacar.guinacarautomotive.model.Produto;
@@ -39,6 +46,7 @@ import guinacar.guinacarautomotive.model.TipoMovimentacaoCaixa;
 import guinacar.guinacarautomotive.model.Usuario;
 import guinacar.guinacarautomotive.repository.CaixaMovimentacaoRepository;
 import guinacar.guinacarautomotive.repository.CaixaSessaoRepository;
+import guinacar.guinacarautomotive.repository.OrcamentoPdvRepository;
 import guinacar.guinacarautomotive.repository.PdvAuditLogRepository;
 import guinacar.guinacarautomotive.repository.PedidoRepository;
 import guinacar.guinacarautomotive.repository.ProdutoRepository;
@@ -83,6 +91,9 @@ public class PdvService {
     private final NotificacaoService notificacaoService;
     private final PasswordEncoder passwordEncoder;
     private final CpfValidator cpfValidator;
+    private final OrcamentoPdvRepository orcamentoPdvRepository;
+    private final MercadoPagoService mercadoPagoService;
+    private final EmailService emailService;
 
     public PdvService(CaixaSessaoRepository caixaSessaoRepository,
                       CaixaMovimentacaoRepository caixaMovimentacaoRepository,
@@ -94,7 +105,10 @@ public class PdvService {
                       PedidoEventoService pedidoEventoService,
                       NotificacaoService notificacaoService,
                       PasswordEncoder passwordEncoder,
-                      CpfValidator cpfValidator) {
+                      CpfValidator cpfValidator,
+                      OrcamentoPdvRepository orcamentoPdvRepository,
+                      MercadoPagoService mercadoPagoService,
+                      EmailService emailService) {
         this.caixaSessaoRepository = caixaSessaoRepository;
         this.caixaMovimentacaoRepository = caixaMovimentacaoRepository;
         this.pdvAuditLogRepository = pdvAuditLogRepository;
@@ -106,6 +120,9 @@ public class PdvService {
         this.notificacaoService = notificacaoService;
         this.passwordEncoder = passwordEncoder;
         this.cpfValidator = cpfValidator;
+        this.orcamentoPdvRepository = orcamentoPdvRepository;
+        this.mercadoPagoService = mercadoPagoService;
+        this.emailService = emailService;
     }
 
     // ==================== GESTÃO DE CAIXA ====================
@@ -534,14 +551,19 @@ public class PdvService {
                     .divide(CEM, 2, RoundingMode.HALF_UP);
         }
 
+        Usuario gerenteAutorizador = null;
         if (desconto.compareTo(BigDecimal.ZERO) > 0 && subtotal.compareTo(BigDecimal.ZERO) > 0) {
             BigDecimal pctReal = desconto.multiply(CEM).divide(subtotal, 2, RoundingMode.HALF_UP);
-            BigDecimal limite = isAdmin ? MAX_DESCONTO_ADMIN_PCT : MAX_DESCONTO_FUNCIONARIO_PCT;
-            if (pctReal.compareTo(limite) > 0) {
-                throw new RegraNegocioException(
-                        isAdmin
-                                ? "O desconto máximo permitido é de 90%."
-                                : "Funcionários podem conceder até 5% de desconto no balcão. Para descontos maiores, solicite ao ADMIN.");
+            if (!isAdmin && pctReal.compareTo(MAX_DESCONTO_FUNCIONARIO_PCT) > 0) {
+                if (!isBlank(request.gerenteEmail()) && !isBlank(request.gerenteSenha())) {
+                    gerenteAutorizador = validarCredenciaisGerente(request.gerenteEmail(), request.gerenteSenha());
+                } else {
+                    throw new RegraNegocioException(
+                            "Funcionários podem conceder até 5% de desconto no balcão. Solicite a autorização de um ADMIN.");
+                }
+            }
+            if (pctReal.compareTo(MAX_DESCONTO_ADMIN_PCT) > 0) {
+                throw new RegraNegocioException("O desconto máximo permitido é de 90%.");
             }
         }
         if (desconto.compareTo(subtotal) > 0) {
@@ -676,9 +698,25 @@ public class PdvService {
                         + (desconto.compareTo(BigDecimal.ZERO) > 0 ? " · Desconto: " + fmtBrl(desconto) : ""));
 
         if (desconto.compareTo(BigDecimal.ZERO) > 0) {
+            String obsGerente = gerenteAutorizador != null
+                    ? " · Autorizado pelo gerente " + gerenteAutorizador.getNome()
+                    : "";
             registrarLog(sessao.getId(), salvo.getId(), operador, "DESCONTO_APLICADO", desconto,
                     "Desconto de " + fmtBrl(desconto) + " concedido na venda #" + salvo.getId()
-                            + " (Subtotal " + fmtBrl(subtotal) + " → Total " + fmtBrl(totalFinal) + ")");
+                            + " (Subtotal " + fmtBrl(subtotal) + " → Total " + fmtBrl(totalFinal) + ")" + obsGerente);
+        }
+
+        if (request.orcamentoId() != null) {
+            final Long vendaId = salvo.getId();
+            orcamentoPdvRepository.findById(request.orcamentoId()).ifPresent(orc -> {
+                if ("ABERTO".equals(orc.getStatus())) {
+                    orc.setStatus("CONVERTIDO");
+                    orc.setPedidoConvertidoId(vendaId);
+                    orcamentoPdvRepository.save(orc);
+                    registrarLog(sessao.getId(), vendaId, operador, "ORCAMENTO_CONVERTIDO", totalFinal,
+                            "Orçamento " + orc.getCodigo() + " convertido na venda " + numeroCupom);
+                }
+            });
         }
 
         if (!CONSUMIDOR_FINAL_EMAIL.equalsIgnoreCase(clienteVinculado.getEmail())) {
@@ -1058,6 +1096,239 @@ public class PdvService {
                 p.getMotivoCancelamento(),
                 p.getCriadoEm(),
                 p.getCanceladoEm(),
+                itens
+        );
+    }
+
+    // ==================== AUTORIZAÇÃO DE GERENTE (OVERRIDE) ====================
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> validarGerente(ValidarGerenteRequest req) {
+        if (req == null || isBlank(req.email()) || isBlank(req.senha())) {
+            throw new RegraNegocioException("Informe o e-mail e a senha do administrador.");
+        }
+        Usuario admin = validarCredenciaisGerente(req.email(), req.senha());
+        return Map.of("autorizado", true, "gerenteNome", admin.getNome());
+    }
+
+    private Usuario validarCredenciaisGerente(String emailRaw, String senhaRaw) {
+        Usuario admin = usuarioRepository.findByEmail(emailRaw.trim().toLowerCase())
+                .orElseThrow(() -> new RegraNegocioException("Credenciais de gerente inválidas."));
+        if (!admin.isAtivo() || admin.getRole() != Role.ADMIN) {
+            throw new RegraNegocioException("Apenas usuários com perfil ADMIN podem autorizar esta operação.");
+        }
+        if (!passwordEncoder.matches(senhaRaw, admin.getSenha())) {
+            throw new RegraNegocioException("Senha do administrador incorreta.");
+        }
+        return admin;
+    }
+
+    // ==================== ORÇAMENTOS / PRÉ-VENDA ====================
+
+    @Transactional
+    public OrcamentoPdvResponse criarOrcamento(Long operadorId, CriarOrcamentoPdvRequest request) {
+        if (request == null || request.itens() == null || request.itens().isEmpty()) {
+            throw new RegraNegocioException("Adicione ao menos uma peça para gerar o orçamento.");
+        }
+
+        Usuario operador = buscarUsuario(operadorId);
+        Map<String, Integer> qtdPorSlug = new LinkedHashMap<>();
+        for (ItemVendaPdvRequest itemReq : request.itens()) {
+            if (itemReq == null || itemReq.quantidade() == null || itemReq.quantidade() <= 0) {
+                throw new RegraNegocioException("Quantidade inválida nos itens do orçamento.");
+            }
+            Produto prod = resolverProdutoItem(itemReq);
+            qtdPorSlug.merge(prod.getSlug(), itemReq.quantidade(), Integer::sum);
+        }
+
+        Map<Long, PromocaoService.PromocaoAplicada> promos = promocaoService.resolverPromocoesAtivas();
+        BigDecimal subtotal = BigDecimal.ZERO;
+        OrcamentoPdv orc = new OrcamentoPdv();
+        orc.setOperador(operador);
+
+        for (Map.Entry<String, Integer> entry : qtdPorSlug.entrySet()) {
+            Produto p = produtoRepository.findBySlug(entry.getKey())
+                    .orElseThrow(() -> new RecursoNaoEncontradoException("Produto não encontrado: " + entry.getKey()));
+            int qtd = entry.getValue();
+            PromocaoService.PromocaoAplicada promo = promos.get(p.getId());
+            BigDecimal precoUnit = (promo != null ? promo.precoFinal() : p.getPrice()).setScale(2, RoundingMode.HALF_UP);
+            subtotal = subtotal.add(precoUnit.multiply(BigDecimal.valueOf(qtd)));
+
+            ItemOrcamentoPdv item = new ItemOrcamentoPdv();
+            item.setProdutoId(p.getId());
+            item.setProdutoSlug(p.getSlug());
+            item.setNome(p.getName());
+            item.setImagem(p.getImage());
+            item.setQuantidade(qtd);
+            item.setPrecoUnitario(precoUnit);
+            orc.adicionarItem(item);
+        }
+
+        subtotal = subtotal.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal desconto = BigDecimal.ZERO;
+        if (request.descontoValor() != null && request.descontoValor().compareTo(BigDecimal.ZERO) > 0) {
+            desconto = request.descontoValor().setScale(2, RoundingMode.HALF_UP);
+        } else if (request.descontoPercentual() != null && request.descontoPercentual().compareTo(BigDecimal.ZERO) > 0) {
+            desconto = subtotal.multiply(request.descontoPercentual()).divide(CEM, 2, RoundingMode.HALF_UP);
+        }
+        if (desconto.compareTo(subtotal) > 0) desconto = subtotal;
+        BigDecimal total = subtotal.subtract(desconto).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+
+        String clienteNome = !isBlank(request.clienteNome()) ? request.clienteNome().trim() : "Cliente Balcão";
+        String clienteTel = limpar(request.clienteTelefone(), 30);
+        String cpfNota = !isBlank(request.cpfNota()) ? request.cpfNota().replaceAll("\\D", "") : null;
+
+        if (request.clienteId() != null) {
+            Usuario cli = usuarioRepository.findById(request.clienteId()).orElse(null);
+            if (cli != null) {
+                orc.setClienteId(cli.getId());
+                if (isBlank(request.clienteNome())) clienteNome = cli.getNome();
+                if (isBlank(clienteTel)) clienteTel = cli.getTelefone();
+                if (isBlank(cpfNota)) cpfNota = cli.getCpf();
+            }
+        }
+
+        orc.setClienteNome(limpar(clienteNome, 150));
+        orc.setClienteTelefone(limpar(clienteTel, 30));
+        orc.setCpfNota(limpar(cpfNota, 18));
+        orc.setSubtotal(subtotal);
+        orc.setDesconto(desconto);
+        orc.setTotal(total);
+        orc.setObservacao(limpar(request.observacao(), 400));
+
+        OrcamentoPdv salvo = orcamentoPdvRepository.saveAndFlush(orc);
+        salvo.setCodigo(String.format("ORC-%d-%05d", LocalDate.now().getYear(), salvo.getId()));
+        salvo = orcamentoPdvRepository.save(salvo);
+
+        CaixaSessao sessao = caixaSessaoRepository
+                .findFirstByOperadorIdAndStatusOrderByAbertoEmDesc(operadorId, StatusCaixa.ABERTO)
+                .orElse(null);
+        registrarLog(sessao != null ? sessao.getId() : null, null, operador, "ORCAMENTO_CRIADO", total,
+                "Orçamento " + salvo.getCodigo() + " gerado para " + salvo.getClienteNome() + " (" + salvo.getItens().size() + " item(ns))");
+
+        return toOrcamentoResponse(salvo);
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrcamentoPdvResponse> listarOrcamentos(String status, String busca) {
+        return orcamentoPdvRepository.buscar(status, busca != null ? busca.trim() : null)
+                .stream()
+                .map(this::toOrcamentoResponse)
+                .toList();
+    }
+
+    @Transactional
+    public OrcamentoPdvResponse cancelarOrcamento(Long operadorId, Long orcamentoId) {
+        OrcamentoPdv orc = orcamentoPdvRepository.findWithDetailsById(orcamentoId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Orçamento não encontrado."));
+        if (!"ABERTO".equals(orc.getStatus())) {
+            throw new RegraNegocioException("Apenas orçamentos em aberto podem ser cancelados.");
+        }
+        orc.setStatus("CANCELADO");
+        OrcamentoPdv salvo = orcamentoPdvRepository.save(orc);
+
+        Usuario operador = buscarUsuario(operadorId);
+        CaixaSessao sessao = caixaSessaoRepository
+                .findFirstByOperadorIdAndStatusOrderByAbertoEmDesc(operadorId, StatusCaixa.ABERTO)
+                .orElse(null);
+        registrarLog(sessao != null ? sessao.getId() : null, null, operador, "ORCAMENTO_CANCELADO", salvo.getTotal(),
+                "Orçamento " + salvo.getCodigo() + " cancelado.");
+
+        return toOrcamentoResponse(salvo);
+    }
+
+    // ==================== RETIRADAS ONLINE NO BALCÃO ====================
+
+    @Transactional(readOnly = true)
+    public List<RetiradaOnlineResponse> listarRetiradasOnline(String busca) {
+        return pedidoRepository.buscarRetiradasOnlinePendentes(busca != null ? busca.trim() : null)
+                .stream()
+                .map(p -> new RetiradaOnlineResponse(
+                        p.getId(),
+                        p.getStatus().name(),
+                        p.getUsuario().getNome(),
+                        p.getUsuario().getEmail(),
+                        p.getUsuario().getCpf(),
+                        p.getUsuario().getTelefone(),
+                        p.getTotal(),
+                        p.getFormaPagamento() != null ? p.getFormaPagamento().name() : null,
+                        p.getCriadoEm(),
+                        p.getItens().stream().map(i -> new ItemPedidoResponse(
+                                i.getId(), i.getProdutoSlug(), i.getNome(), i.getImagem(), i.getQuantidade(), i.getPrecoUnitario()
+                        )).toList()
+                ))
+                .toList();
+    }
+
+    @Transactional
+    public void confirmarRetiradaOnline(Long operadorId, Long pedidoId, String recebedorNome) {
+        Pedido pedido = pedidoRepository.findWithDetailsById(pedidoId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Pedido não encontrado."));
+        if (pedido.getTipoEntrega() != TipoEntrega.RETIRADA) {
+            throw new RegraNegocioException("Este pedido não é da modalidade Retirada na Loja.");
+        }
+        if (pedido.getStatus() != StatusPedido.CONFIRMADO
+                && pedido.getStatus() != StatusPedido.EM_SEPARACAO
+                && pedido.getStatus() != StatusPedido.ENVIADO) {
+            throw new RegraNegocioException("Este pedido não está disponível para retirada no momento (status: " + pedido.getStatus() + ").");
+        }
+
+        Usuario operador = buscarUsuario(operadorId);
+        pedido.setStatus(StatusPedido.ENTREGUE);
+        if (pedido.getEnviadoEm() == null) pedido.setEnviadoEm(LocalDateTime.now());
+        pedido.setEntregueEm(LocalDateTime.now());
+        Pedido salvo = pedidoRepository.save(pedido);
+
+        String recebedor = !isBlank(recebedorNome) ? " para " + recebedorNome.trim() : "";
+        String desc = "Pedido #" + String.format("%04d", salvo.getId())
+                + " retirado na loja física · Entregue por " + operador.getNome() + recebedor + ".";
+
+        pedidoEventoService.registrar(salvo, StatusPedido.ENTREGUE, "Pedido retirado na loja física", desc);
+        notificacaoService.notificarStatusPedido(salvo,
+                "Pedido #" + String.format("%04d", salvo.getId()) + " retirado!", desc);
+        emailService.enviarEmailPedidoEntregue(salvo);
+
+        CaixaSessao sessao = caixaSessaoRepository
+                .findFirstByOperadorIdAndStatusOrderByAbertoEmDesc(operadorId, StatusCaixa.ABERTO)
+                .orElse(null);
+        registrarLog(sessao != null ? sessao.getId() : null, salvo.getId(), operador, "RETIRADA_ONLINE_ENTREGUE", salvo.getTotal(), desc);
+    }
+
+    // ==================== PIX DINÂMICO MERCADO PAGO NO PDV ====================
+
+    public Map<String, Object> gerarPixPdv(GerarPixPdvRequest request) {
+        if (request == null || request.valor() == null) {
+            throw new RegraNegocioException("Informe o valor do PIX.");
+        }
+        return mercadoPagoService.gerarPixPdv(request.valor(), request.descricao(), request.cpf(), request.email());
+    }
+
+    public Map<String, Object> consultarStatusPixPdv(String paymentId) {
+        return mercadoPagoService.consultarStatusPagamentoPdv(paymentId);
+    }
+
+    private OrcamentoPdvResponse toOrcamentoResponse(OrcamentoPdv o) {
+        List<OrcamentoPdvResponse.ItemOrcamentoDTO> itens = o.getItens().stream()
+                .map(i -> new OrcamentoPdvResponse.ItemOrcamentoDTO(
+                        i.getId(), i.getProdutoId(), i.getProdutoSlug(), i.getNome(), i.getImagem(), i.getQuantidade(), i.getPrecoUnitario()
+                ))
+                .toList();
+        return new OrcamentoPdvResponse(
+                o.getId(),
+                o.getCodigo(),
+                o.getStatus(),
+                o.getOperador() != null ? o.getOperador().getNome() : "Operador",
+                o.getClienteId(),
+                o.getClienteNome(),
+                o.getClienteTelefone(),
+                o.getCpfNota(),
+                o.getSubtotal(),
+                o.getDesconto(),
+                o.getTotal(),
+                o.getObservacao(),
+                o.getPedidoConvertidoId(),
+                o.getValidoAte(),
+                o.getCriadoEm(),
                 itens
         );
     }

@@ -26,12 +26,24 @@ import {
   FaCar,
   FaToggleOn,
   FaToggleOff,
+  FaVolumeUp,
+  FaVolumeMute,
+  FaPauseCircle,
+  FaPlayCircle,
+  FaFileAlt,
+  FaWhatsapp,
+  FaShoppingBag,
+  FaShieldAlt,
+  FaCopy,
 } from 'react-icons/fa'
 import { useAuth } from '../../context/AuthContext'
 import { adminFetch } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
-import { printPdvReceipt, printCashCloseReport } from '../../utils/pdvReceipt'
+import { printPdvReceipt, printCashCloseReport, printPdvQuote, buildQuoteWhatsAppUrl } from '../../utils/pdvReceipt'
+import { isPdvSoundEnabled, setPdvSoundEnabled, playBeepSuccess, playBeepError, playBeepCash } from '../../utils/pdvSound'
 import './PdvTerminal.css'
+
+const HELD_SALES_KEY = 'guinacar_pdv_held_sales'
 
 const PAY_METHODS = [
   { key: 'DINHEIRO', label: 'Dinheiro', icon: FaMoneyBillWave },
@@ -126,6 +138,43 @@ export default function PdvTerminal() {
   const [adjustForm, setAdjustForm] = useState({ tipo: 'ENTRADA', quantidade: '1', motivo: '' })
   const [savingAdjust, setSavingAdjust] = useState(false)
 
+  // Som, Venda em Espera (F5), Orçamentos (F7), Retiradas Online (F10), Override Gerente, PIX Dinâmico
+  const [soundEnabled, setSoundEnabled] = useState(() => isPdvSoundEnabled())
+  const [heldSales, setHeldSales] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(HELD_SALES_KEY) || '[]')
+      return Array.isArray(saved) ? saved : []
+    } catch {
+      return []
+    }
+  })
+  const [heldModalOpen, setHeldModalOpen] = useState(false)
+
+  const [quotesModalOpen, setQuotesModalOpen] = useState(false)
+  const [quotesList, setQuotesList] = useState([])
+  const [quotesStatusFilter, setQuotesStatusFilter] = useState('ABERTO')
+  const [quotesSearch, setQuotesSearch] = useState('')
+  const [loadingQuotes, setLoadingQuotes] = useState(false)
+  const [savingQuote, setSavingQuote] = useState(false)
+  const [createdQuoteModal, setCreatedQuoteModal] = useState(null)
+  const [activeOrcamentoId, setActiveOrcamentoId] = useState(null)
+
+  const [pickupsModalOpen, setPickupsModalOpen] = useState(false)
+  const [pickupsList, setPickupsList] = useState([])
+  const [pickupsSearch, setPickupsSearch] = useState('')
+  const [loadingPickups, setLoadingPickups] = useState(false)
+  const [pickupReceiver, setPickupReceiver] = useState({})
+  const [deliveringId, setDeliveringId] = useState(null)
+
+  const [managerOverride, setManagerOverride] = useState(null) // { email, senha, nome }
+  const [overrideModalOpen, setOverrideModalOpen] = useState(false)
+  const [overrideEmail, setOverrideEmail] = useState('')
+  const [overrideSenha, setOverrideSenha] = useState('')
+  const [validatingOverride, setValidatingOverride] = useState(false)
+
+  const [pdvPix, setPdvPix] = useState(null) // { paymentId, qrCode, qrCodeBase64, status, approved, simulado }
+  const [generatingPix, setGeneratingPix] = useState(false)
+
   const loadCaixaAtual = useCallback(async () => {
     setLoadingCaixa(true)
     try {
@@ -142,9 +191,22 @@ export default function PdvTerminal() {
     }
   }, [])
 
+  const loadPickups = useCallback(async (q = '') => {
+    setLoadingPickups(true)
+    try {
+      const res = await adminFetch('/api/pdv/retiradas-online', { params: { q } })
+      setPickupsList(Array.isArray(res) ? res : [])
+    } catch {
+      setPickupsList([])
+    } finally {
+      setLoadingPickups(false)
+    }
+  }, [])
+
   useEffect(() => {
     loadCaixaAtual()
-  }, [loadCaixaAtual])
+    loadPickups('')
+  }, [loadCaixaAtual, loadPickups])
 
   const loadProducts = useCallback(async (q = '') => {
     setSearching(true)
@@ -184,22 +246,32 @@ export default function PdvTerminal() {
   const discountPercentActual = subtotal > 0 ? (discountValue / subtotal) * 100 : 0
   const totalSale = Math.max(0, Number((subtotal - discountValue).toFixed(2)))
 
-  const addProductToCart = useCallback((prod) => {
+  const addProductToCart = useCallback((prod, qty = 1) => {
+    const safeQty = Math.max(1, Number(qty) || 1)
     if (!prod || (prod.stock ?? 0) <= 0) {
+      playBeepError()
       toast.error('Peça sem estoque disponível!')
-      return
+      return false
     }
+    let added = false
     setCart((prev) => {
       const existing = prev.find((i) => i.id === prod.id)
-      if (existing) {
-        if (existing.quantidade + 1 > prod.stock) {
-          toast.error(`Estoque máximo disponível: ${prod.stock} un.`)
-          return prev
-        }
-        return prev.map((i) => (i.id === prod.id ? { ...i, quantidade: i.quantidade + 1 } : i))
+      const currentQty = existing ? existing.quantidade : 0
+      if (currentQty + safeQty > prod.stock) {
+        playBeepError()
+        toast.error(`Estoque máximo disponível: ${prod.stock} un.`)
+        return prev
       }
-      return [...prev, { ...prod, quantidade: 1 }]
+      added = true
+      playBeepSuccess()
+      if (existing) {
+        return prev.map((i) =>
+          i.id === prod.id ? { ...i, quantidade: i.quantidade + safeQty } : i
+        )
+      }
+      return [...prev, { ...prod, quantidade: safeQty }]
     })
+    return added
   }, [])
 
   const updateCartQty = (prodId, delta) => {
@@ -210,9 +282,11 @@ export default function PdvTerminal() {
           const next = i.quantidade + delta
           if (next <= 0) return null
           if (next > i.stock) {
+            playBeepError()
             toast.error(`Estoque disponível: ${i.stock} un.`)
             return i
           }
+          playBeepSuccess()
           return { ...i, quantidade: next }
         })
         .filter(Boolean)
@@ -230,30 +304,106 @@ export default function PdvTerminal() {
     setDiscountInput('')
     setSaleObs('')
     setPaymentsList([])
+    setManagerOverride(null)
+    setActiveOrcamentoId(null)
+    setPdvPix(null)
     searchInputRef.current?.focus()
   }
 
-  // Enter no campo de busca: se der match exato de código de barras / SKU (ou único resultado), já adiciona ao carrinho!
+  // Enter no campo de busca: suporta atalho "qtd*codigo" (ex.: 3*789123456) ou match exato de EAN/SKU!
   const handleSearchSubmit = async (e) => {
     e.preventDefault()
     const clean = searchTerm.trim()
     if (!clean) return
-    const list = await loadProducts(clean)
+
+    let qtyToAdd = 1
+    let codeTerm = clean
+    const multMatch = clean.match(/^(\d{1,3})\*(.+)$/)
+    if (multMatch && multMatch[2].trim()) {
+      qtyToAdd = Math.max(1, Number(multMatch[1]) || 1)
+      codeTerm = multMatch[2].trim()
+    }
+
+    const list = await loadProducts(codeTerm)
     if (list.length === 1 || (list.length > 0 && list[0].exactMatch)) {
-      addProductToCart(list[0])
-      toast.success(`+1 ${list[0].name}`, { duration: 1500 })
+      addProductToCart(list[0], qtyToAdd)
+      toast.success(`+${qtyToAdd} ${list[0].name}`, { duration: 1500 })
       setSearchTerm('')
       searchInputRef.current?.focus()
+    } else if (list.length === 0) {
+      playBeepError()
+      toast.error(`Nenhuma peça encontrada para "${codeTerm}".`)
     }
+  }
+
+  const toggleSound = () => {
+    const next = !soundEnabled
+    setSoundEnabled(next)
+    setPdvSoundEnabled(next)
+    toast(next ? 'Feedback sonoro ativado' : 'Modo silencioso ativado', { duration: 1300 })
+  }
+
+  const saveHeldSalesStorage = (list) => {
+    setHeldSales(list)
+    try {
+      localStorage.setItem(HELD_SALES_KEY, JSON.stringify(list))
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  const handleHoldCurrentSale = useCallback(() => {
+    if (cart.length === 0) {
+      setHeldModalOpen(true)
+      return
+    }
+    const next = [
+      {
+        id: Date.now(),
+        createdAt: new Date().toISOString(),
+        cart,
+        selectedCustomer,
+        cpfAvulso,
+        discountType,
+        discountInput,
+        saleObs,
+        total: totalSale,
+      },
+      ...heldSales,
+    ]
+    saveHeldSalesStorage(next)
+    clearCurrentSale()
+    playBeepSuccess()
+    toast.success('Venda colocada em espera! Atenda o próximo cliente.')
+  }, [cart, selectedCustomer, cpfAvulso, discountType, discountInput, saleObs, totalSale, heldSales])
+
+  const handleResumeHeldSale = (held) => {
+    if (cart.length > 0) {
+      handleHoldCurrentSale()
+    }
+    setCart(held.cart || [])
+    setSelectedCustomer(held.selectedCustomer || null)
+    setCpfAvulso(held.cpfAvulso || '')
+    setDiscountType(held.discountType || 'PCT')
+    setDiscountInput(held.discountInput || '')
+    setSaleObs(held.saleObs || '')
+    saveHeldSalesStorage(heldSales.filter((h) => h.id !== held.id))
+    setHeldModalOpen(false)
+    playBeepSuccess()
+    toast.success('Venda retomada!')
   }
 
   const openPaymentModal = useCallback(() => {
     if (cart.length === 0) {
+      playBeepError()
       toast.error('Adicione ao menos uma peça antes de finalizar.')
       return
     }
-    if (!isAdmin && discountPercentActual > 5.01) {
-      toast.error('Funcionários podem conceder até 5% de desconto no balcão.')
+    if (!isAdmin && discountPercentActual > 5.01 && !managerOverride) {
+      playBeepError()
+      setOverrideEmail('')
+      setOverrideSenha('')
+      setOverrideModalOpen(true)
       return
     }
     setPaymentsList([])
@@ -261,15 +411,53 @@ export default function PdvTerminal() {
     setPayAmount(totalSale.toFixed(2))
     setPayParcelas(1)
     setPayNsu('')
+    setPdvPix(null)
     setPayModalOpen(true)
-  }, [cart.length, isAdmin, discountPercentActual, totalSale])
+  }, [cart.length, isAdmin, discountPercentActual, managerOverride, totalSale])
 
-  // Atalhos de teclado profissionais do PDV (F2, F4, F6, F8, F9, F12, ESC)
+  const handleCreateQuoteFromCart = useCallback(async () => {
+    if (cart.length === 0) {
+      setQuotesModalOpen(true)
+      return
+    }
+    setSavingQuote(true)
+    try {
+      const created = await adminFetch('/api/pdv/orcamentos', {
+        method: 'POST',
+        body: {
+          itens: cart.map((i) => ({ produtoId: i.id, produtoSlug: i.slug, quantidade: i.quantidade })),
+          clienteId: selectedCustomer?.id || null,
+          clienteNome: selectedCustomer?.nome || 'Cliente Balcão',
+          clienteTelefone: selectedCustomer?.telefone || null,
+          cpfNota: cpfAvulso.trim() || selectedCustomer?.cpf || null,
+          descontoValor: discountValue > 0 ? discountValue : null,
+          observacao: saleObs.trim() || null,
+        },
+      })
+      playBeepCash()
+      setCreatedQuoteModal(created)
+      clearCurrentSale()
+      toast.success(`Orçamento ${created.codigo} gerado!`)
+    } catch (err) {
+      playBeepError()
+      toast.error(err.message || 'Erro ao gerar orçamento')
+    } finally {
+      setSavingQuote(false)
+    }
+  }, [cart, selectedCustomer, cpfAvulso, discountValue, saleObs])
+
+  // Atalhos de teclado profissionais do PDV (F2, F4, F5, F6, F7, F8, F9, F10, F12, ESC)
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key === 'F9') {
         e.preventDefault()
         setStockModalOpen(true)
+        return
+      }
+      if (e.key === 'F10') {
+        e.preventDefault()
+        setPickupsModalOpen(true)
+        loadPickups(pickupsSearch)
         return
       }
       if (e.key === 'Escape') {
@@ -279,6 +467,11 @@ export default function PdvTerminal() {
         setSalesModalOpen(false)
         setCloseModalOpen(false)
         setStockModalOpen(false)
+        setHeldModalOpen(false)
+        setQuotesModalOpen(false)
+        setPickupsModalOpen(false)
+        setOverrideModalOpen(false)
+        setCreatedQuoteModal(null)
         setAdjustTarget(null)
         setCancelTarget(null)
         setReturnTarget(null)
@@ -296,9 +489,15 @@ export default function PdvTerminal() {
           updateCartQty(last.id, 1)
           toast(`+1 ${last.name}`, { duration: 1200 })
         }
+      } else if (e.key === 'F5') {
+        e.preventDefault()
+        handleHoldCurrentSale()
       } else if (e.key === 'F6') {
         e.preventDefault()
         setCustomerModalOpen(true)
+      } else if (e.key === 'F7') {
+        e.preventDefault()
+        setQuotesModalOpen(true)
       } else if (e.key === 'F8') {
         e.preventDefault()
         discountInputRef.current?.focus()
@@ -310,7 +509,7 @@ export default function PdvTerminal() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [sessao, cart, openPaymentModal])
+  }, [sessao, cart, openPaymentModal, handleHoldCurrentSale, loadPickups, pickupsSearch])
 
   // Consulta de estoque detalhada dentro do PDV (funciona com caixa aberto ou fechado)
   const loadStockConsult = useCallback(async () => {
@@ -552,8 +751,12 @@ export default function PdvTerminal() {
           pagamentos: finalPayments,
           valorRecebidoDinheiro: totalSubmitted,
           observacao: saleObs.trim() || null,
+          orcamentoId: activeOrcamentoId || null,
+          gerenteEmail: managerOverride?.email || null,
+          gerenteSenha: managerOverride?.senha || null,
         },
       })
+      playBeepCash()
       setPayModalOpen(false)
       setLastCompletedSale(sale)
       clearCurrentSale()
@@ -561,11 +764,172 @@ export default function PdvTerminal() {
       loadProducts('')
       toast.success(`Venda ${sale.numeroCupom} finalizada! Estoque atualizado.`)
     } catch (err) {
+      playBeepError()
       toast.error(err.message || 'Erro ao finalizar venda')
     } finally {
       setFinalizing(false)
     }
   }
+
+  // ---- Orçamentos, Retiradas Online, Override Gerente & PIX Dinâmico ----
+
+  const loadQuotes = useCallback(async () => {
+    setLoadingQuotes(true)
+    try {
+      const list = await adminFetch('/api/pdv/orcamentos', {
+        params: { status: quotesStatusFilter, busca: quotesSearch },
+      })
+      setQuotesList(Array.isArray(list) ? list : [])
+    } catch {
+      toast.error('Erro ao carregar orçamentos')
+    } finally {
+      setLoadingQuotes(false)
+    }
+  }, [quotesStatusFilter, quotesSearch])
+
+  useEffect(() => {
+    if (!quotesModalOpen) return
+    const timer = setTimeout(loadQuotes, 180)
+    return () => clearTimeout(timer)
+  }, [quotesModalOpen, loadQuotes])
+
+  const handleConvertQuoteToSale = async (quote) => {
+    if (!sessao) {
+      toast.error('Abra o caixa primeiro para converter o orçamento em venda.')
+      return
+    }
+    try {
+      const stockRes = await adminFetch('/api/pdv/produtos/buscar', { params: { q: '' } })
+      const stockMap = new Map((Array.isArray(stockRes) ? stockRes : []).map((p) => [p.slug, p]))
+      const restoredCart = []
+      for (const it of quote.itens || []) {
+        const live = stockMap.get(it.produtoSlug)
+        if (!live || (live.stock ?? 0) < it.quantidade) {
+          toast.error(`Estoque insuficiente para "${it.nome}" (solicitado: ${it.quantidade} un.).`)
+          return
+        }
+        restoredCart.push({ ...live, quantidade: it.quantidade })
+      }
+      setCart(restoredCart)
+      setSelectedCustomer(
+        quote.clienteId
+          ? { id: quote.clienteId, nome: quote.clienteNome, cpf: quote.cpfNota, telefone: quote.clienteTelefone, email: '' }
+          : null
+      )
+      setCpfAvulso(quote.cpfNota || '')
+      setDiscountType('VAL')
+      setDiscountInput(Number(quote.desconto) > 0 ? Number(quote.desconto).toFixed(2) : '')
+      setSaleObs(quote.observacao || `Convertido de ${quote.codigo}`)
+      setActiveOrcamentoId(quote.id)
+      setQuotesModalOpen(false)
+      playBeepSuccess()
+      toast.success(`Orçamento ${quote.codigo} carregado no caixa! Confira e finalize [F12].`)
+    } catch {
+      toast.error('Erro ao validar estoque dos itens do orçamento.')
+    }
+  }
+
+  const handleCancelQuote = async (quote) => {
+    try {
+      await adminFetch(`/api/pdv/orcamentos/${quote.id}/cancelar`, { method: 'PATCH' })
+      toast.success(`Orçamento ${quote.codigo} cancelado.`)
+      loadQuotes()
+    } catch (err) {
+      toast.error(err.message || 'Erro ao cancelar orçamento')
+    }
+  }
+
+  useEffect(() => {
+    if (!pickupsModalOpen) return
+    const timer = setTimeout(() => loadPickups(pickupsSearch), 200)
+    return () => clearTimeout(timer)
+  }, [pickupsModalOpen, pickupsSearch, loadPickups])
+
+  const handleDeliverPickup = async (order) => {
+    setDeliveringId(order.id)
+    try {
+      await adminFetch(`/api/pdv/retiradas-online/${order.id}/entregar`, {
+        method: 'POST',
+        body: { recebedorNome: pickupReceiver[order.id] || order.clienteNome },
+      })
+      playBeepCash()
+      toast.success(`Pedido #${String(order.id).padStart(4, '0')} entregue ao cliente!`)
+      loadPickups(pickupsSearch)
+    } catch (err) {
+      playBeepError()
+      toast.error(err.message || 'Erro ao confirmar retirada')
+    } finally {
+      setDeliveringId(null)
+    }
+  }
+
+  const handleAuthorizeManager = async (e) => {
+    e.preventDefault()
+    setValidatingOverride(true)
+    try {
+      const res = await adminFetch('/api/pdv/autorizar-gerente', {
+        method: 'POST',
+        body: { email: overrideEmail.trim(), senha: overrideSenha },
+      })
+      setManagerOverride({ email: overrideEmail.trim(), senha: overrideSenha, nome: res.gerenteNome })
+      setOverrideModalOpen(false)
+      playBeepCash()
+      toast.success(`Desconto autorizado por ${res.gerenteNome}!`)
+      setPaymentsList([])
+      setPayMethod('DINHEIRO')
+      setPayAmount(totalSale.toFixed(2))
+      setPayParcelas(1)
+      setPayNsu('')
+      setPdvPix(null)
+      setPayModalOpen(true)
+    } catch (err) {
+      playBeepError()
+      toast.error(err.message || 'Credenciais de gerente inválidas.')
+    } finally {
+      setValidatingOverride(false)
+    }
+  }
+
+  const handleGeneratePdvPix = async () => {
+    const val = currentInputVal > 0 ? currentInputVal : remainingToPay
+    if (val <= 0) return
+    setGeneratingPix(true)
+    try {
+      const res = await adminFetch('/api/pdv/pix/gerar', {
+        method: 'POST',
+        body: {
+          valor: Number(val.toFixed(2)),
+          descricao: `Venda Balcão GuinaCar${selectedCustomer ? ` - ${selectedCustomer.nome}` : ''}`,
+          cpf: cpfAvulso.trim() || selectedCustomer?.cpf || null,
+          email: selectedCustomer?.email || null,
+        },
+      })
+      setPdvPix({ ...res, valor: Number(val.toFixed(2)), approved: false })
+      playBeepSuccess()
+    } catch (err) {
+      playBeepError()
+      toast.error(err.message || 'Não foi possível gerar QR Code PIX')
+    } finally {
+      setGeneratingPix(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!payModalOpen || !pdvPix || pdvPix.approved || pdvPix.simulado || !pdvPix.paymentId) return
+    const timer = setInterval(async () => {
+      try {
+        const res = await adminFetch(`/api/pdv/pix/${encodeURIComponent(pdvPix.paymentId)}/status`)
+        if (res?.approved) {
+          setPdvPix((prev) => (prev ? { ...prev, approved: true, status: 'approved' } : prev))
+          playBeepCash()
+          toast.success('PIX confirmado automaticamente pelo Mercado Pago!')
+        }
+      } catch {
+        // silencioso no polling
+      }
+    }, 3000)
+    return () => clearInterval(timer)
+  }, [payModalOpen, pdvPix])
 
   // ---- Vendas do Turno / Cancelamento / Troca ----
 
@@ -681,22 +1045,46 @@ export default function PdvTerminal() {
         </div>
 
         <div className="pdv-topbar-actions">
+          <button
+            type="button"
+            className="pdv-top-btn"
+            onClick={toggleSound}
+            title={soundEnabled ? 'Desativar som' : 'Ativar som'}
+          >
+            {soundEnabled ? <FaVolumeUp style={{ color: '#4ade80' }} /> : <FaVolumeMute />}
+          </button>
           <button type="button" className="pdv-top-btn" onClick={() => setStockModalOpen(true)}>
-            <FaBoxes /> Estoque &amp; Consulta [F9]
+            <FaBoxes /> Estoque [F9]
+          </button>
+          <button
+            type="button"
+            className="pdv-top-btn"
+            onClick={() => {
+              setPickupsModalOpen(true)
+              loadPickups(pickupsSearch)
+            }}
+          >
+            <FaShoppingBag /> Retiradas ({pickupsList.length}) [F10]
+          </button>
+          <button type="button" className="pdv-top-btn" onClick={() => setQuotesModalOpen(true)}>
+            <FaFileAlt /> Orçamentos [F7]
           </button>
           {sessao && (
             <>
+              <button type="button" className="pdv-top-btn" onClick={handleHoldCurrentSale}>
+                <FaPauseCircle /> Espera ({heldSales.length}) [F5]
+              </button>
               <button type="button" className="pdv-top-btn" onClick={() => setMovModalOpen(true)}>
                 <FaExchangeAlt /> Sangria / Suprimento
               </button>
               <button type="button" className="pdv-top-btn" onClick={openTurnSalesModal}>
-                <FaReceipt /> Vendas do Turno ({sessao.quantidadeVendas})
+                <FaReceipt /> Vendas ({sessao.quantidadeVendas})
               </button>
               <button
                 type="button"
                 className="pdv-top-btn is-danger"
                 onClick={() => {
-                  setSaldoConferido(Number(sessao.saldoEsperadoDinheiro || 0).toFixed(2))
+                  setSaldoConferido(isAdmin ? Number(sessao.saldoEsperadoDinheiro || 0).toFixed(2) : '')
                   setCloseModalOpen(true)
                 }}
               >
@@ -807,7 +1195,7 @@ export default function PdvTerminal() {
                     type="text"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Bipe o código de barras (EAN), digite o SKU ou nome da peça... [F2]"
+                    placeholder="Bipe EAN, digite SKU, nome ou QTD*CODIGO (ex: 3*789...) [F2]"
                     autoFocus
                   />
                   {searchTerm && (
@@ -824,7 +1212,7 @@ export default function PdvTerminal() {
                   </button>
                 </form>
                 <div className="pdv-search-hint mono">
-                  <span>Leitor USB pronto: bipe o código e aperte Enter para adicionar direto ao caixa</span>
+                  <span>Dica: digite <strong style={{ color: '#fff' }}>3*CODIGO</strong> + Enter para lançar 3 unidades de uma vez</span>
                   <span>{searching ? 'Buscando...' : `${products.length} peça(s) exibida(s)`}</span>
                 </div>
               </div>
@@ -961,14 +1349,26 @@ export default function PdvTerminal() {
                     onChange={(e) => setDiscountInput(e.target.value)}
                   />
                   {!isAdmin && (
-                    <span className="mono" style={{ fontSize: '0.68rem', color: 'var(--gray)', marginLeft: 'auto' }}>
-                      Máx. 5%
+                    <span className="mono" style={{ fontSize: '0.66rem', color: managerOverride ? '#4ade80' : 'var(--gray)', marginLeft: 'auto' }}>
+                      {managerOverride ? `Liberado: ${managerOverride.nome}` : 'Máx. 5% (ou Gerente)'}
                     </span>
                   )}
                 </div>
 
                 {/* Totais */}
                 <div className="pdv-totals-box">
+                  {activeOrcamentoId && (
+                    <div className="pdv-total-line mono" style={{ color: '#60a5fa' }}>
+                      <span>Convertendo Orçamento #{activeOrcamentoId}</span>
+                      <button
+                        type="button"
+                        onClick={() => setActiveOrcamentoId(null)}
+                        style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', fontSize: '0.68rem' }}
+                      >
+                        Desvincular
+                      </button>
+                    </div>
+                  )}
                   <div className="pdv-total-line mono">
                     <span>Itens ({cart.reduce((s, i) => s + i.quantidade, 0)} un.)</span>
                     <span>{formatCurrency(subtotal)}</span>
@@ -986,15 +1386,26 @@ export default function PdvTerminal() {
                 </div>
 
                 {/* Botões Finais */}
-                <div className="pdv-finish-actions">
+                <div className="pdv-finish-actions" style={{ gridTemplateColumns: 'auto auto 1fr' }}>
                   <button
                     type="button"
                     className="btn btn-outline"
                     disabled={cart.length === 0}
                     onClick={clearCurrentSale}
                     title="Limpar venda atual"
+                    style={{ padding: '10px 12px', fontSize: '0.76rem' }}
                   >
-                    <FaTrash /> Limpar
+                    <FaTrash />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    disabled={cart.length === 0 || savingQuote}
+                    onClick={handleCreateQuoteFromCart}
+                    title="Salvar como Orçamento / Pré-venda (sem baixar estoque)"
+                    style={{ padding: '10px 12px', fontSize: '0.76rem' }}
+                  >
+                    <FaFileAlt /> Orçar
                   </button>
                   <button
                     type="button"
@@ -1002,7 +1413,7 @@ export default function PdvTerminal() {
                     disabled={cart.length === 0}
                     onClick={openPaymentModal}
                   >
-                    <FaCheckCircle /> Receber / Finalizar [F12]
+                    <FaCheckCircle /> Receber [F12]
                   </button>
                 </div>
               </div>
@@ -1012,13 +1423,15 @@ export default function PdvTerminal() {
           {/* Barra Fixa de Atalhos */}
           <footer className="pdv-shortcuts-bar mono">
             <div className="pdv-shortcut-keys">
-              <span><kbd>F2</kbd> Buscar / Bipar</span>
-              <span><kbd>F4</kbd> +1 Último Item</span>
-              <span><kbd>F6</kbd> Cliente / CPF</span>
+              <span><kbd>F2</kbd> Buscar / Qtd*EAN</span>
+              <span><kbd>F4</kbd> +1 Item</span>
+              <span><kbd>F5</kbd> Em Espera</span>
+              <span><kbd>F6</kbd> Cliente</span>
+              <span><kbd>F7</kbd> Orçamentos</span>
               <span><kbd>F8</kbd> Desconto</span>
-              <span><kbd>F9</kbd> Estoque/Consulta</span>
-              <span><kbd>F12</kbd> Finalizar Venda</span>
-              <span><kbd>ESC</kbd> Fechar Modal</span>
+              <span><kbd>F9</kbd> Estoque</span>
+              <span><kbd>F10</kbd> Retiradas</span>
+              <span><kbd>F12</kbd> Finalizar</span>
             </div>
             <span>
               Vendido no turno: <strong style={{ color: '#4ade80' }}>{formatCurrency(Number(sessao.totalVendidoBruto))}</strong>
@@ -1087,6 +1500,71 @@ export default function PdvTerminal() {
                   <button type="button" onClick={() => setPayAmount('100.00')}>R$ 100</button>
                   <button type="button" onClick={() => setPayAmount('200.00')}>R$ 200</button>
                   <button type="button" onClick={() => setPayAmount('500.00')}>R$ 500</button>
+                </div>
+              )}
+
+              {payMethod === 'PIX' && (
+                <div className={`pdv-pix-box ${pdvPix?.approved ? 'is-approved' : ''}`}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <div>
+                      <strong style={{ fontSize: '0.82rem', display: 'block' }}>
+                        PIX Dinâmico (Confirmação Automática)
+                      </strong>
+                      <span className="mono" style={{ fontSize: '0.7rem', color: 'var(--gray)' }}>
+                        Gere o QR Code na tela para o cliente pagar com segurança anti-golpe
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      style={{ padding: '7px 12px', fontSize: '0.74rem' }}
+                      disabled={generatingPix}
+                      onClick={handleGeneratePdvPix}
+                    >
+                      <FaQrcode /> {generatingPix ? 'Gerando...' : pdvPix ? 'Gerar Novo QR' : 'Gerar QR Code PIX'}
+                    </button>
+                  </div>
+
+                  {pdvPix && (
+                    <div className="pdv-pix-body">
+                      {pdvPix.qrCodeBase64 ? (
+                        <img
+                          src={`data:image/png;base64,${pdvPix.qrCodeBase64}`}
+                          alt="QR Code PIX"
+                          className="pdv-pix-qr-img"
+                        />
+                      ) : null}
+                      <div className="pdv-pix-info">
+                        <div className="mono" style={{ fontSize: '0.78rem', fontWeight: 700, color: pdvPix.approved ? '#4ade80' : '#fbbf24' }}>
+                          {pdvPix.approved
+                            ? '✓ PIX APROVADO E CONFIRMADO PELO MERCADO PAGO!'
+                            : pdvPix.simulado
+                              ? '● Modo Simulado (aguardando credenciais MP de produção)'
+                              : '⏳ Aguardando cliente concluir pagamento no banco...'}
+                        </div>
+                        {pdvPix.qrCode && (
+                          <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                            <input
+                              readOnly
+                              value={pdvPix.qrCode}
+                              className="mono"
+                              style={{ flex: 1, fontSize: '0.7rem', padding: '5px 8px', background: 'var(--bg)', border: '1px solid var(--line)', color: 'var(--gray)', borderRadius: 4 }}
+                            />
+                            <button
+                              type="button"
+                              className="pdv-top-btn"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(pdvPix.qrCode)
+                                toast.success('Código PIX copiado!')
+                              }}
+                            >
+                              <FaCopy /> Copiar
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1632,36 +2110,56 @@ export default function PdvTerminal() {
               </button>
             </div>
             <form onSubmit={handleFecharCaixa} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div className="pdv-totals-box" style={{ background: 'var(--surface-2)', borderColor: 'var(--line)' }}>
-                <div className="pdv-total-line mono"><span>Fundo de troco inicial</span><span>{formatCurrency(Number(sessao.saldoInicial))}</span></div>
-                <div className="pdv-total-line mono"><span>Vendas em Dinheiro</span><span>{formatCurrency(Number(sessao.totalVendasDinheiro))}</span></div>
-                <div className="pdv-total-line mono"><span>Vendas em PIX</span><span>{formatCurrency(Number(sessao.totalVendasPix))}</span></div>
-                <div className="pdv-total-line mono"><span>Cartão Débito</span><span>{formatCurrency(Number(sessao.totalVendasDebito))}</span></div>
-                <div className="pdv-total-line mono"><span>Cartão Crédito</span><span>{formatCurrency(Number(sessao.totalVendasCredito))}</span></div>
-                <div className="pdv-total-line mono" style={{ color: '#4ade80' }}><span>(+) Suprimentos</span><span>{formatCurrency(Number(sessao.totalSuprimentos))}</span></div>
-                <div className="pdv-total-line mono" style={{ color: '#f87171' }}><span>(-) Sangrias + Estornos</span><span>- {formatCurrency(Number(sessao.totalSangrias) + Number(sessao.totalEstornosDinheiro))}</span></div>
-                <div className="pdv-total-grand">
-                  <span>ESPERADO NA GAVETA</span>
-                  <strong className="mono" style={{ fontSize: '1.35rem', color: '#4ade80' }}>
-                    {formatCurrency(Number(sessao.saldoEsperadoDinheiro))}
-                  </strong>
+              {isAdmin ? (
+                <div className="pdv-totals-box" style={{ background: 'var(--surface-2)', borderColor: 'var(--line)' }}>
+                  <div className="pdv-total-line mono"><span>Fundo de troco inicial</span><span>{formatCurrency(Number(sessao.saldoInicial))}</span></div>
+                  <div className="pdv-total-line mono"><span>Vendas em Dinheiro</span><span>{formatCurrency(Number(sessao.totalVendasDinheiro))}</span></div>
+                  <div className="pdv-total-line mono"><span>Vendas em PIX</span><span>{formatCurrency(Number(sessao.totalVendasPix))}</span></div>
+                  <div className="pdv-total-line mono"><span>Cartão Débito</span><span>{formatCurrency(Number(sessao.totalVendasDebito))}</span></div>
+                  <div className="pdv-total-line mono"><span>Cartão Crédito</span><span>{formatCurrency(Number(sessao.totalVendasCredito))}</span></div>
+                  <div className="pdv-total-line mono" style={{ color: '#4ade80' }}><span>(+) Suprimentos</span><span>{formatCurrency(Number(sessao.totalSuprimentos))}</span></div>
+                  <div className="pdv-total-line mono" style={{ color: '#f87171' }}><span>(-) Sangrias + Estornos</span><span>- {formatCurrency(Number(sessao.totalSangrias) + Number(sessao.totalEstornosDinheiro))}</span></div>
+                  <div className="pdv-total-grand">
+                    <span>ESPERADO NA GAVETA</span>
+                    <strong className="mono" style={{ fontSize: '1.35rem', color: '#4ade80' }}>
+                      {formatCurrency(Number(sessao.saldoEsperadoDinheiro))}
+                    </strong>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 6,
+                    border: '1px solid rgba(245, 158, 11, 0.38)',
+                    background: 'rgba(245, 158, 11, 0.08)',
+                    fontSize: '0.8rem',
+                    lineHeight: 1.45,
+                  }}
+                >
+                  <strong className="mono" style={{ color: '#fbbf24', display: 'block', marginBottom: 4 }}>
+                    FECHAMENTO CEGO DE CAIXA
+                  </strong>
+                  Conte todas as cédulas e moedas da gaveta manualmente e informe o valor real abaixo.
+                  O comparativo oficial será registrado para conferência do administrador.
+                </div>
+              )}
 
               <div className="form-field" style={{ marginBottom: 0 }}>
-                <label>Valor conferido em dinheiro na gaveta (R$) *</label>
+                <label>Valor contado fisicamente em dinheiro na gaveta (R$) *</label>
                 <input
                   required
                   type="number"
                   step="0.01"
                   min="0"
                   className="mono"
+                  placeholder="0.00"
                   value={saldoConferido}
                   onChange={(e) => setSaldoConferido(e.target.value)}
                 />
               </div>
 
-              {saldoConferido !== '' && (
+              {isAdmin && saldoConferido !== '' && (
                 <div className="mono" style={{ fontSize: '0.8rem' }}>
                   Diferença:{' '}
                   <strong
@@ -1935,6 +2433,329 @@ export default function PdvTerminal() {
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={savingAdjust}>
                   {savingAdjust ? 'Salvando...' : 'Confirmar Ajuste'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL VENDAS EM ESPERA (F5) ==================== */}
+      {heldModalOpen && (
+        <div className="admin-modal-backdrop" onClick={() => setHeldModalOpen(false)}>
+          <div className="admin-modal panel" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
+            <div className="admin-modal-head">
+              <h2>Vendas em Espera ({heldSales.length}) [F5]</h2>
+              <button type="button" className="admin-modal-close" onClick={() => setHeldModalOpen(false)}>
+                <FaTimes />
+              </button>
+            </div>
+            {heldSales.length === 0 ? (
+              <p className="admin-subtext">
+                Nenhuma venda suspensa no momento. Quando tiver itens no carrinho, aperte <strong>F5</strong> para pausar o atendimento e chamar o próximo cliente.
+              </p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: '60vh', overflowY: 'auto' }}>
+                {heldSales.map((h) => (
+                  <div key={h.id} className="pdv-pay-row">
+                    <div>
+                      <strong style={{ display: 'block', fontSize: '0.86rem' }}>
+                        {h.selectedCustomer ? h.selectedCustomer.nome : 'Consumidor Final'} · {h.cart.length} item(ns)
+                      </strong>
+                      <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)' }}>
+                        {formatDateTime(h.createdAt)} · Total: <strong style={{ color: '#4ade80' }}>{formatCurrency(Number(h.total))}</strong>
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button type="button" className="admin-icon-btn is-primary" onClick={() => handleResumeHeldSale(h)}>
+                        <FaPlayCircle /> Retomar
+                      </button>
+                      <button
+                        type="button"
+                        className="admin-icon-btn"
+                        style={{ color: '#f87171' }}
+                        onClick={() => saveHeldSalesStorage(heldSales.filter((x) => x.id !== h.id))}
+                      >
+                        <FaTrash />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL ORÇAMENTO CRIADO + IMPRESSÃO / WHATSAPP ==================== */}
+      {createdQuoteModal && (
+        <div className="admin-modal-backdrop" onClick={() => setCreatedQuoteModal(null)}>
+          <div className="admin-modal panel" style={{ maxWidth: 460, textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
+            <FaFileAlt size={40} style={{ color: '#60a5fa', marginBottom: 10 }} />
+            <h2 style={{ marginBottom: 6 }}>Orçamento Salvo!</h2>
+            <p className="mono" style={{ color: 'var(--gray)', margin: '0 0 16px' }}>
+              <strong>{createdQuoteModal.codigo}</strong> · {formatCurrency(Number(createdQuoteModal.total))} · Sem baixa de estoque
+            </p>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-primary" onClick={() => printPdvQuote(createdQuoteModal)}>
+                <FaPrint /> Imprimir 80mm
+              </button>
+              <a
+                href={buildQuoteWhatsAppUrl(createdQuoteModal)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-outline"
+                style={{ borderColor: '#22c55e', color: '#4ade80' }}
+              >
+                <FaWhatsapp /> Enviar WhatsApp
+              </a>
+              <button type="button" className="btn btn-outline" onClick={() => setCreatedQuoteModal(null)}>
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL ORÇAMENTOS / PRÉ-VENDA (F7) ==================== */}
+      {quotesModalOpen && (
+        <div className="admin-modal-backdrop" onClick={() => setQuotesModalOpen(false)}>
+          <div className="admin-modal admin-modal-xl panel" onClick={(e) => e.stopPropagation()}>
+            <div className="admin-modal-head">
+              <h2>Orçamentos &amp; Pré-Vendas [F7]</h2>
+              <button type="button" className="admin-modal-close" onClick={() => setQuotesModalOpen(false)}>
+                <FaTimes />
+              </button>
+            </div>
+
+            <div className="admin-toolbar panel" style={{ marginBottom: 14 }}>
+              <input
+                className="admin-search-input"
+                placeholder="Buscar orçamento por código (ORC-...), cliente, CPF ou telefone..."
+                value={quotesSearch}
+                onChange={(e) => setQuotesSearch(e.target.value)}
+                autoFocus
+              />
+              <select
+                className="admin-select"
+                value={quotesStatusFilter}
+                onChange={(e) => setQuotesStatusFilter(e.target.value)}
+              >
+                <option value="ABERTO">Em Aberto</option>
+                <option value="CONVERTIDO">Convertidos em Venda</option>
+                <option value="CANCELADO">Cancelados</option>
+                <option value="TODOS">Todos</option>
+              </select>
+            </div>
+
+            {loadingQuotes ? (
+              <div className="skeleton" style={{ height: 220 }} />
+            ) : quotesList.length === 0 ? (
+              <p className="admin-subtext">Nenhum orçamento encontrado. Use o botão "Orçar" no carrinho do PDV para gerar um.</p>
+            ) : (
+              <div style={{ maxHeight: '60vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {quotesList.map((q) => (
+                  <div
+                    key={q.id}
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 8,
+                      border: '1px solid var(--line)',
+                      background: 'var(--surface-2)',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: 12,
+                    }}
+                  >
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <strong className="mono">{q.codigo}</strong>
+                        <span
+                          className={`admin-badge ${
+                            q.status === 'CONVERTIDO'
+                              ? 'admin-badge-green'
+                              : q.status === 'CANCELADO'
+                                ? 'admin-badge-red'
+                                : 'admin-badge-blue'
+                          }`}
+                        >
+                          {q.status}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.84rem', marginTop: 3 }}>
+                        <strong>{q.clienteNome}</strong> · {q.itens.length} item(ns) ·{' '}
+                        <strong className="mono" style={{ color: '#4ade80' }}>{formatCurrency(Number(q.total))}</strong>
+                      </div>
+                      <div className="mono" style={{ fontSize: '0.7rem', color: 'var(--gray)' }}>
+                        Criado em {formatDateTime(q.criadoEm)} · Válido até {formatDateTime(q.validoAte)} · Por {q.operadorNome}
+                      </div>
+                    </div>
+
+                    <div className="admin-row-actions">
+                      <button type="button" className="admin-icon-btn" onClick={() => printPdvQuote(q)}>
+                        <FaPrint /> Imprimir
+                      </button>
+                      <a
+                        href={buildQuoteWhatsAppUrl(q)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="admin-icon-btn"
+                        style={{ color: '#4ade80' }}
+                      >
+                        <FaWhatsapp /> WhatsApp
+                      </a>
+                      {q.status === 'ABERTO' && (
+                        <>
+                          <button
+                            type="button"
+                            className="admin-icon-btn is-primary"
+                            onClick={() => handleConvertQuoteToSale(q)}
+                          >
+                            <FaCheckCircle /> Converter em Venda
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-icon-btn"
+                            style={{ color: '#f87171' }}
+                            onClick={() => handleCancelQuote(q)}
+                          >
+                            <FaTimesCircle />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL RETIRADAS ONLINE NO BALCÃO (F10) ==================== */}
+      {pickupsModalOpen && (
+        <div className="admin-modal-backdrop" onClick={() => setPickupsModalOpen(false)}>
+          <div className="admin-modal admin-modal-xl panel" onClick={(e) => e.stopPropagation()}>
+            <div className="admin-modal-head">
+              <h2>Retiradas de Pedidos Online (E-commerce) [F10]</h2>
+              <button type="button" className="admin-modal-close" onClick={() => setPickupsModalOpen(false)}>
+                <FaTimes />
+              </button>
+            </div>
+
+            <div className="admin-toolbar panel" style={{ marginBottom: 14 }}>
+              <input
+                className="admin-search-input"
+                placeholder="Buscar pedido online para retirada por #id, nome do cliente ou CPF..."
+                value={pickupsSearch}
+                onChange={(e) => setPickupsSearch(e.target.value)}
+                autoFocus
+              />
+            </div>
+
+            {loadingPickups ? (
+              <div className="skeleton" style={{ height: 220 }} />
+            ) : pickupsList.length === 0 ? (
+              <p className="admin-subtext">Nenhum pedido pago aguardando retirada na loja física no momento.</p>
+            ) : (
+              <div style={{ maxHeight: '60vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {pickupsList.map((ord) => (
+                  <div
+                    key={ord.id}
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 8,
+                      border: '1px solid var(--line)',
+                      background: 'var(--surface-2)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                      <div>
+                        <strong className="mono">Pedido #{String(ord.id).padStart(4, '0')}</strong> ·{' '}
+                        <strong>{ord.clienteNome}</strong>
+                        <span className="admin-badge admin-badge-blue" style={{ marginLeft: 8 }}>{ord.status}</span>
+                        <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)', marginTop: 2 }}>
+                          CPF: {ord.clienteCpf || '—'} · Tel: {ord.clienteTelefone || '—'} · Total: {formatCurrency(Number(ord.total))} ({ord.formaPagamento})
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <input
+                          placeholder="Quem retirou (opcional)"
+                          value={pickupReceiver[ord.id] || ''}
+                          onChange={(e) => setPickupReceiver((p) => ({ ...p, [ord.id]: e.target.value }))}
+                          style={{ padding: '6px 10px', borderRadius: 4, border: '1px solid var(--line)', background: 'var(--bg)', color: '#fff', fontSize: '0.78rem' }}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          style={{ padding: '7px 14px', fontSize: '0.78rem' }}
+                          disabled={deliveringId === ord.id}
+                          onClick={() => handleDeliverPickup(ord)}
+                        >
+                          <FaCheckCircle /> {deliveringId === ord.id ? 'Confirmando...' : 'Confirmar Entrega no Balcão'}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="mono" style={{ fontSize: '0.74rem', color: 'var(--gray)', borderTop: '1px solid var(--line)', paddingTop: 6 }}>
+                      Itens: {ord.itens.map((it) => `${it.quantidade}x ${it.nome}`).join(' · ')}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL AUTORIZAÇÃO DE GERENTE (OVERRIDE DESCONTO > 5%) ==================== */}
+      {overrideModalOpen && (
+        <div className="admin-modal-backdrop" style={{ zIndex: 980 }} onClick={() => !validatingOverride && setOverrideModalOpen(false)}>
+          <div className="admin-modal panel" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+            <div className="admin-modal-head">
+              <h2>Autorização de Gerente (ADMIN)</h2>
+              <button type="button" className="admin-modal-close" onClick={() => setOverrideModalOpen(false)}>
+                <FaTimes />
+              </button>
+            </div>
+            <form onSubmit={handleAuthorizeManager} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '10px 12px', borderRadius: 6, background: 'rgba(224,18,42,0.1)', border: '1px solid rgba(224,18,42,0.35)', fontSize: '0.8rem' }}>
+                <FaShieldAlt style={{ color: 'var(--red)', fontSize: '1.2rem', flexShrink: 0 }} />
+                <span>
+                  Desconto de <strong>{discountPercentActual.toFixed(1)}%</strong> ({formatCurrency(discountValue)}) excede o limite de 5% do operador. Solicite a assinatura do administrador abaixo.
+                </span>
+              </div>
+              <div className="form-field" style={{ marginBottom: 0 }}>
+                <label>E-mail do Administrador (ADMIN) *</label>
+                <input
+                  required
+                  type="email"
+                  value={overrideEmail}
+                  onChange={(e) => setOverrideEmail(e.target.value)}
+                  placeholder="admin@guinacar.com.br"
+                  autoFocus
+                />
+              </div>
+              <div className="form-field" style={{ marginBottom: 0 }}>
+                <label>Senha do Administrador *</label>
+                <input
+                  required
+                  type="password"
+                  value={overrideSenha}
+                  onChange={(e) => setOverrideSenha(e.target.value)}
+                  placeholder="••••••••"
+                />
+              </div>
+              <div className="admin-modal-footer">
+                <button type="button" className="btn btn-outline" onClick={() => setOverrideModalOpen(false)}>
+                  Cancelar
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={validatingOverride}>
+                  <FaShieldAlt /> {validatingOverride ? 'Validando...' : 'Autorizar Desconto'}
                 </button>
               </div>
             </form>

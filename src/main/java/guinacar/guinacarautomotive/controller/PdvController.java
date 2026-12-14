@@ -2,6 +2,7 @@ package guinacar.guinacarautomotive.controller;
 
 import guinacar.guinacarautomotive.dto.common.PageResponse;
 import guinacar.guinacarautomotive.dto.pdv.CaixaSessaoResponse;
+import guinacar.guinacarautomotive.dto.pdv.OrcamentoPdvResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvAuditLogResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvClienteResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvEstoqueDetalheResponse;
@@ -10,12 +11,16 @@ import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AbrirCaixaRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AjustarEstoquePdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AlterarStatusProdutoPdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.ClienteRapidoRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.CriarOrcamentoPdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.DevolucaoPdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.FecharCaixaRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.FinalizarVendaPdvRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.GerarPixPdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.MotivoPdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.MovimentacaoCaixaRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRequests.ValidarGerenteRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvVendaResponse;
+import guinacar.guinacarautomotive.dto.pdv.RetiradaOnlineResponse;
 import guinacar.guinacarautomotive.security.UserDetailsImpl;
 import guinacar.guinacarautomotive.service.PdvService;
 import org.springframework.http.HttpStatus;
@@ -195,6 +200,72 @@ public class PdvController {
     ) {
         pdvService.registrarReimpressaoCupom(operador.getId(), id);
         return ResponseEntity.noContent().build();
+    }
+
+    // ---- Autorização de Gerente (Override de Desconto > 5%) ----
+
+    @PostMapping("/autorizar-gerente")
+    public ResponseEntity<Map<String, Object>> autorizarGerente(@RequestBody ValidarGerenteRequest request) {
+        return ResponseEntity.ok(pdvService.validarGerente(request));
+    }
+
+    // ---- Orçamentos / Pré-venda ----
+
+    @PostMapping("/orcamentos")
+    public ResponseEntity<OrcamentoPdvResponse> criarOrcamento(
+            @RequestBody CriarOrcamentoPdvRequest request,
+            @AuthenticationPrincipal UserDetailsImpl operador
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(pdvService.criarOrcamento(operador.getId(), request));
+    }
+
+    @GetMapping("/orcamentos")
+    public ResponseEntity<List<OrcamentoPdvResponse>> listarOrcamentos(
+            @RequestParam(required = false, defaultValue = "TODOS") String status,
+            @RequestParam(required = false, defaultValue = "") String busca
+    ) {
+        return ResponseEntity.ok(pdvService.listarOrcamentos(status, busca));
+    }
+
+    @PatchMapping("/orcamentos/{id}/cancelar")
+    public ResponseEntity<OrcamentoPdvResponse> cancelarOrcamento(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetailsImpl operador
+    ) {
+        return ResponseEntity.ok(pdvService.cancelarOrcamento(operador.getId(), id));
+    }
+
+    // ---- Retiradas Online no Balcão ----
+
+    @GetMapping("/retiradas-online")
+    public ResponseEntity<List<RetiradaOnlineResponse>> listarRetiradasOnline(
+            @RequestParam(required = false, defaultValue = "") String q
+    ) {
+        return ResponseEntity.ok(pdvService.listarRetiradasOnline(q));
+    }
+
+    @PostMapping("/retiradas-online/{pedidoId}/entregar")
+    public ResponseEntity<Void> confirmarRetiradaOnline(
+            @PathVariable Long pedidoId,
+            @RequestBody(required = false) Map<String, String> body,
+            @AuthenticationPrincipal UserDetailsImpl operador
+    ) {
+        String recebedor = body != null ? body.get("recebedorNome") : null;
+        pdvService.confirmarRetiradaOnline(operador.getId(), pedidoId, recebedor);
+        return ResponseEntity.noContent().build();
+    }
+
+    // ---- PIX Dinâmico Mercado Pago no PDV ----
+
+    @PostMapping("/pix/gerar")
+    public ResponseEntity<Map<String, Object>> gerarPixPdv(@RequestBody GerarPixPdvRequest request) {
+        return ResponseEntity.ok(pdvService.gerarPixPdv(request));
+    }
+
+    @GetMapping("/pix/{paymentId}/status")
+    public ResponseEntity<Map<String, Object>> consultarStatusPixPdv(@PathVariable String paymentId) {
+        return ResponseEntity.ok(pdvService.consultarStatusPixPdv(paymentId));
     }
 
     // ---- Logs de Auditoria ----

@@ -417,6 +417,105 @@ public class MercadoPagoService {
         }
     }
 
+    /**
+     * Gera um QR Code PIX dinâmico para recebimento presencial no PDV de Balcão.
+     * Se o Mercado Pago não estiver configurado, devolve payload simulado claro para ambiente de teste.
+     */
+    public Map<String, Object> gerarPixPdv(BigDecimal valor, String descricao, String cpfRaw, String emailRaw) {
+        if (valor == null || valor.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new RegraNegocioException("Valor do PIX deve ser maior que zero.");
+        }
+        BigDecimal valorFinal = valor.setScale(2, RoundingMode.HALF_UP);
+        String txRef = "PDV-PIX-" + java.util.UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+
+        if (!isAtivo()) {
+            String valorStr = valorFinal.toPlainString();
+            String payload = "00020126580014BR.GOV.BCB.PIX0136guinacar-autopecas@pix.guinacar.com.br"
+                    + "52040000530398654" + String.format("%02d", valorStr.length()) + valorStr
+                    + "5802BR5918GUINACAR AUTOPECAS6009SAO PAULO62150511" + txRef + "6304A1B2";
+            Map<String, Object> sim = new LinkedHashMap<>();
+            sim.put("paymentId", txRef);
+            sim.put("status", "pending");
+            sim.put("qrCode", payload);
+            sim.put("qrCodeBase64", null);
+            sim.put("simulado", true);
+            return sim;
+        }
+
+        String cpf = cpfRaw != null ? cpfRaw.replaceAll("\\D", "") : "";
+        String email = !isBlank(emailRaw) && emailRaw.contains("@") ? emailRaw.trim() : "balcao@guinacar.com.br";
+
+        Map<String, Object> payer = new LinkedHashMap<>();
+        payer.put("email", email);
+        payer.put("first_name", "Cliente");
+        payer.put("last_name", "Balcao");
+        if (cpf.length() == 11 || cpf.length() == 14) {
+            payer.put("identification", Map.of(
+                    "type", cpf.length() == 14 ? "CNPJ" : "CPF",
+                    "number", cpf
+            ));
+        }
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("transaction_amount", valorFinal);
+        body.put("description", !isBlank(descricao) ? descricao : "Venda Balcão GuinaCar Autopeças");
+        body.put("payment_method_id", "pix");
+        body.put("external_reference", txRef);
+        body.put("date_of_expiration", OffsetDateTime.now(ZoneOffset.ofHours(-3)).plusMinutes(15).format(MP_ISO_OFFSET));
+        body.put("payer", payer);
+
+        Map<String, Object> resp = criarPagamentoApi(body, "gc-" + txRef);
+        String paymentId = String.valueOf(resp.get("id"));
+        String status = resp.get("status") != null ? String.valueOf(resp.get("status")).toLowerCase() : "pending";
+        String qrCode = null;
+        String qrBase64 = null;
+        Object poiObj = resp.get("point_of_interaction");
+        if (poiObj instanceof Map<?, ?> poi && poi.get("transaction_data") instanceof Map<?, ?> txData) {
+            if (txData.get("qr_code") != null) qrCode = String.valueOf(txData.get("qr_code"));
+            if (txData.get("qr_code_base64") != null) qrBase64 = String.valueOf(txData.get("qr_code_base64"));
+        }
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("paymentId", paymentId);
+        out.put("status", status);
+        out.put("qrCode", qrCode);
+        out.put("qrCodeBase64", qrBase64);
+        out.put("simulado", false);
+        return out;
+    }
+
+    /**
+     * Consulta em tempo real o status de um pagamento PIX gerado no PDV (anti-golpe).
+     */
+    public Map<String, Object> consultarStatusPagamentoPdv(String paymentId) {
+        if (isBlank(paymentId)) {
+            return Map.of("paymentId", "", "status", "unknown", "approved", false);
+        }
+        if (!isAtivo() || paymentId.startsWith("PDV-PIX-")) {
+            return Map.of("paymentId", paymentId, "status", "pending", "approved", false, "simulado", true);
+        }
+        try {
+            Map<String, Object> payment = restClient.get()
+                    .uri("/v1/payments/{id}", paymentId.trim())
+                    .header("Authorization", "Bearer " + accessToken)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<>() {});
+            String status = payment != null && payment.get("status") != null
+                    ? String.valueOf(payment.get("status")).toLowerCase()
+                    : "pending";
+            return Map.of(
+                    "paymentId", paymentId,
+                    "status", status,
+                    "approved", "approved".equals(status),
+                    "simulado", false
+            );
+        } catch (Exception ex) {
+            log.warn("Erro ao consultar status do PIX PDV {}: {}", paymentId, ex.getMessage());
+            return Map.of("paymentId", paymentId, "status", "pending", "approved", false, "simulado", false);
+        }
+    }
+
     private void estornarEstoqueECupom(Pedido pedido) {
         if (pedido.getCupomCodigo() != null) {
             cupomService.estornarUsoSeAplicavel(pedido.getCupomCodigo());

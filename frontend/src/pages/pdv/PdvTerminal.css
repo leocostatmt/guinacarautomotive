@@ -16,27 +16,27 @@
   background: rgba(14, 14, 16, 0.96);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line);
-  padding: 10px 20px;
+  padding: 7px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 10px;
 }
 
 .pdv-topbar-left {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
 .pdv-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-family: var(--font-display);
-  font-size: 1.25rem;
+  font-size: 1.02rem;
   letter-spacing: 0.05em;
   color: var(--white);
 }
@@ -45,9 +45,9 @@
   background: var(--red);
   color: var(--white);
   font-family: var(--font-mono);
-  font-size: 0.68rem;
+  font-size: 0.6rem;
   font-weight: 700;
-  padding: 3px 8px;
+  padding: 2px 6px;
   border-radius: 3px;
   letter-spacing: 0.08em;
 }
@@ -55,10 +55,10 @@
 .pdv-status-chip {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 5px 11px;
+  gap: 6px;
+  padding: 4px 9px;
   border-radius: 999px;
-  font-size: 0.72rem;
+  font-size: 0.66rem;
   border: 1px solid var(--line);
   background: var(--surface);
 }
@@ -85,13 +85,13 @@
 .pdv-top-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 7px 12px;
+  gap: 6px;
+  padding: 5px 10px;
   border-radius: var(--radius);
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--white);
-  font-size: 0.76rem;
+  font-size: 0.68rem;
   font-family: var(--font-mono);
   cursor: pointer;
   transition: all 0.16s ease;
@@ -112,41 +112,41 @@
 .pdv-open-wrap {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(0, 480px) minmax(0, 1fr);
-  gap: 24px;
-  max-width: 1160px;
+  grid-template-columns: minmax(0, 410px) minmax(0, 1fr);
+  gap: 18px;
+  max-width: 1020px;
   width: 100%;
-  margin: 32px auto;
-  padding: 0 20px;
+  margin: 22px auto;
+  padding: 0 16px;
   align-items: start;
 }
 
 .pdv-open-card {
-  padding: 28px;
+  padding: 20px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
 }
 
 .pdv-open-card h2 {
-  font-size: 1.5rem;
+  font-size: 1.22rem;
 }
 
 .pdv-open-card p {
   margin: 0;
   color: var(--gray);
-  font-size: 0.88rem;
-  line-height: 1.5;
+  font-size: 0.8rem;
+  line-height: 1.45;
 }
 
 /* ---- Layout Principal do Caixa ---- */
 .pdv-main {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(380px, 0.95fr);
-  gap: 18px;
-  padding: 16px 20px 64px;
-  max-width: 1600px;
+  grid-template-columns: minmax(0, 1.45fr) minmax(320px, 0.88fr);
+  gap: 14px;
+  padding: 12px 16px 50px;
+  max-width: 1480px;
   width: 100%;
   margin: 0 auto;
   align-items: start;
@@ -155,25 +155,25 @@
 .pdv-left {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
 }
 
 .pdv-search-box {
-  padding: 14px 16px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
 }
 
 .pdv-search-form {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   background: var(--surface-2);
   border: 2px solid var(--line);
   border-radius: var(--radius);
-  padding: 4px 8px 4px 14px;
+  padding: 2px 6px 2px 12px;
   transition: border-color 0.16s ease;
 }
 
@@ -187,8 +187,8 @@
   background: transparent;
   border: none;
   color: var(--white);
-  font-size: 1rem;
-  padding: 10px 0;
+  font-size: 0.88rem;
+  padding: 7px 0;
   outline: none;
 }
 
@@ -196,22 +196,22 @@
   display: flex;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
-  font-size: 0.72rem;
+  gap: 6px;
+  font-size: 0.66rem;
   color: var(--gray);
 }
 
 .pdv-products-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 9px;
 }
 
 .pdv-prod-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px;
+  gap: 6px;
+  padding: 9px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -234,13 +234,13 @@
 
 .pdv-prod-top {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
 }
 
 .pdv-prod-thumb {
-  width: 52px;
-  height: 52px;
+  width: 42px;
+  height: 42px;
   border-radius: 4px;
   object-fit: cover;
   background: var(--surface-2);
@@ -256,9 +256,9 @@
 }
 
 .pdv-prod-meta strong {
-  font-size: 0.84rem;
+  font-size: 0.76rem;
   color: var(--white);
-  line-height: 1.28;
+  line-height: 1.24;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -266,22 +266,22 @@
 }
 
 .pdv-prod-meta span {
-  font-size: 0.7rem;
+  font-size: 0.64rem;
   color: var(--gray);
 }
 
 .pdv-prod-codes {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  font-size: 0.66rem;
+  gap: 4px;
+  font-size: 0.6rem;
   color: var(--gray);
 }
 
 .pdv-prod-codes span {
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--line);
-  padding: 1px 6px;
+  padding: 1px 5px;
   border-radius: 3px;
 }
 
@@ -289,20 +289,20 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   margin-top: auto;
-  padding-top: 6px;
+  padding-top: 5px;
   border-top: 1px solid var(--line);
 }
 
 .pdv-prod-price {
-  font-size: 0.98rem;
+  font-size: 0.84rem;
   font-weight: 700;
   color: var(--white);
 }
 
 .pdv-prod-stock {
-  font-size: 0.7rem;
+  font-size: 0.64rem;
   font-weight: 600;
 }
 
@@ -313,25 +313,25 @@
 /* ---- Coluna Direita: Carrinho da Venda ---- */
 .pdv-right {
   position: sticky;
-  top: 72px;
+  top: 56px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 
 .pdv-cart-panel {
-  padding: 16px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 
 .pdv-customer-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 8px;
+  padding: 8px 10px;
   border-radius: var(--radius);
   background: var(--surface-2);
   border: 1px solid var(--line);
@@ -345,38 +345,38 @@
 }
 
 .pdv-customer-info strong {
-  font-size: 0.86rem;
+  font-size: 0.78rem;
   color: var(--white);
 }
 
 .pdv-customer-info span {
-  font-size: 0.72rem;
+  font-size: 0.66rem;
   color: var(--gray);
 }
 
 .pdv-cart-items {
-  max-height: 330px;
+  max-height: 265px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .pdv-cart-empty {
-  padding: 36px 16px;
+  padding: 24px 12px;
   text-align: center;
   color: var(--gray);
   border: 1px dashed var(--line);
   border-radius: var(--radius);
-  font-size: 0.84rem;
+  font-size: 0.76rem;
 }
 
 .pdv-cart-row {
   display: grid;
   grid-template-columns: 1fr auto auto auto;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 8px;
+  padding: 7px 10px;
   background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -388,7 +388,7 @@
 
 .pdv-cart-name strong {
   display: block;
-  font-size: 0.84rem;
+  font-size: 0.76rem;
   color: var(--white);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -396,7 +396,7 @@
 }
 
 .pdv-cart-name span {
-  font-size: 0.72rem;
+  font-size: 0.66rem;
   color: var(--gray);
 }
 
@@ -409,8 +409,8 @@
 }
 
 .pdv-qty-ctrl button {
-  width: 26px;
-  height: 26px;
+  width: 22px;
+  height: 22px;
   background: transparent;
   border: none;
   color: var(--white);
@@ -423,13 +423,13 @@
 }
 
 .pdv-qty-ctrl span {
-  min-width: 28px;
+  min-width: 24px;
   text-align: center;
-  font-size: 0.82rem;
+  font-size: 0.74rem;
 }
 
 .pdv-cart-sub {
-  font-size: 0.86rem;
+  font-size: 0.78rem;
   font-weight: 700;
   color: var(--white);
   white-space: nowrap;
@@ -440,7 +440,7 @@
   border: none;
   color: var(--gray);
   cursor: pointer;
-  padding: 4px;
+  padding: 3px;
 }
 
 .pdv-cart-del:hover {
@@ -450,15 +450,15 @@
 .pdv-discount-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 7px;
+  padding: 7px 10px;
   background: rgba(255, 255, 255, 0.02);
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
 
 .pdv-discount-row label {
-  font-size: 0.72rem;
+  font-size: 0.66rem;
   color: var(--gray);
   white-space: nowrap;
 }
@@ -469,28 +469,28 @@
   border: 1px solid var(--line);
   color: var(--white);
   border-radius: 4px;
-  padding: 6px 8px;
-  font-size: 0.82rem;
+  padding: 4px 7px;
+  font-size: 0.76rem;
 }
 
 .pdv-discount-row input {
-  width: 100px;
+  width: 82px;
 }
 
 .pdv-totals-box {
-  padding: 14px 16px;
+  padding: 10px 12px;
   border-radius: var(--radius);
   background: rgba(224, 18, 42, 0.08);
   border: 1px solid rgba(224, 18, 42, 0.35);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .pdv-total-line {
   display: flex;
   justify-content: space-between;
-  font-size: 0.82rem;
+  font-size: 0.74rem;
   color: var(--gray);
 }
 
@@ -498,32 +498,32 @@
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  padding-top: 8px;
-  margin-top: 4px;
+  padding-top: 6px;
+  margin-top: 3px;
   border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .pdv-total-grand span {
   font-family: var(--font-display);
-  font-size: 1.15rem;
+  font-size: 0.96rem;
   letter-spacing: 0.04em;
   color: var(--white);
 }
 
 .pdv-total-grand strong {
-  font-size: 1.75rem;
+  font-size: 1.4rem;
   color: #fff;
 }
 
 .pdv-finish-actions {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 10px;
+  gap: 8px;
 }
 
 .pdv-finish-btn {
-  padding: 15px 20px !important;
-  font-size: 1rem !important;
+  padding: 11px 16px !important;
+  font-size: 0.86rem !important;
 }
 
 /* ---- Barra de Atalhos Fixa no Rodapé ---- */
@@ -535,51 +535,51 @@
   z-index: 35;
   background: rgba(11, 11, 12, 0.96);
   border-top: 1px solid var(--line);
-  padding: 8px 20px;
+  padding: 6px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
-  font-size: 0.72rem;
+  gap: 10px;
+  font-size: 0.66rem;
   color: var(--gray);
 }
 
 .pdv-shortcut-keys {
   display: flex;
   flex-wrap: wrap;
-  gap: 14px;
+  gap: 10px;
 }
 
 .pdv-shortcut-keys kbd {
   background: var(--surface-2);
   border: 1px solid var(--line);
   color: var(--white);
-  padding: 2px 6px;
+  padding: 1px 5px;
   border-radius: 3px;
   font-family: var(--font-mono);
-  margin-right: 4px;
+  margin-right: 3px;
 }
 
 /* ---- Pagamento Modal ---- */
 .pdv-pay-methods {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 14px;
+  gap: 7px;
+  margin-bottom: 12px;
 }
 
 .pdv-pay-method-btn {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 12px 8px;
+  gap: 5px;
+  padding: 9px 6px;
   border-radius: var(--radius);
   border: 1px solid var(--line);
   background: var(--surface-2);
   color: var(--gray);
-  font-size: 0.76rem;
+  font-size: 0.7rem;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
@@ -638,6 +638,66 @@
   justify-content: space-between;
   align-items: center;
   color: #4ade80;
+}
+
+.pdv-pix-box {
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pdv-pix-box.is-approved {
+  border-color: rgba(34, 197, 94, 0.5);
+  background: rgba(34, 197, 94, 0.08);
+}
+
+.pdv-pix-body {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pdv-pix-qr-img {
+  width: 112px;
+  height: 112px;
+  background: #fff;
+  padding: 6px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.pdv-pix-info {
+  flex: 1;
+  min-width: 200px;
+}
+
+/* Compactação dos modais dentro do PDV (~20% menores) */
+.pdv-shell .admin-modal {
+  padding: 20px;
+}
+
+.pdv-shell .admin-modal-head {
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+}
+
+.pdv-shell .admin-modal-head h2 {
+  font-size: 1.15rem;
+}
+
+.pdv-shell .form-field {
+  margin-bottom: 12px;
+}
+
+.pdv-shell .form-field input,
+.pdv-shell .form-field select {
+  padding: 9px 11px;
+  font-size: 0.84rem;
 }
 
 @media (max-width: 1040px) {

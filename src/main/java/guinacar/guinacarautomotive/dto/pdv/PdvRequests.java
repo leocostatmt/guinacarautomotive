@@ -26,7 +26,10 @@ public record PdvRequests() {
             BigDecimal descontoPercentual,
             List<PagamentoPdvRequest> pagamentos,
             BigDecimal valorRecebidoDinheiro,
-            String observacao
+            String observacao,
+            Long orcamentoId,
+            String gerenteEmail,
+            String gerenteSenha
     ) {}
 
     public record MotivoPdvRequest(String motivo) {}
@@ -46,4 +49,19 @@ public record PdvRequests() {
     ) {}
 
     public record AlterarStatusProdutoPdvRequest(Boolean ativo) {}
+
+    public record CriarOrcamentoPdvRequest(
+            List<ItemVendaPdvRequest> itens,
+            Long clienteId,
+            String clienteNome,
+            String clienteTelefone,
+            String cpfNota,
+            BigDecimal descontoValor,
+            BigDecimal descontoPercentual,
+            String observacao
+    ) {}
+
+    public record GerarPixPdvRequest(BigDecimal valor, String descricao, String cpf, String email) {}
+
+    public record ValidarGerenteRequest(String email, String senha) {}
 }

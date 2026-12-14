@@ -68,6 +68,21 @@ public class Produto {
     @Column(length = 10)
     private String ncm;
 
+    @Column(length = 10)
+    private String cest;
+
+    @Column(length = 6)
+    private String cfop = "5102";
+
+    @Column(length = 6)
+    private String csosn = "102";
+
+    @Column(length = 2)
+    private String origem = "0";
+
+    @Column(name = "unidade_comercial", length = 10)
+    private String unidadeComercial = "UN";
+
     @Column(name = "preco_custo", precision = 10, scale = 2)
     private BigDecimal precoCusto;
 
@@ -312,6 +327,16 @@ public class Produto {
     public void setCodigoBarras(String codigoBarras) { this.codigoBarras = codigoBarras; }
     public String getNcm() { return ncm; }
     public void setNcm(String ncm) { this.ncm = ncm; }
+    public String getCest() { return cest; }
+    public void setCest(String cest) { this.cest = cest; }
+    public String getCfop() { return cfop; }
+    public void setCfop(String cfop) { this.cfop = cfop; }
+    public String getCsosn() { return csosn; }
+    public void setCsosn(String csosn) { this.csosn = csosn; }
+    public String getOrigem() { return origem; }
+    public void setOrigem(String origem) { this.origem = origem; }
+    public String getUnidadeComercial() { return unidadeComercial; }
+    public void setUnidadeComercial(String unidadeComercial) { this.unidadeComercial = unidadeComercial; }
     public BigDecimal getPrecoCusto() { return precoCusto; }
     public void setPrecoCusto(BigDecimal precoCusto) { this.precoCusto = precoCusto; }
     public String getLocalizacaoEstoque() { return localizacaoEstoque; }

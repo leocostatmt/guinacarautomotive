@@ -42,6 +42,7 @@ import {
   FaImages,
   FaClipboardList,
   FaExclamationTriangle,
+  FaFileInvoice,
 } from 'react-icons/fa'
 import { useAuth } from '../../context/AuthContext'
 import { adminFetch } from '../../services/adminApi'
@@ -287,6 +288,8 @@ export default function PdvTerminal() {
   const [previewLoading, setPreviewLoading] = useState(false)
   const [previewTab, setPreviewTab] = useState('GERAL') // GERAL | FOTOS | SPECS | APLICACOES
   const [previewActivePhoto, setPreviewActivePhoto] = useState(0)
+  const [lastSaleNota, setLastSaleNota] = useState(null)
+  const [emittingNota, setEmittingNota] = useState(false)
 
   const loadCaixaAtual = useCallback(async () => {
     setLoadingCaixa(true)
@@ -934,6 +937,7 @@ export default function PdvTerminal() {
       })
       playBeepCash()
       setPayModalOpen(false)
+      setLastSaleNota(null)
       setLastCompletedSale(sale)
       clearCurrentSale()
       loadCaixaAtual()
@@ -1070,6 +1074,29 @@ export default function PdvTerminal() {
       toast.error(err.message || 'Credenciais de gerente inválidas.')
     } finally {
       setValidatingOverride(false)
+    }
+  }
+
+  const handleEmitirNotaPdv = async (pedidoId, modelo = 'NFCE') => {
+    if (!pedidoId) return
+    setEmittingNota(true)
+    try {
+      const nf = await adminFetch('/api/admin/notas-fiscais/emitir', {
+        method: 'POST',
+        body: { pedidoId, modelo },
+      })
+      playBeepCash()
+      if (lastCompletedSale?.id === pedidoId) {
+        setLastSaleNota(nf)
+      }
+      toast.success(`${nf.modelo} Nº ${nf.numero} emitida (${nf.ambiente})!`)
+      return nf
+    } catch (err) {
+      playBeepError()
+      toast.error(err.message || 'Erro ao emitir nota fiscal')
+      return null
+    } finally {
+      setEmittingNota(false)
     }
   }
 
@@ -2023,11 +2050,53 @@ export default function PdvTerminal() {
                 <strong>{formatCurrency(Number(lastCompletedSale.troco))}</strong>
               </div>
             )}
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+            {lastSaleNota && (
+              <div
+                className="mono"
+                style={{
+                  marginBottom: 14,
+                  padding: '9px 12px',
+                  borderRadius: 6,
+                  border: '1px solid rgba(34, 197, 94, 0.4)',
+                  background: 'rgba(34, 197, 94, 0.08)',
+                  fontSize: '0.74rem',
+                  textAlign: 'left',
+                }}
+              >
+                <strong style={{ color: '#4ade80', display: 'block' }}>
+                  {lastSaleNota.modelo} Nº {lastSaleNota.numero} · {lastSaleNota.status} ({lastSaleNota.ambiente})
+                </strong>
+                <span style={{ color: 'var(--gray)', wordBreak: 'break-all' }}>
+                  Chave: {lastSaleNota.chaveAcesso}
+                </span>
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+              {!lastSaleNota && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    disabled={emittingNota}
+                    onClick={() => handleEmitirNotaPdv(lastCompletedSale.id, 'NFCE')}
+                  >
+                    <FaFileInvoice /> {emittingNota ? 'Emitindo...' : 'Emitir NFC-e'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    disabled={emittingNota}
+                    onClick={() => handleEmitirNotaPdv(lastCompletedSale.id, 'NFE')}
+                    title="Emitir NF-e Modelo 55 (para CNPJ ou nota completa)"
+                  >
+                    NF-e
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => printPdvReceipt(lastCompletedSale)}
+                onClick={() => printPdvReceipt(lastCompletedSale, { notaFiscal: lastSaleNota })}
               >
                 <FaPrint /> Imprimir Cupom 80mm
               </button>
@@ -2036,6 +2105,7 @@ export default function PdvTerminal() {
                 className="btn btn-outline"
                 onClick={() => {
                   setLastCompletedSale(null)
+                  setLastSaleNota(null)
                   searchInputRef.current?.focus()
                 }}
               >
@@ -2334,6 +2404,17 @@ export default function PdvTerminal() {
                             <button type="button" className="admin-icon-btn" onClick={() => handleReprint(s)}>
                               <FaPrint /> Cupom
                             </button>
+                            {s.status !== 'CANCELADO' && s.status !== 'DEVOLVIDO' && (
+                              <button
+                                type="button"
+                                className="admin-icon-btn"
+                                disabled={emittingNota}
+                                onClick={() => handleEmitirNotaPdv(s.id, 'NFCE')}
+                                title="Emitir NFC-e desta venda"
+                              >
+                                <FaFileInvoice /> NFC-e
+                              </button>
+                            )}
                             {s.status !== 'CANCELADO' && s.status !== 'DEVOLVIDO' && (
                               <>
                                 <button type="button" className="admin-icon-btn" onClick={() => openReturnDialog(s)}>
@@ -3362,8 +3443,16 @@ export default function PdvTerminal() {
                           <strong className="mono">{previewProduct.codigoBarras || '—'}</strong>
                         </div>
                         <div className="pdv-preview-field">
-                          <span className="mono">NCM</span>
-                          <strong className="mono">{previewProduct.ncm || '—'}</strong>
+                          <span className="mono">NCM / CEST / CFOP</span>
+                          <strong className="mono">
+                            {previewProduct.ncm || '—'} · {previewProduct.cest || '—'} · {previewProduct.cfop || '5102'}
+                          </strong>
+                        </div>
+                        <div className="pdv-preview-field">
+                          <span className="mono">CSOSN / Origem / Unid.</span>
+                          <strong className="mono">
+                            {previewProduct.csosn || '102'} · Orig. {previewProduct.origem || '0'} · {previewProduct.unidadeComercial || 'UN'}
+                          </strong>
                         </div>
                         <div className="pdv-preview-field">
                           <span className="mono">Peso &amp; Dimensões</span>

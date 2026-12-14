@@ -75,7 +75,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/produtos/**", "/api/categorias/**", "/api/marcas/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/produtos/**", "/api/categorias/**", "/api/marcas/**").hasRole("ADMIN")
                         .requestMatchers("/api/admin/dashboard/**", "/api/admin/relatorios/**", "/api/admin/usuarios/**").hasRole("ADMIN")
-                        .requestMatchers("/api/admin/pedidos/**", "/api/admin/produtos/**", "/api/admin/categorias/**", "/api/admin/montadoras/**", "/api/admin/aplicacoes/**", "/api/admin/uploads/**", "/api/admin/fornecedores/resumo").hasAnyRole("ADMIN", "FUNCIONARIO")
+                        .requestMatchers("/api/admin/pedidos/**", "/api/admin/produtos/**", "/api/admin/categorias/**", "/api/admin/montadoras/**", "/api/admin/aplicacoes/**", "/api/admin/uploads/**", "/api/admin/fornecedores/resumo", "/api/admin/notas-fiscais", "/api/admin/notas-fiscais/emitir", "/api/admin/notas-fiscais/status-integracao", "/api/admin/notas-fiscais/pedido/**", "/api/admin/notas-fiscais/*/consultar").hasAnyRole("ADMIN", "FUNCIONARIO")
                         .requestMatchers("/api/pdv/**").hasAnyRole("ADMIN", "FUNCIONARIO")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()

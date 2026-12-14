@@ -15,6 +15,7 @@ import {
   FaCashRegister,
   FaClipboardList,
   FaIndustry,
+  FaFileInvoice,
 } from 'react-icons/fa'
 import { useAuth } from '../context/AuthContext'
 import '../pages/admin/AdminPages.css'
@@ -29,6 +30,7 @@ const NAV_ITEMS = [
   { to: '/admin/clientes', label: 'Clientes', icon: FaUsers, roles: ['ADMIN'] },
   { to: '/admin/funcionarios', label: 'Funcionários', icon: FaUserTie, roles: ['ADMIN'] },
   { to: '/admin/pdv-auditoria', label: 'Caixas & Auditoria PDV', icon: FaClipboardList, roles: ['ADMIN'] },
+  { to: '/admin/notas-fiscais', label: 'Notas Fiscais', icon: FaFileInvoice, roles: ['ADMIN', 'FUNCIONARIO'] },
   { to: '/admin/relatorios', label: 'Relatórios', icon: FaFileInvoiceDollar, roles: ['ADMIN'] },
 ]
 

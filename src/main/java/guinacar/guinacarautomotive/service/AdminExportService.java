@@ -5,6 +5,7 @@ import guinacar.guinacarautomotive.model.CaixaSessao;
 import guinacar.guinacarautomotive.model.CanalVenda;
 import guinacar.guinacarautomotive.model.Cupom;
 import guinacar.guinacarautomotive.model.Fornecedor;
+import guinacar.guinacarautomotive.model.NotaFiscal;
 import guinacar.guinacarautomotive.model.ItemOrcamentoPdv;
 import guinacar.guinacarautomotive.model.ItemPedido;
 import guinacar.guinacarautomotive.model.OrcamentoPdv;
@@ -18,6 +19,7 @@ import guinacar.guinacarautomotive.model.Usuario;
 import guinacar.guinacarautomotive.repository.CaixaSessaoRepository;
 import guinacar.guinacarautomotive.repository.CupomRepository;
 import guinacar.guinacarautomotive.repository.FornecedorRepository;
+import guinacar.guinacarautomotive.repository.NotaFiscalRepository;
 import guinacar.guinacarautomotive.repository.OrcamentoPdvRepository;
 import guinacar.guinacarautomotive.repository.PdvAuditLogRepository;
 import guinacar.guinacarautomotive.repository.PedidoRepository;
@@ -61,6 +63,7 @@ public class AdminExportService {
     private final PdvAuditLogRepository pdvAuditLogRepository;
     private final OrcamentoPdvRepository orcamentoPdvRepository;
     private final FornecedorRepository fornecedorRepository;
+    private final NotaFiscalRepository notaFiscalRepository;
     private final PromocaoService promocaoService;
 
     public AdminExportService(PedidoRepository pedidoRepository,
@@ -72,6 +75,7 @@ public class AdminExportService {
                               PdvAuditLogRepository pdvAuditLogRepository,
                               OrcamentoPdvRepository orcamentoPdvRepository,
                               FornecedorRepository fornecedorRepository,
+                              NotaFiscalRepository notaFiscalRepository,
                               PromocaoService promocaoService) {
         this.pedidoRepository = pedidoRepository;
         this.produtoRepository = produtoRepository;
@@ -82,6 +86,7 @@ public class AdminExportService {
         this.pdvAuditLogRepository = pdvAuditLogRepository;
         this.orcamentoPdvRepository = orcamentoPdvRepository;
         this.fornecedorRepository = fornecedorRepository;
+        this.notaFiscalRepository = notaFiscalRepository;
         this.promocaoService = promocaoService;
     }
 
@@ -113,7 +118,8 @@ public class AdminExportService {
                         sheetFuncionarios(),
                         sheetCaixas(),
                         sheetAuditoria(),
-                        sheetOrcamentos()
+                        sheetOrcamentos(),
+                        sheetNotasFiscais()
                 );
             }
             case "vendas" -> {
@@ -161,6 +167,10 @@ public class AdminExportService {
             case "fornecedores" -> {
                 baseName = "guinacar-fornecedores-" + stamp;
                 sheets = List.of(sheetFornecedores());
+            }
+            case "notas" -> {
+                baseName = "guinacar-notas-fiscais-" + stamp;
+                sheets = List.of(sheetNotasFiscais());
             }
             default -> throw new RegraNegocioException("Módulo de exportação desconhecido: " + moduloRaw);
         }
@@ -295,7 +305,8 @@ public class AdminExportService {
 
         List<String> headers = List.of(
                 "ID", "Nome da Peça", "Fabricante", "Categoria", "Fornecedor", "SKU", "EAN / Cód. Barras",
-                "NCM", "Localização Estoque", "Preço Compra (R$)", "Preço Venda Atual (R$)",
+                "NCM", "CEST", "CFOP", "CSOSN", "Origem", "Unidade",
+                "Localização Estoque", "Preço Compra (R$)", "Preço Venda Atual (R$)",
                 "Preço Original (R$)", "Promoção %", "Lucro Unit. (R$)", "Margem Lucro (%)",
                 "Estoque (un.)", "Status", "Aplicações Veiculares", "Peso (kg)", "Dimensões (cm)", "Criado Em"
         );
@@ -332,6 +343,11 @@ public class AdminExportService {
                     Cell.text(safe(p.getSku())),
                     Cell.text(safe(p.getCodigoBarras())),
                     Cell.text(safe(p.getNcm())),
+                    Cell.text(safe(p.getCest())),
+                    Cell.text(p.getCfop() != null ? p.getCfop() : "5102"),
+                    Cell.text(p.getCsosn() != null ? p.getCsosn() : "102"),
+                    Cell.text(p.getOrigem() != null ? p.getOrigem() : "0"),
+                    Cell.text(p.getUnidadeComercial() != null ? p.getUnidadeComercial() : "UN"),
                     Cell.text(safe(p.getLocalizacaoEstoque())),
                     Cell.currency(custo),
                     Cell.currency(vendaAtual),
@@ -631,6 +647,45 @@ public class AdminExportService {
             ));
         }
         return new SheetData("Fornecedores", headers, rows);
+    }
+
+    private SheetData sheetNotasFiscais() {
+        List<NotaFiscal> notas = notaFiscalRepository.findAll(Sort.by(Sort.Direction.DESC, "criadoEm"));
+        List<String> headers = List.of(
+                "ID", "Modelo", "Status", "Ambiente", "Número", "Série", "Chave de Acesso",
+                "Protocolo", "Pedido ID", "Canal", "Cliente", "CPF/CNPJ Nota",
+                "Valor Total (R$)", "Tributos Aprox. (R$)", "Emitida Por", "Emitida Em", "Mensagem / Motivo"
+        );
+
+        List<List<Cell>> rows = new ArrayList<>(notas.size());
+        for (NotaFiscal n : notas) {
+            Pedido p = n.getPedido();
+            String cli = p != null
+                    ? (p.getClienteNomeAvulso() != null && !p.getClienteNomeAvulso().isBlank()
+                    ? p.getClienteNomeAvulso()
+                    : (p.getUsuario() != null ? p.getUsuario().getNome() : ""))
+                    : "";
+            rows.add(List.of(
+                    Cell.integer(n.getId()),
+                    Cell.text(n.getModelo()),
+                    Cell.text(n.getStatus()),
+                    Cell.text(n.getAmbiente()),
+                    Cell.text(safe(n.getNumero())),
+                    Cell.text(safe(n.getSerie())),
+                    Cell.text(safe(n.getChaveAcesso())),
+                    Cell.text(safe(n.getProtocolo())),
+                    p != null ? Cell.integer(p.getId()) : Cell.text(""),
+                    p != null ? Cell.text(p.getCanalVenda().name()) : Cell.text(""),
+                    Cell.text(cli),
+                    Cell.text(p != null ? safe(p.getCpfNota()) : ""),
+                    Cell.currency(n.getValorTotal()),
+                    Cell.currency(n.getValorTributosAprox()),
+                    Cell.text(safe(n.getEmitidaPor())),
+                    Cell.text(fmtDate(n.getEmitidaEm())),
+                    Cell.text(n.getMotivoCancelamento() != null ? n.getMotivoCancelamento() : safe(n.getMensagemRetorno()))
+            ));
+        }
+        return new SheetData("Notas Fiscais", headers, rows);
     }
 
     private String fmtDate(LocalDateTime dt) {

@@ -49,6 +49,11 @@ const EMPTY_PRODUCT = {
   sku: '',
   codigoBarras: '',
   ncm: '',
+  cest: '',
+  cfop: '5102',
+  csosn: '102',
+  origem: '0',
+  unidadeComercial: 'UN',
   precoCusto: '',
   localizacaoEstoque: '',
   categoryId: '',
@@ -223,6 +228,11 @@ export default function AdminProducts() {
       sku: prod.sku || '',
       codigoBarras: prod.codigoBarras || '',
       ncm: prod.ncm || '',
+      cest: prod.cest || '',
+      cfop: prod.cfop || '5102',
+      csosn: prod.csosn || '102',
+      origem: prod.origem || '0',
+      unidadeComercial: prod.unidadeComercial || 'UN',
       precoCusto: prod.precoCusto != null ? String(prod.precoCusto) : '',
       localizacaoEstoque: prod.localizacaoEstoque || '',
       categoryId: prod.category?.id || '',
@@ -522,6 +532,11 @@ export default function AdminProducts() {
         sku: form.sku.trim() || null,
         codigoBarras: form.codigoBarras.trim() || null,
         ncm: form.ncm.trim() || null,
+        cest: form.cest.trim() || null,
+        cfop: form.cfop.trim() || '5102',
+        csosn: form.csosn.trim() || '102',
+        origem: form.origem.trim() || '0',
+        unidadeComercial: form.unidadeComercial.trim() || 'UN',
         precoCusto: form.precoCusto !== '' ? Number(form.precoCusto) : null,
         localizacaoEstoque: form.localizacaoEstoque.trim() || null,
         categoryId: Number(form.categoryId),
@@ -1008,6 +1023,78 @@ export default function AdminProducts() {
                           onChange={(e) => setForm((p) => ({ ...p, ncm: e.target.value }))}
                           placeholder="Ex: 87083019"
                         />
+                      </div>
+                      <div className="form-field" style={{ marginBottom: 0 }}>
+                        <label htmlFor="p-cest">CEST (ICMS-ST)</label>
+                        <input
+                          id="p-cest"
+                          className="mono"
+                          maxLength={10}
+                          value={form.cest}
+                          onChange={(e) => setForm((p) => ({ ...p, cest: e.target.value }))}
+                          placeholder="Ex: 0107600"
+                        />
+                      </div>
+                      <div className="form-field" style={{ marginBottom: 0 }}>
+                        <label htmlFor="p-cfop">CFOP Padrão</label>
+                        <select
+                          id="p-cfop"
+                          className="mono"
+                          value={form.cfop}
+                          onChange={(e) => setForm((p) => ({ ...p, cfop: e.target.value }))}
+                        >
+                          <option value="5102">5102 · Venda Tributada</option>
+                          <option value="5405">5405 · Subst. Tributária (ST)</option>
+                          <option value="5101">5101 · Venda Produção Própria</option>
+                        </select>
+                      </div>
+                      <div className="form-field" style={{ marginBottom: 0 }}>
+                        <label htmlFor="p-csosn">CSOSN / CST ICMS</label>
+                        <select
+                          id="p-csosn"
+                          className="mono"
+                          value={form.csosn}
+                          onChange={(e) => setForm((p) => ({ ...p, csosn: e.target.value }))}
+                        >
+                          <option value="102">102 · Simples Trib. s/ crédito</option>
+                          <option value="500">500 · Simples ICMS-ST cobrado</option>
+                          <option value="101">101 · Simples com crédito</option>
+                          <option value="300">300 · Imune</option>
+                          <option value="400">400 · Não tributada</option>
+                          <option value="00">00 · Regime Normal Trib.</option>
+                          <option value="60">60 · Regime Normal ST</option>
+                        </select>
+                      </div>
+                      <div className="form-field" style={{ marginBottom: 0 }}>
+                        <label htmlFor="p-origem">Origem Mercadoria</label>
+                        <select
+                          id="p-origem"
+                          className="mono"
+                          value={form.origem}
+                          onChange={(e) => setForm((p) => ({ ...p, origem: e.target.value }))}
+                        >
+                          <option value="0">0 · Nacional</option>
+                          <option value="1">1 · Estrangeira (Imp. Direta)</option>
+                          <option value="2">2 · Estrangeira (Merc. Interno)</option>
+                          <option value="3">3 · Nacional &gt; 40% Imp.</option>
+                          <option value="5">5 · Nacional ≤ 40% Imp.</option>
+                        </select>
+                      </div>
+                      <div className="form-field" style={{ marginBottom: 0 }}>
+                        <label htmlFor="p-unidade">Unidade (NFC-e)</label>
+                        <select
+                          id="p-unidade"
+                          className="mono"
+                          value={form.unidadeComercial}
+                          onChange={(e) => setForm((p) => ({ ...p, unidadeComercial: e.target.value }))}
+                        >
+                          <option value="UN">UN (Unidade)</option>
+                          <option value="PAR">PAR (Par)</option>
+                          <option value="JG">JG (Jogo)</option>
+                          <option value="KIT">KIT (Kit)</option>
+                          <option value="PC">PC (Peça)</option>
+                          <option value="L">L (Litro)</option>
+                        </select>
                       </div>
                       <div className="form-field" style={{ marginBottom: 0 }}>
                         <label htmlFor="p-custo">Preço de Custo (R$)</label>

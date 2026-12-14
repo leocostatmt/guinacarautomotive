@@ -41,6 +41,7 @@ import AdminPromotions from './pages/admin/AdminPromotions'
 import AdminUsers from './pages/admin/AdminUsers'
 import AdminReports from './pages/admin/AdminReports'
 import AdminPdvAudit from './pages/admin/AdminPdvAudit'
+import AdminNotasFiscais from './pages/admin/AdminNotasFiscais'
 import PdvTerminal from './pages/pdv/PdvTerminal'
 import NotFound from './pages/NotFound'
 
@@ -203,6 +204,14 @@ export default function App() {
                 element={
                   <AdminRoute allowedRoles={['ADMIN']}>
                     <AdminPdvAudit />
+                  </AdminRoute>
+                }
+              />
+              <Route
+                path="/admin/notas-fiscais"
+                element={
+                  <AdminRoute allowedRoles={['ADMIN', 'FUNCIONARIO']}>
+                    <AdminNotasFiscais />
                   </AdminRoute>
                 }
               />

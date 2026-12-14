@@ -358,6 +358,12 @@ public class ProdutoService {
         produto.setSku(skuLimpo);
         produto.setCodigoBarras(limparOpcional(request.codigoBarras(), 32));
         produto.setNcm(limparOpcional(request.ncm(), 10));
+        produto.setCest(limparOpcional(request.cest(), 10));
+        produto.setCfop(limparOpcional(request.cfop(), 6) != null ? limparOpcional(request.cfop(), 6) : "5102");
+        produto.setCsosn(limparOpcional(request.csosn(), 6) != null ? limparOpcional(request.csosn(), 6) : "102");
+        produto.setOrigem(limparOpcional(request.origem(), 2) != null ? limparOpcional(request.origem(), 2) : "0");
+        produto.setUnidadeComercial(limparOpcional(request.unidadeComercial(), 10) != null
+                ? limparOpcional(request.unidadeComercial(), 10).toUpperCase() : "UN");
         produto.setPrecoCusto(request.precoCusto());
         produto.setLocalizacaoEstoque(limparOpcional(request.localizacaoEstoque(), 80));
         produto.setDescription(request.description());
@@ -493,7 +499,13 @@ public class ProdutoService {
 
         return new ProdutoDTO(
                 p.getId(), p.getSlug(), p.getName(), p.getManufacturer(),
-                p.getSku(), p.getCodigoBarras(), p.getNcm(), p.getPrecoCusto(), p.getLocalizacaoEstoque(),
+                p.getSku(), p.getCodigoBarras(), p.getNcm(),
+                p.getCest(),
+                p.getCfop() != null ? p.getCfop() : "5102",
+                p.getCsosn() != null ? p.getCsosn() : "102",
+                p.getOrigem() != null ? p.getOrigem() : "0",
+                p.getUnidadeComercial() != null ? p.getUnidadeComercial() : "UN",
+                p.getPrecoCusto(), p.getLocalizacaoEstoque(),
                 p.getDescription(),
                 precoFinal, precoOriginal, descontoPercentual, promoBadge, promoName, promoEndsAt,
                 p.getStock(),

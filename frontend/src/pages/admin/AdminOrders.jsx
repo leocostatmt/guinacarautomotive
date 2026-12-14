@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import toast from 'react-hot-toast'
-import { FaTruck, FaBoxOpen, FaEye, FaTimes, FaPaperPlane, FaPrint, FaUndo, FaCheckCircle, FaTimesCircle } from 'react-icons/fa'
+import { FaTruck, FaBoxOpen, FaEye, FaTimes, FaPaperPlane, FaPrint, FaUndo, FaCheckCircle, FaTimesCircle, FaFileInvoice } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import AdminExportButtons from '../../components/AdminExportButtons'
 import { useAuth } from '../../context/AuthContext'
@@ -165,6 +165,8 @@ export default function AdminOrders() {
   const [loading, setLoading] = useState(true)
 
   const [detailOrder, setDetailOrder] = useState(null)
+  const [detailNotas, setDetailNotas] = useState([])
+  const [emittingNfe, setEmittingNfe] = useState(false)
   const [dispatchOrder, setDispatchOrder] = useState(null)
   const [dispatchForm, setDispatchForm] = useState({ transportadora: 'GuinaCar Full Logística', codigoRastreio: '' })
   const [returnOrder, setReturnOrder] = useState(null)
@@ -463,7 +465,13 @@ export default function AdminOrders() {
                             <button
                               type="button"
                               className="admin-icon-btn"
-                              onClick={() => setDetailOrder(order)}
+                              onClick={() => {
+                                setDetailOrder(order)
+                                setDetailNotas([])
+                                adminFetch(`/api/admin/notas-fiscais/pedido/${order.id}`)
+                                  .then((list) => setDetailNotas(Array.isArray(list) ? list : []))
+                                  .catch(() => setDetailNotas([]))
+                              }}
                             >
                               <FaEye /> Detalhes
                             </button>
@@ -663,7 +671,54 @@ export default function AdminOrders() {
                 <span>Frete: {formatCurrency(Number(detailOrder.frete))}</span>
                 <strong style={{ color: 'var(--red)' }}>Total: {formatCurrency(Number(detailOrder.total))}</strong>
               </div>
+
+              {detailNotas.length > 0 && (
+                <div
+                  className="mono"
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    border: '1px solid rgba(34, 197, 94, 0.35)',
+                    background: 'rgba(34, 197, 94, 0.08)',
+                    fontSize: '0.78rem',
+                  }}
+                >
+                  <strong style={{ color: '#4ade80', display: 'block', marginBottom: 4 }}>
+                    DOCUMENTO FISCAL EMITIDO ({detailNotas[0].modelo} Nº {detailNotas[0].numero} · {detailNotas[0].status})
+                  </strong>
+                  <span style={{ color: 'var(--gray)', wordBreak: 'break-all' }}>
+                    Chave: {detailNotas[0].chaveAcesso} ({detailNotas[0].ambiente})
+                  </span>
+                </div>
+              )}
+
               <div className="admin-modal-footer" style={{ paddingTop: 10 }}>
+                {detailOrder.status !== 'CANCELADO' &&
+                  detailOrder.status !== 'DEVOLVIDO' &&
+                  !detailNotas.some((n) => n.status === 'AUTORIZADA' || n.status === 'PROCESSANDO') && (
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      disabled={emittingNfe}
+                      onClick={async () => {
+                        setEmittingNfe(true)
+                        try {
+                          const nf = await adminFetch('/api/admin/notas-fiscais/emitir', {
+                            method: 'POST',
+                            body: { pedidoId: detailOrder.id, modelo: 'NFE' },
+                          })
+                          setDetailNotas((prev) => [nf, ...prev])
+                          toast.success(`NF-e Nº ${nf.numero} emitida (${nf.ambiente})!`)
+                        } catch (err) {
+                          toast.error(err.message || 'Não foi possível emitir a NF-e')
+                        } finally {
+                          setEmittingNfe(false)
+                        }
+                      }}
+                    >
+                      <FaFileInvoice /> {emittingNfe ? 'Emitindo...' : 'Emitir NF-e (Modelo 55)'}
+                    </button>
+                  )}
                 {detailOrder.status === 'DEVOLUCAO_SOLICITADA' && (
                   <button
                     type="button"

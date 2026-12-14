@@ -549,7 +549,13 @@ public class HistoricoService {
 
         return new ProdutoDTO(
                 p.getId(), p.getSlug(), p.getName(), p.getManufacturer(),
-                p.getSku(), p.getCodigoBarras(), p.getNcm(), p.getPrecoCusto(), p.getLocalizacaoEstoque(),
+                p.getSku(), p.getCodigoBarras(), p.getNcm(),
+                p.getCest(),
+                p.getCfop() != null ? p.getCfop() : "5102",
+                p.getCsosn() != null ? p.getCsosn() : "102",
+                p.getOrigem() != null ? p.getOrigem() : "0",
+                p.getUnidadeComercial() != null ? p.getUnidadeComercial() : "UN",
+                p.getPrecoCusto(), p.getLocalizacaoEstoque(),
                 p.getDescription(),
                 precoFinal, precoOriginal, descontoPercentual, promoBadge, promoName, promoEndsAt,
                 p.getStock(),

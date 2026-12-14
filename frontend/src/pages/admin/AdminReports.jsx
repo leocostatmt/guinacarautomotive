@@ -238,7 +238,7 @@ export default function AdminReports() {
                   <FaFileExcel style={{ color: '#4ade80' }} /> Central de Exportação para Planilhas (Excel &amp; Google Sheets)
                 </h2>
                 <span className="admin-subtext">
-                  Baixe qualquer módulo individual em .xlsx / .csv ou gere o arquivo completo com todas as 12 abas de dados da loja.
+                  Baixe qualquer módulo individual em .xlsx / .csv ou gere o arquivo completo com todas as 13 abas de dados da loja.
                 </span>
               </div>
               <AdminExportButtons
@@ -246,7 +246,7 @@ export default function AdminReports() {
                 params={{ inicio, fim }}
                 showCsv={false}
                 compact={false}
-                excelLabel="Baixar Backup Completo (.xlsx · 12 Abas)"
+                excelLabel="Baixar Backup Completo (.xlsx · 13 Abas)"
               />
             </div>
 
@@ -268,6 +268,7 @@ export default function AdminReports() {
                 { modulo: 'caixas', title: 'Sessões de Caixa (PDV)', desc: 'Abertura, fechamento, vendas por meio, sangrias, suprimentos e quebras.' },
                 { modulo: 'auditoria', title: 'Auditoria & Eventos PDV', desc: 'Histórico imutável de descontos, cancelamentos, devoluções e ajustes.' },
                 { modulo: 'orcamentos', title: 'Orçamentos PDV', desc: 'Pré-vendas geradas no balcão, validade e status de conversão.' },
+                { modulo: 'notas', title: 'Notas Fiscais (NFC-e / NF-e)', desc: 'Números, séries, chaves de acesso, status SEFAZ e tributos IBPT.' },
               ].map((item) => (
                 <div
                   key={item.modulo}

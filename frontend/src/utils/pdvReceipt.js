@@ -35,7 +35,7 @@ function fmtCpf(cpf = '') {
   return cpf
 }
 
-export function printPdvReceipt(sale, { isReprint = false } = {}) {
+export function printPdvReceipt(sale, { isReprint = false, notaFiscal = null } = {}) {
   if (!sale) return
   const win = window.open('', '_blank', 'width=380,height=720')
   if (!win) {
@@ -137,8 +137,15 @@ export function printPdvReceipt(sale, { isReprint = false } = {}) {
 
   <div class="hr"></div>
   <div class="center muted">
-    Documento sem valor fiscal (Recibo de Balcão)<br/>
-    Módulo preparado para emissão NFC-e SEFAZ<br/>
+    ${
+      notaFiscal
+        ? `<strong>${escapeHtml(notaFiscal.modelo)} Nº ${escapeHtml(notaFiscal.numero || '—')} · SÉRIE ${escapeHtml(notaFiscal.serie || '1')} (${escapeHtml(notaFiscal.ambiente || 'SIMULADO')})</strong><br/>
+           CHAVE: ${escapeHtml(notaFiscal.chaveAcesso || '—')}<br/>
+           PROTOCOLO: ${escapeHtml(notaFiscal.protocolo || '—')}<br/>
+           Tributos Aprox. (IBPT): ${formatCurrency(Number(notaFiscal.valorTributosAprox || 0))}<br/>`
+        : `Documento sem valor fiscal (Recibo de Balcão)<br/>
+           Emita a NFC-e no PDV ou em Admin &gt; Notas Fiscais<br/>`
+    }
     Trocas em até 7 dias com apresentação deste cupom.<br/>
     <strong>Obrigado pela preferência!</strong>
   </div>

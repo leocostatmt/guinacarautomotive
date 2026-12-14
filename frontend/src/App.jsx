@@ -36,6 +36,7 @@ import MyHistory from './pages/MyHistory'
 import AdminDashboard from './pages/admin/AdminDashboard'
 import AdminOrders from './pages/admin/AdminOrders'
 import AdminProducts from './pages/admin/AdminProducts'
+import AdminSuppliers from './pages/admin/AdminSuppliers'
 import AdminPromotions from './pages/admin/AdminPromotions'
 import AdminUsers from './pages/admin/AdminUsers'
 import AdminReports from './pages/admin/AdminReports'
@@ -154,6 +155,14 @@ export default function App() {
                 element={
                   <AdminRoute allowedRoles={['ADMIN', 'FUNCIONARIO']}>
                     <AdminProducts />
+                  </AdminRoute>
+                }
+              />
+              <Route
+                path="/admin/fornecedores"
+                element={
+                  <AdminRoute allowedRoles={['ADMIN']}>
+                    <AdminSuppliers />
                   </AdminRoute>
                 }
               />

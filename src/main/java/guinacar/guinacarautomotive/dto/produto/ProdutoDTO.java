@@ -30,6 +30,7 @@ public record ProdutoDTO(
         String image,
         List<String> images,
         CategoriaResumoDTO category,
+        FornecedorResumoDTO fornecedor,
         List<ProdutoSpecDTO> specs,
         List<CompatibilidadeDTO> compatibilidades,
         LocalDateTime createdAt

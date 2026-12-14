@@ -2,6 +2,7 @@ package guinacar.guinacarautomotive.service;
 
 import guinacar.guinacarautomotive.dto.common.PageResponse;
 import guinacar.guinacarautomotive.dto.produto.CategoriaResumoDTO;
+import guinacar.guinacarautomotive.dto.produto.FornecedorResumoDTO;
 import guinacar.guinacarautomotive.dto.produto.CompatibilidadeDTO;
 import guinacar.guinacarautomotive.dto.produto.CompatibilidadeRequest;
 import guinacar.guinacarautomotive.dto.produto.MontadoraComModelosDTO;
@@ -12,6 +13,7 @@ import guinacar.guinacarautomotive.dto.produto.ProdutoSpecDTO;
 import guinacar.guinacarautomotive.exception.RecursoNaoEncontradoException;
 import guinacar.guinacarautomotive.exception.RegraNegocioException;
 import guinacar.guinacarautomotive.model.Categoria;
+import guinacar.guinacarautomotive.model.Fornecedor;
 import guinacar.guinacarautomotive.model.Compatibilidade;
 import guinacar.guinacarautomotive.model.ModeloVeiculo;
 import guinacar.guinacarautomotive.model.Montadora;
@@ -20,6 +22,7 @@ import guinacar.guinacarautomotive.model.Produto;
 import guinacar.guinacarautomotive.model.ProdutoSpec;
 import guinacar.guinacarautomotive.model.Promocao;
 import guinacar.guinacarautomotive.repository.CategoriaRepository;
+import guinacar.guinacarautomotive.repository.FornecedorRepository;
 import guinacar.guinacarautomotive.repository.HistoricoVisualizacaoRepository;
 import guinacar.guinacarautomotive.repository.ModeloVeiculoRepository;
 import guinacar.guinacarautomotive.repository.MontadoraRepository;
@@ -54,6 +57,7 @@ public class ProdutoService {
     private final PromocaoRepository promocaoRepository;
     private final NotificacaoService notificacaoService;
     private final HistoricoVisualizacaoRepository historicoVisualizacaoRepository;
+    private final FornecedorRepository fornecedorRepository;
 
     public ProdutoService(ProdutoRepository produtoRepository,
             CategoriaRepository categoriaRepository,
@@ -63,7 +67,8 @@ public class ProdutoService {
             PromocaoService promocaoService,
             PromocaoRepository promocaoRepository,
             NotificacaoService notificacaoService,
-            HistoricoVisualizacaoRepository historicoVisualizacaoRepository) {
+            HistoricoVisualizacaoRepository historicoVisualizacaoRepository,
+            FornecedorRepository fornecedorRepository) {
         this.produtoRepository = produtoRepository;
         this.categoriaRepository = categoriaRepository;
         this.modeloVeiculoRepository = modeloVeiculoRepository;
@@ -73,6 +78,7 @@ public class ProdutoService {
         this.promocaoRepository = promocaoRepository;
         this.notificacaoService = notificacaoService;
         this.historicoVisualizacaoRepository = historicoVisualizacaoRepository;
+        this.fornecedorRepository = fornecedorRepository;
     }
 
     @Transactional
@@ -381,6 +387,14 @@ public class ProdutoService {
         produto.getImages().clear();
         produto.getImages().addAll(galeria);
         produto.setCategory(categoria);
+        if (request.fornecedorId() != null) {
+            Fornecedor fornecedor = fornecedorRepository.findById(request.fornecedorId())
+                    .orElseThrow(() -> new RecursoNaoEncontradoException(
+                            "Fornecedor não encontrado: id " + request.fornecedorId()));
+            produto.setFornecedor(fornecedor);
+        } else {
+            produto.setFornecedor(null);
+        }
 
         List<ProdutoSpec> novasSpecs = new ArrayList<>();
         if (request.specs() != null) {
@@ -441,6 +455,14 @@ public class ProdutoService {
         CategoriaResumoDTO categoriaDTO = new CategoriaResumoDTO(
                 p.getCategory().getId(), p.getCategory().getSlug(), p.getCategory().getName());
 
+        FornecedorResumoDTO fornecedorDTO = p.getFornecedor() != null
+                ? new FornecedorResumoDTO(
+                        p.getFornecedor().getId(),
+                        p.getFornecedor().getNomeExibicao(),
+                        p.getFornecedor().getCnpj(),
+                        p.getFornecedor().getTelefone())
+                : null;
+
         List<ProdutoSpecDTO> specsDTO = p.getSpecs().stream()
                 .map(s -> new ProdutoSpecDTO(s.getLabel(), s.getValue()))
                 .toList();
@@ -480,6 +502,6 @@ public class ProdutoService {
                 p.getLarguraCm() != null ? p.getLarguraCm() : 20,
                 p.getComprimentoCm() != null ? p.getComprimentoCm() : 25,
                 p.isActive(), p.getImage(), imagensDTO,
-                categoriaDTO, specsDTO, compatDTO, p.getCriadoEm());
+                categoriaDTO, fornecedorDTO, specsDTO, compatDTO, p.getCriadoEm());
     }
 }

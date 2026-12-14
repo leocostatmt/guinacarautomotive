@@ -112,6 +112,10 @@ public class Produto {
     @JoinColumn(name = "categoria_id", nullable = false)
     private Categoria category;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "fornecedor_id")
+    private Fornecedor fornecedor;
+
     @ElementCollection
     @CollectionTable(name = "produto_specs", joinColumns = @JoinColumn(name = "produto_id"))
     @OrderColumn(name = "posicao")
@@ -312,4 +316,6 @@ public class Produto {
     public void setPrecoCusto(BigDecimal precoCusto) { this.precoCusto = precoCusto; }
     public String getLocalizacaoEstoque() { return localizacaoEstoque; }
     public void setLocalizacaoEstoque(String localizacaoEstoque) { this.localizacaoEstoque = localizacaoEstoque; }
+    public Fornecedor getFornecedor() { return fornecedor; }
+    public void setFornecedor(Fornecedor fornecedor) { this.fornecedor = fornecedor; }
 }

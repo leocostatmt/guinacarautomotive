@@ -3350,6 +3350,10 @@ export default function PdvTerminal() {
                           <strong>{previewProduct.categoryName || '—'}</strong>
                         </div>
                         <div className="pdv-preview-field">
+                          <span className="mono">Fornecedor</span>
+                          <strong>{previewProduct.fornecedorNome || 'Não vinculado'}</strong>
+                        </div>
+                        <div className="pdv-preview-field">
                           <span className="mono">SKU / Cód. Interno</span>
                           <strong className="mono">{previewProduct.sku || '—'}</strong>
                         </div>

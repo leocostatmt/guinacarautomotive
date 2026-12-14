@@ -14,6 +14,7 @@ import {
   FaShieldAlt,
   FaCashRegister,
   FaClipboardList,
+  FaIndustry,
 } from 'react-icons/fa'
 import { useAuth } from '../context/AuthContext'
 import '../pages/admin/AdminPages.css'
@@ -23,6 +24,7 @@ const NAV_ITEMS = [
   { to: '/pdv', label: 'PDV de Balcão', icon: FaCashRegister, roles: ['ADMIN', 'FUNCIONARIO'] },
   { to: '/admin/pedidos', label: 'Pedidos & Envios', icon: FaTruck, roles: ['ADMIN', 'FUNCIONARIO'] },
   { to: '/admin/produtos', label: 'Produtos', icon: FaCubes, roles: ['ADMIN', 'FUNCIONARIO'] },
+  { to: '/admin/fornecedores', label: 'Fornecedores', icon: FaIndustry, roles: ['ADMIN'] },
   { to: '/admin/promocoes', label: 'Promoções & Cupons', icon: FaTags, roles: ['ADMIN'] },
   { to: '/admin/clientes', label: 'Clientes', icon: FaUsers, roles: ['ADMIN'] },
   { to: '/admin/funcionarios', label: 'Funcionários', icon: FaUserTie, roles: ['ADMIN'] },

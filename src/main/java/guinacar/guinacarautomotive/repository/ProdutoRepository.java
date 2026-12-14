@@ -95,4 +95,6 @@ public interface ProdutoRepository extends JpaRepository<Produto, Long>, JpaSpec
     long countByActiveTrue();
 
     long countByActiveTrueAndStockLessThanEqual(Integer stock);
+
+    long countByFornecedorId(Long fornecedorId);
 }

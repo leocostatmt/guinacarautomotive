@@ -4,6 +4,7 @@ import guinacar.guinacarautomotive.exception.RegraNegocioException;
 import guinacar.guinacarautomotive.model.CaixaSessao;
 import guinacar.guinacarautomotive.model.CanalVenda;
 import guinacar.guinacarautomotive.model.Cupom;
+import guinacar.guinacarautomotive.model.Fornecedor;
 import guinacar.guinacarautomotive.model.ItemOrcamentoPdv;
 import guinacar.guinacarautomotive.model.ItemPedido;
 import guinacar.guinacarautomotive.model.OrcamentoPdv;
@@ -16,6 +17,7 @@ import guinacar.guinacarautomotive.model.StatusPedido;
 import guinacar.guinacarautomotive.model.Usuario;
 import guinacar.guinacarautomotive.repository.CaixaSessaoRepository;
 import guinacar.guinacarautomotive.repository.CupomRepository;
+import guinacar.guinacarautomotive.repository.FornecedorRepository;
 import guinacar.guinacarautomotive.repository.OrcamentoPdvRepository;
 import guinacar.guinacarautomotive.repository.PdvAuditLogRepository;
 import guinacar.guinacarautomotive.repository.PedidoRepository;
@@ -58,6 +60,7 @@ public class AdminExportService {
     private final CaixaSessaoRepository caixaSessaoRepository;
     private final PdvAuditLogRepository pdvAuditLogRepository;
     private final OrcamentoPdvRepository orcamentoPdvRepository;
+    private final FornecedorRepository fornecedorRepository;
     private final PromocaoService promocaoService;
 
     public AdminExportService(PedidoRepository pedidoRepository,
@@ -68,6 +71,7 @@ public class AdminExportService {
                               CaixaSessaoRepository caixaSessaoRepository,
                               PdvAuditLogRepository pdvAuditLogRepository,
                               OrcamentoPdvRepository orcamentoPdvRepository,
+                              FornecedorRepository fornecedorRepository,
                               PromocaoService promocaoService) {
         this.pedidoRepository = pedidoRepository;
         this.produtoRepository = produtoRepository;
@@ -77,6 +81,7 @@ public class AdminExportService {
         this.caixaSessaoRepository = caixaSessaoRepository;
         this.pdvAuditLogRepository = pdvAuditLogRepository;
         this.orcamentoPdvRepository = orcamentoPdvRepository;
+        this.fornecedorRepository = fornecedorRepository;
         this.promocaoService = promocaoService;
     }
 
@@ -101,6 +106,7 @@ public class AdminExportService {
                         sheetVendas("Vendas Balcao PDV", balcao),
                         sheetItensVendidos("Itens Vendidos", todosPedidos),
                         sheetProdutos(),
+                        sheetFornecedores(),
                         sheetPromocoes(),
                         sheetCupons(),
                         sheetClientes(),
@@ -151,6 +157,10 @@ public class AdminExportService {
             case "orcamentos" -> {
                 baseName = "guinacar-orcamentos-pdv-" + stamp;
                 sheets = List.of(sheetOrcamentos());
+            }
+            case "fornecedores" -> {
+                baseName = "guinacar-fornecedores-" + stamp;
+                sheets = List.of(sheetFornecedores());
             }
             default -> throw new RegraNegocioException("Módulo de exportação desconhecido: " + moduloRaw);
         }
@@ -284,7 +294,7 @@ public class AdminExportService {
         Map<Long, PromocaoService.PromocaoAplicada> promos = promocaoService.resolverPromocoesAtivas();
 
         List<String> headers = List.of(
-                "ID", "Nome da Peça", "Fabricante", "Categoria", "SKU", "EAN / Cód. Barras",
+                "ID", "Nome da Peça", "Fabricante", "Categoria", "Fornecedor", "SKU", "EAN / Cód. Barras",
                 "NCM", "Localização Estoque", "Preço Compra (R$)", "Preço Venda Atual (R$)",
                 "Preço Original (R$)", "Promoção %", "Lucro Unit. (R$)", "Margem Lucro (%)",
                 "Estoque (un.)", "Status", "Aplicações Veiculares", "Peso (kg)", "Dimensões (cm)", "Criado Em"
@@ -318,6 +328,7 @@ public class AdminExportService {
                     Cell.text(p.getName()),
                     Cell.text(p.getManufacturer()),
                     Cell.text(p.getCategory() != null ? p.getCategory().getName() : ""),
+                    Cell.text(p.getFornecedor() != null ? p.getFornecedor().getNomeExibicao() : ""),
                     Cell.text(safe(p.getSku())),
                     Cell.text(safe(p.getCodigoBarras())),
                     Cell.text(safe(p.getNcm())),
@@ -584,6 +595,42 @@ public class AdminExportService {
             ));
         }
         return new SheetData("Orcamentos PDV", headers, rows);
+    }
+
+    private SheetData sheetFornecedores() {
+        List<Fornecedor> fornecedores = fornecedorRepository.findAll(Sort.by(Sort.Direction.ASC, "razaoSocial"));
+        List<String> headers = List.of(
+                "ID", "Razão Social", "Nome Fantasia", "CNPJ/CPF", "Inscrição Estadual",
+                "Contato / Representante", "Telefone", "WhatsApp", "E-mail", "Site",
+                "Cidade", "UF", "Endereço", "Prazo Entrega (dias)", "Condição Pagamento",
+                "Qtd Produtos", "Status", "Observações", "Cadastrado Em"
+        );
+
+        List<List<Cell>> rows = new ArrayList<>(fornecedores.size());
+        for (Fornecedor f : fornecedores) {
+            rows.add(List.of(
+                    Cell.integer(f.getId()),
+                    Cell.text(f.getRazaoSocial()),
+                    Cell.text(safe(f.getNomeFantasia())),
+                    Cell.text(safe(f.getCnpj())),
+                    Cell.text(safe(f.getInscricaoEstadual())),
+                    Cell.text(safe(f.getContatoNome())),
+                    Cell.text(safe(f.getTelefone())),
+                    Cell.text(safe(f.getWhatsapp())),
+                    Cell.text(safe(f.getEmail())),
+                    Cell.text(safe(f.getSite())),
+                    Cell.text(safe(f.getCidade())),
+                    Cell.text(safe(f.getEstado())),
+                    Cell.text(safe(f.getEndereco())),
+                    f.getPrazoEntregaDias() != null ? Cell.integer(f.getPrazoEntregaDias()) : Cell.text(""),
+                    Cell.text(safe(f.getCondicaoPagamento())),
+                    Cell.integer(produtoRepository.countByFornecedorId(f.getId())),
+                    Cell.text(f.isAtivo() ? "Ativo" : "Inativo"),
+                    Cell.text(safe(f.getObservacoes())),
+                    Cell.text(fmtDate(f.getCriadoEm()))
+            ));
+        }
+        return new SheetData("Fornecedores", headers, rows);
     }
 
     private String fmtDate(LocalDateTime dt) {

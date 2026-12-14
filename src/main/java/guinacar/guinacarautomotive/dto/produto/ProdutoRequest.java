@@ -46,6 +46,7 @@ public record ProdutoRequest(
         List<String> images,
 
         @NotNull(message = "A categoria é obrigatória") Long categoryId,
+        Long fornecedorId,
 
         @Valid List<ProdutoSpecDTO> specs,
         @Valid List<CompatibilidadeRequest> compatibilidades

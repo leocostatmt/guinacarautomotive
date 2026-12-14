@@ -16,6 +16,7 @@ public record PdvEstoqueDetalheResponse(
         String name,
         String manufacturer,
         String categoryName,
+        String fornecedorNome,
         BigDecimal price,
         BigDecimal originalPrice,
         Integer discountPercent,

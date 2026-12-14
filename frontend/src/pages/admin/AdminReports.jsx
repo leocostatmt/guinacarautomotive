@@ -238,7 +238,7 @@ export default function AdminReports() {
                   <FaFileExcel style={{ color: '#4ade80' }} /> Central de Exportação para Planilhas (Excel &amp; Google Sheets)
                 </h2>
                 <span className="admin-subtext">
-                  Baixe qualquer módulo individual em .xlsx / .csv ou gere o arquivo completo com todas as 11 abas de dados da loja.
+                  Baixe qualquer módulo individual em .xlsx / .csv ou gere o arquivo completo com todas as 12 abas de dados da loja.
                 </span>
               </div>
               <AdminExportButtons
@@ -246,7 +246,7 @@ export default function AdminReports() {
                 params={{ inicio, fim }}
                 showCsv={false}
                 compact={false}
-                excelLabel="Baixar Backup Completo (.xlsx · 11 Abas)"
+                excelLabel="Baixar Backup Completo (.xlsx · 12 Abas)"
               />
             </div>
 
@@ -260,7 +260,8 @@ export default function AdminReports() {
             >
               {[
                 { modulo: 'vendas', title: 'Vendas (Período & Canal)', desc: 'Pedidos, cupons, formas de pagamento e aba com itens vendidos.', params: { inicio, fim, canal } },
-                { modulo: 'produtos', title: 'Produtos & Estoque', desc: 'Preços de compra/venda, margem, SKU, EAN, NCM, localização e aplicações.' },
+                { modulo: 'produtos', title: 'Produtos & Estoque', desc: 'Preços de compra/venda, margem, fornecedor, SKU, EAN, NCM, localização e aplicações.' },
+                { modulo: 'fornecedores', title: 'Fornecedores', desc: 'Distribuidoras, CNPJ, representantes, WhatsApp, prazos e condições de pagamento.' },
                 { modulo: 'promocoes', title: 'Promoções & Cupons', desc: 'Campanhas de oferta vigentes/agendadas e cupons de desconto.' },
                 { modulo: 'clientes', title: 'Clientes', desc: 'Cadastro completo com total de compras e valor gasto por cliente.' },
                 { modulo: 'funcionarios', title: 'Funcionários & Admins', desc: 'Equipe cadastrada, cargos, departamentos e níveis de acesso.' },

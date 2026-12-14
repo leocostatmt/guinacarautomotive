@@ -52,6 +52,7 @@ const EMPTY_PRODUCT = {
   precoCusto: '',
   localizacaoEstoque: '',
   categoryId: '',
+  fornecedorId: '',
   price: '',
   stock: 0,
   pesoKg: '1.000',
@@ -77,6 +78,7 @@ export default function AdminProducts() {
   const [page, setPage] = useState(0)
 
   const [categories, setCategories] = useState([])
+  const [suppliers, setSuppliers] = useState([])
   const [montadoras, setMontadoras] = useState([])
   const [appOptions, setAppOptions] = useState({
     motorizacoes: [],
@@ -122,13 +124,15 @@ export default function AdminProducts() {
 
   const loadAuxData = useCallback(async () => {
     try {
-      const [cats, monts, opcoes] = await Promise.all([
+      const [cats, monts, opcoes, forns] = await Promise.all([
         adminFetch('/api/admin/categorias'),
         adminFetch('/api/admin/montadoras'),
         adminFetch('/api/admin/aplicacoes/opcoes'),
+        adminFetch('/api/admin/fornecedores/resumo').catch(() => []),
       ])
       setCategories(Array.isArray(cats) ? cats : [])
       setMontadoras(Array.isArray(monts) ? monts : [])
+      setSuppliers(Array.isArray(forns) ? forns : [])
       if (opcoes && typeof opcoes === 'object') {
         setAppOptions({
           motorizacoes: Array.isArray(opcoes.motorizacoes) ? opcoes.motorizacoes : [],
@@ -222,6 +226,7 @@ export default function AdminProducts() {
       precoCusto: prod.precoCusto != null ? String(prod.precoCusto) : '',
       localizacaoEstoque: prod.localizacaoEstoque || '',
       categoryId: prod.category?.id || '',
+      fornecedorId: prod.fornecedor?.id ? String(prod.fornecedor.id) : '',
       price: String(prod.originalPrice ?? prod.price ?? ''),
       stock: prod.stock ?? 0,
       pesoKg: prod.pesoKg != null ? String(prod.pesoKg) : '1.000',
@@ -520,6 +525,7 @@ export default function AdminProducts() {
         precoCusto: form.precoCusto !== '' ? Number(form.precoCusto) : null,
         localizacaoEstoque: form.localizacaoEstoque.trim() || null,
         categoryId: Number(form.categoryId),
+        fornecedorId: form.fornecedorId ? Number(form.fornecedorId) : null,
         price: Number(form.price),
         stock: Number(form.stock),
         pesoKg: form.pesoKg ? Number(form.pesoKg) : 1.0,
@@ -689,6 +695,7 @@ export default function AdminProducts() {
                             <strong>{prod.name}</strong>
                             <span className="admin-subtext mono">
                               {prod.manufacturer} · {prod.slug}
+                              {prod.fornecedor?.nome ? ` · Forn: ${prod.fornecedor.nome}` : ''}
                             </span>
                           </div>
                         </div>
@@ -888,6 +895,22 @@ export default function AdminProducts() {
                       {categories.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="form-field admin-form-full">
+                    <label htmlFor="p-fornecedor">Fornecedor</label>
+                    <select
+                      id="p-fornecedor"
+                      value={form.fornecedorId}
+                      onChange={(e) => setForm((p) => ({ ...p, fornecedorId: e.target.value }))}
+                    >
+                      <option value="">Sem fornecedor vinculado (opcional)</option>
+                      {suppliers.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.nome}{s.cnpj ? ` — ${s.cnpj}` : ''}
                         </option>
                       ))}
                     </select>

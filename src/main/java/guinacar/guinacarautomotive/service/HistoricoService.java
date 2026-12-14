@@ -6,6 +6,7 @@ import guinacar.guinacarautomotive.dto.historico.HistoricoVisualizacaoResponse;
 import guinacar.guinacarautomotive.dto.historico.RecomendacaoProdutoResponse;
 import guinacar.guinacarautomotive.dto.historico.RegistrarBuscaRequest;
 import guinacar.guinacarautomotive.dto.produto.CategoriaResumoDTO;
+import guinacar.guinacarautomotive.dto.produto.FornecedorResumoDTO;
 import guinacar.guinacarautomotive.dto.produto.CompatibilidadeDTO;
 import guinacar.guinacarautomotive.dto.produto.ProdutoDTO;
 import guinacar.guinacarautomotive.dto.produto.ProdutoSpecDTO;
@@ -538,6 +539,14 @@ public class HistoricoService {
         String promoName = promo != null ? promo.nome() : null;
         LocalDateTime promoEndsAt = promo != null ? promo.terminaEm() : null;
 
+        FornecedorResumoDTO fornecedorDTO = p.getFornecedor() != null
+                ? new FornecedorResumoDTO(
+                        p.getFornecedor().getId(),
+                        p.getFornecedor().getNomeExibicao(),
+                        p.getFornecedor().getCnpj(),
+                        p.getFornecedor().getTelefone())
+                : null;
+
         return new ProdutoDTO(
                 p.getId(), p.getSlug(), p.getName(), p.getManufacturer(),
                 p.getSku(), p.getCodigoBarras(), p.getNcm(), p.getPrecoCusto(), p.getLocalizacaoEstoque(),
@@ -549,7 +558,7 @@ public class HistoricoService {
                 p.getLarguraCm() != null ? p.getLarguraCm() : 20,
                 p.getComprimentoCm() != null ? p.getComprimentoCm() : 25,
                 p.isActive(), p.getImage(), imagensDTO,
-                categoriaDTO, specsDTO, compatDTO, p.getCriadoEm());
+                categoriaDTO, fornecedorDTO, specsDTO, compatDTO, p.getCriadoEm());
     }
 
     private String construirTextoPesquisa(Produto p) {

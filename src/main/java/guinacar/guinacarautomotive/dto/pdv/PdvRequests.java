@@ -13,7 +13,13 @@ public record PdvRequests() {
 
     public record ClienteRapidoRequest(String nome, String cpf, String telefone, String email) {}
 
-    public record ItemVendaPdvRequest(Long produtoId, String produtoSlug, Integer quantidade) {}
+    public record ItemVendaPdvRequest(
+            Long produtoId,
+            String produtoSlug,
+            Integer quantidade,
+            BigDecimal descontoValor,
+            BigDecimal descontoPercentual
+    ) {}
 
     public record PagamentoPdvRequest(String forma, BigDecimal valor, Integer parcelas, String nsu) {}
 
@@ -29,7 +35,8 @@ public record PdvRequests() {
             String observacao,
             Long orcamentoId,
             String gerenteEmail,
-            String gerenteSenha
+            String gerenteSenha,
+            String motivoDesconto
     ) {}
 
     public record MotivoPdvRequest(String motivo) {}

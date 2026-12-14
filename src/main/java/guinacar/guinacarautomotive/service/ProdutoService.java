@@ -353,6 +353,7 @@ public class ProdutoService {
         produto.setCodigoBarras(limparOpcional(request.codigoBarras(), 32));
         produto.setNcm(limparOpcional(request.ncm(), 10));
         produto.setPrecoCusto(request.precoCusto());
+        produto.setLocalizacaoEstoque(limparOpcional(request.localizacaoEstoque(), 80));
         produto.setDescription(request.description());
         produto.setPrice(request.price());
         produto.setStock(request.stock());
@@ -470,7 +471,7 @@ public class ProdutoService {
 
         return new ProdutoDTO(
                 p.getId(), p.getSlug(), p.getName(), p.getManufacturer(),
-                p.getSku(), p.getCodigoBarras(), p.getNcm(), p.getPrecoCusto(),
+                p.getSku(), p.getCodigoBarras(), p.getNcm(), p.getPrecoCusto(), p.getLocalizacaoEstoque(),
                 p.getDescription(),
                 precoFinal, precoOriginal, descontoPercentual, promoBadge, promoName, promoEndsAt,
                 p.getStock(),

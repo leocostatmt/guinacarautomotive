@@ -107,6 +107,13 @@ public class PdvController {
         return ResponseEntity.ok(pdvService.buscarProdutos(q));
     }
 
+    @GetMapping("/produtos/{produtoId}")
+    public ResponseEntity<PdvEstoqueDetalheResponse> obterDetalheProduto(
+            @PathVariable Long produtoId
+    ) {
+        return ResponseEntity.ok(pdvService.obterDetalheProduto(produtoId));
+    }
+
     @GetMapping("/estoque/consultar")
     public ResponseEntity<List<PdvEstoqueDetalheResponse>> consultarEstoque(
             @RequestParam(required = false, defaultValue = "") String q,
@@ -166,6 +173,11 @@ public class PdvController {
             @AuthenticationPrincipal UserDetailsImpl operador
     ) {
         return ResponseEntity.ok(pdvService.listarVendasSessaoAtual(operador.getId()));
+    }
+
+    @GetMapping("/vendas/{id}")
+    public ResponseEntity<PdvVendaResponse> obterVendaDetalhe(@PathVariable Long id) {
+        return ResponseEntity.ok(pdvService.obterVendaDetalhe(id));
     }
 
     @GetMapping("/caixa/{sessaoId}/vendas")

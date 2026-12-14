@@ -615,7 +615,8 @@ public class PedidoService {
                         item.getNome(),
                         item.getImagem(),
                         item.getQuantidade(),
-                        item.getPrecoUnitario()))
+                        item.getPrecoUnitario(),
+                        item.getDescontoItem()))
                 .toList();
 
         EntregaResponse entregaResp = new EntregaResponse(

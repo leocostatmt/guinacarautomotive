@@ -289,6 +289,13 @@ public class PdvService {
     // ==================== CONSULTA DETALHADA E GESTÃO DE ESTOQUE NO PDV ====================
 
     @Transactional(readOnly = true)
+    public PdvEstoqueDetalheResponse obterDetalheProduto(Long produtoId) {
+        Produto produto = produtoRepository.findById(produtoId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Produto não encontrado."));
+        return toEstoqueDetalhe(produto, promocaoService.resolverPromocoesAtivas());
+    }
+
+    @Transactional(readOnly = true)
     public List<PdvEstoqueDetalheResponse> consultarEstoque(String query, String filtroRaw) {
         String termo = query != null ? query.trim() : "";
         String filtro = !isBlank(filtroRaw) ? filtroRaw.trim().toUpperCase() : "TODOS";
@@ -396,6 +403,22 @@ public class PdvService {
                 .toList()
                 : List.of();
 
+        List<String> imagesDTO = (p.getImages() != null && !p.getImages().isEmpty())
+                ? List.copyOf(p.getImages())
+                : (p.getImage() != null && !p.getImage().isBlank() ? List.of(p.getImage()) : List.of());
+
+        BigDecimal precoCusto = p.getPrecoCusto();
+        BigDecimal lucroUnitario = null;
+        BigDecimal margemLucroPercentual = null;
+        BigDecimal markupPercentual = null;
+        if (precoCusto != null && precoCusto.compareTo(BigDecimal.ZERO) > 0 && precoFinal != null) {
+            lucroUnitario = precoFinal.subtract(precoCusto).setScale(2, RoundingMode.HALF_UP);
+            if (precoFinal.compareTo(BigDecimal.ZERO) > 0) {
+                margemLucroPercentual = lucroUnitario.multiply(CEM).divide(precoFinal, 2, RoundingMode.HALF_UP);
+            }
+            markupPercentual = lucroUnitario.multiply(CEM).divide(precoCusto, 2, RoundingMode.HALF_UP);
+        }
+
         return new PdvEstoqueDetalheResponse(
                 p.getId(),
                 p.getSlug(),
@@ -409,11 +432,21 @@ public class PdvService {
                 precoOrig,
                 promo != null ? promo.descontoPercentual() : null,
                 promo != null ? promo.badge() : null,
-                p.getPrecoCusto(),
+                precoCusto,
+                p.getLocalizacaoEstoque(),
+                p.getDescription(),
                 stock,
                 p.isActive(),
                 disponibilidade,
                 p.getImage(),
+                imagesDTO,
+                p.getPesoKg() != null ? p.getPesoKg() : new BigDecimal("1.000"),
+                p.getAlturaCm() != null ? p.getAlturaCm() : 15,
+                p.getLarguraCm() != null ? p.getLarguraCm() : 20,
+                p.getComprimentoCm() != null ? p.getComprimentoCm() : 25,
+                lucroUnitario,
+                margemLucroPercentual,
+                markupPercentual,
                 specsDTO,
                 compatDTO,
                 p.getAtualizadoEm()
@@ -490,27 +523,22 @@ public class PdvService {
         CaixaSessao sessao = exigirCaixaAberto(operadorId);
         boolean isAdmin = operador.getRole() == Role.ADMIN;
 
-        // Consolida quantidades por produto
-        Map<String, Integer> qtdPorSlug = new LinkedHashMap<>();
-        for (ItemVendaPdvRequest itemReq : request.itens()) {
-            if (itemReq == null || itemReq.quantidade() == null || itemReq.quantidade() <= 0) {
-                throw new RegraNegocioException("Quantidade inválida nos itens da venda.");
-            }
-            Produto prod = resolverProdutoItem(itemReq);
-            qtdPorSlug.merge(prod.getSlug(), itemReq.quantidade(), Integer::sum);
-        }
+        // Consolida quantidades e descontos por produto
+        Map<String, ItemPdvConsolidado> consolidados = consolidarItensPdv(request.itens(), "Quantidade inválida nos itens da venda.");
 
         Map<Long, PromocaoService.PromocaoAplicada> promosAtivas = promocaoService.resolverPromocoesAtivas();
         BigDecimal subtotal = BigDecimal.ZERO;
+        BigDecimal descontoItens = BigDecimal.ZERO;
+        boolean algumItemAcima5Pct = false;
         Pedido pedido = new Pedido();
         pedido.setCanalVenda(CanalVenda.BALCAO);
         pedido.setVendedor(operador);
         pedido.setSessaoCaixa(sessao);
 
-        for (Map.Entry<String, Integer> entry : qtdPorSlug.entrySet()) {
-            Produto produto = produtoRepository.findBySlug(entry.getKey())
-                    .orElseThrow(() -> new RecursoNaoEncontradoException("Produto não encontrado: " + entry.getKey()));
-            int qtd = entry.getValue();
+        for (ItemPdvConsolidado itemCons : consolidados.values()) {
+            Produto produto = produtoRepository.findBySlug(itemCons.slug())
+                    .orElseThrow(() -> new RecursoNaoEncontradoException("Produto não encontrado: " + itemCons.slug()));
+            int qtd = itemCons.quantidade();
 
             if (!produto.isActive()) {
                 throw new RegraNegocioException("O produto '" + produto.getName() + "' está inativo.");
@@ -529,7 +557,17 @@ public class PdvService {
             produto.setStock(estoqueAtual - qtd);
             produtoRepository.save(produto);
 
-            subtotal = subtotal.add(precoUnit.multiply(BigDecimal.valueOf(qtd)));
+            BigDecimal valorBrutoItem = precoUnit.multiply(BigDecimal.valueOf(qtd)).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal descItem = calcularDescontoItem(valorBrutoItem, itemCons.descontoValor(), itemCons.descontoPercentual());
+            if (descItem.compareTo(BigDecimal.ZERO) > 0 && valorBrutoItem.compareTo(BigDecimal.ZERO) > 0) {
+                BigDecimal pctItem = descItem.multiply(CEM).divide(valorBrutoItem, 2, RoundingMode.HALF_UP);
+                if (pctItem.compareTo(MAX_DESCONTO_FUNCIONARIO_PCT) > 0) {
+                    algumItemAcima5Pct = true;
+                }
+            }
+
+            subtotal = subtotal.add(valorBrutoItem);
+            descontoItens = descontoItens.add(descItem);
 
             ItemPedido item = new ItemPedido();
             item.setProdutoSlug(produto.getSlug());
@@ -537,37 +575,45 @@ public class PdvService {
             item.setImagem(produto.getImage());
             item.setQuantidade(qtd);
             item.setPrecoUnitario(precoUnit);
+            item.setDescontoItem(descItem);
             pedido.adicionarItem(item);
         }
 
         subtotal = subtotal.setScale(2, RoundingMode.HALF_UP);
+        descontoItens = descontoItens.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal subtotalAposItens = subtotal.subtract(descontoItens).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
 
-        // Cálculo e trava de desconto (FUNCIONARIO até 5%, ADMIN até 90%)
-        BigDecimal desconto = BigDecimal.ZERO;
+        // Cálculo do desconto no cupom sobre o restante após descontos por item
+        BigDecimal descontoCupom = BigDecimal.ZERO;
         if (request.descontoValor() != null && request.descontoValor().compareTo(BigDecimal.ZERO) > 0) {
-            desconto = request.descontoValor().setScale(2, RoundingMode.HALF_UP);
+            descontoCupom = request.descontoValor().setScale(2, RoundingMode.HALF_UP);
         } else if (request.descontoPercentual() != null && request.descontoPercentual().compareTo(BigDecimal.ZERO) > 0) {
-            desconto = subtotal.multiply(request.descontoPercentual())
+            descontoCupom = subtotalAposItens.multiply(request.descontoPercentual())
                     .divide(CEM, 2, RoundingMode.HALF_UP);
+        }
+        if (descontoCupom.compareTo(subtotalAposItens) > 0) {
+            descontoCupom = subtotalAposItens;
+        }
+
+        BigDecimal desconto = descontoItens.add(descontoCupom).setScale(2, RoundingMode.HALF_UP);
+        if (desconto.compareTo(subtotal) > 0) {
+            desconto = subtotal;
         }
 
         Usuario gerenteAutorizador = null;
         if (desconto.compareTo(BigDecimal.ZERO) > 0 && subtotal.compareTo(BigDecimal.ZERO) > 0) {
             BigDecimal pctReal = desconto.multiply(CEM).divide(subtotal, 2, RoundingMode.HALF_UP);
-            if (!isAdmin && pctReal.compareTo(MAX_DESCONTO_FUNCIONARIO_PCT) > 0) {
+            if (!isAdmin && (pctReal.compareTo(MAX_DESCONTO_FUNCIONARIO_PCT) > 0 || algumItemAcima5Pct)) {
                 if (!isBlank(request.gerenteEmail()) && !isBlank(request.gerenteSenha())) {
                     gerenteAutorizador = validarCredenciaisGerente(request.gerenteEmail(), request.gerenteSenha());
                 } else {
                     throw new RegraNegocioException(
-                            "Funcionários podem conceder até 5% de desconto no balcão. Solicite a autorização de um ADMIN.");
+                            "Funcionários podem conceder até 5% de desconto no balcão (por item ou total). Solicite a autorização de um ADMIN.");
                 }
             }
             if (pctReal.compareTo(MAX_DESCONTO_ADMIN_PCT) > 0) {
                 throw new RegraNegocioException("O desconto máximo permitido é de 90%.");
             }
-        }
-        if (desconto.compareTo(subtotal) > 0) {
-            desconto = subtotal;
         }
 
         BigDecimal totalFinal = subtotal.subtract(desconto).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
@@ -701,9 +747,15 @@ public class PdvService {
             String obsGerente = gerenteAutorizador != null
                     ? " · Autorizado pelo gerente " + gerenteAutorizador.getNome()
                     : "";
+            String quebraDesc = descontoItens.compareTo(BigDecimal.ZERO) > 0
+                    ? " (Itens: " + fmtBrl(descontoItens) + " · Cupom: " + fmtBrl(descontoCupom) + ")"
+                    : "";
+            String motivoDesc = limpar(request.motivoDesconto(), 200);
+            String txtMotivoDesc = motivoDesc != null ? " · Motivo: " + motivoDesc : "";
             registrarLog(sessao.getId(), salvo.getId(), operador, "DESCONTO_APLICADO", desconto,
-                    "Desconto de " + fmtBrl(desconto) + " concedido na venda #" + salvo.getId()
-                            + " (Subtotal " + fmtBrl(subtotal) + " → Total " + fmtBrl(totalFinal) + ")" + obsGerente);
+                    "Desconto de " + fmtBrl(desconto) + quebraDesc + " concedido na venda #" + salvo.getId()
+                            + " (Subtotal " + fmtBrl(subtotal) + " → Total " + fmtBrl(totalFinal) + ")"
+                            + txtMotivoDesc + obsGerente);
         }
 
         if (request.orcamentoId() != null) {
@@ -731,6 +783,13 @@ public class PdvService {
     }
 
     // ==================== LISTAR VENDAS DO TURNO / CANCELAR / TROCA-DEVOLUÇÃO ====================
+
+    @Transactional(readOnly = true)
+    public PdvVendaResponse obterVendaDetalhe(Long pedidoId) {
+        Pedido pedido = pedidoRepository.findWithDetailsById(pedidoId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Venda não encontrada."));
+        return toVendaResponse(pedido);
+    }
 
     @Transactional(readOnly = true)
     public List<PdvVendaResponse> listarVendasSessaoAtual(Long operadorId) {
@@ -853,7 +912,15 @@ public class PdvService {
                 devolucaoTotal = false;
             }
             if (qtdDev > 0) {
-                BigDecimal sub = item.getPrecoUnitario().multiply(BigDecimal.valueOf(qtdDev));
+                BigDecimal descLinha = item.getDescontoItem() != null ? item.getDescontoItem() : BigDecimal.ZERO;
+                BigDecimal valorLiquidoLinha = item.getPrecoUnitario()
+                        .multiply(BigDecimal.valueOf(item.getQuantidade()))
+                        .subtract(descLinha)
+                        .max(BigDecimal.ZERO);
+                BigDecimal sub = item.getQuantidade() > 0
+                        ? valorLiquidoLinha.multiply(BigDecimal.valueOf(qtdDev))
+                                .divide(BigDecimal.valueOf(item.getQuantidade()), 2, RoundingMode.HALF_UP)
+                        : BigDecimal.ZERO;
                 valorEstornado = valorEstornado.add(sub);
                 resumoItens.add(qtdDev + "x " + item.getNome());
                 produtoRepository.findBySlug(item.getProdutoSlug()).ifPresent(prod -> {
@@ -1060,6 +1127,8 @@ public class PdvService {
                 promo != null ? promo.badge() : null,
                 p.getStock(),
                 p.getImage(),
+                p.getPrecoCusto(),
+                p.getLocalizacaoEstoque(),
                 exactMatch
         );
     }
@@ -1067,7 +1136,7 @@ public class PdvService {
     private PdvVendaResponse toVendaResponse(Pedido p) {
         List<ItemPedidoResponse> itens = p.getItens().stream()
                 .map(i -> new ItemPedidoResponse(
-                        i.getId(), i.getProdutoSlug(), i.getNome(), i.getImagem(), i.getQuantidade(), i.getPrecoUnitario()))
+                        i.getId(), i.getProdutoSlug(), i.getNome(), i.getImagem(), i.getQuantidade(), i.getPrecoUnitario(), i.getDescontoItem()))
                 .toList();
 
         boolean isAvulso = p.getUsuario() != null && CONSUMIDOR_FINAL_EMAIL.equalsIgnoreCase(p.getUsuario().getEmail());
@@ -1132,27 +1201,25 @@ public class PdvService {
         }
 
         Usuario operador = buscarUsuario(operadorId);
-        Map<String, Integer> qtdPorSlug = new LinkedHashMap<>();
-        for (ItemVendaPdvRequest itemReq : request.itens()) {
-            if (itemReq == null || itemReq.quantidade() == null || itemReq.quantidade() <= 0) {
-                throw new RegraNegocioException("Quantidade inválida nos itens do orçamento.");
-            }
-            Produto prod = resolverProdutoItem(itemReq);
-            qtdPorSlug.merge(prod.getSlug(), itemReq.quantidade(), Integer::sum);
-        }
+        Map<String, ItemPdvConsolidado> consolidados = consolidarItensPdv(request.itens(), "Quantidade inválida nos itens do orçamento.");
 
         Map<Long, PromocaoService.PromocaoAplicada> promos = promocaoService.resolverPromocoesAtivas();
         BigDecimal subtotal = BigDecimal.ZERO;
+        BigDecimal descontoItens = BigDecimal.ZERO;
         OrcamentoPdv orc = new OrcamentoPdv();
         orc.setOperador(operador);
 
-        for (Map.Entry<String, Integer> entry : qtdPorSlug.entrySet()) {
-            Produto p = produtoRepository.findBySlug(entry.getKey())
-                    .orElseThrow(() -> new RecursoNaoEncontradoException("Produto não encontrado: " + entry.getKey()));
-            int qtd = entry.getValue();
+        for (ItemPdvConsolidado itemCons : consolidados.values()) {
+            Produto p = produtoRepository.findBySlug(itemCons.slug())
+                    .orElseThrow(() -> new RecursoNaoEncontradoException("Produto não encontrado: " + itemCons.slug()));
+            int qtd = itemCons.quantidade();
             PromocaoService.PromocaoAplicada promo = promos.get(p.getId());
             BigDecimal precoUnit = (promo != null ? promo.precoFinal() : p.getPrice()).setScale(2, RoundingMode.HALF_UP);
-            subtotal = subtotal.add(precoUnit.multiply(BigDecimal.valueOf(qtd)));
+            BigDecimal valorBrutoItem = precoUnit.multiply(BigDecimal.valueOf(qtd)).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal descItem = calcularDescontoItem(valorBrutoItem, itemCons.descontoValor(), itemCons.descontoPercentual());
+
+            subtotal = subtotal.add(valorBrutoItem);
+            descontoItens = descontoItens.add(descItem);
 
             ItemOrcamentoPdv item = new ItemOrcamentoPdv();
             item.setProdutoId(p.getId());
@@ -1161,17 +1228,24 @@ public class PdvService {
             item.setImagem(p.getImage());
             item.setQuantidade(qtd);
             item.setPrecoUnitario(precoUnit);
+            item.setDescontoItem(descItem);
             orc.adicionarItem(item);
         }
 
         subtotal = subtotal.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal desconto = BigDecimal.ZERO;
+        descontoItens = descontoItens.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal subtotalAposItens = subtotal.subtract(descontoItens).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+
+        BigDecimal descontoCupom = BigDecimal.ZERO;
         if (request.descontoValor() != null && request.descontoValor().compareTo(BigDecimal.ZERO) > 0) {
-            desconto = request.descontoValor().setScale(2, RoundingMode.HALF_UP);
+            descontoCupom = request.descontoValor().setScale(2, RoundingMode.HALF_UP);
         } else if (request.descontoPercentual() != null && request.descontoPercentual().compareTo(BigDecimal.ZERO) > 0) {
-            desconto = subtotal.multiply(request.descontoPercentual()).divide(CEM, 2, RoundingMode.HALF_UP);
+            descontoCupom = subtotalAposItens.multiply(request.descontoPercentual()).divide(CEM, 2, RoundingMode.HALF_UP);
         }
-        if (desconto.compareTo(subtotal) > 0) desconto = subtotal;
+        if (descontoCupom.compareTo(subtotalAposItens) > 0) {
+            descontoCupom = subtotalAposItens;
+        }
+        BigDecimal desconto = descontoItens.add(descontoCupom).min(subtotal).setScale(2, RoundingMode.HALF_UP);
         BigDecimal total = subtotal.subtract(desconto).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
 
         String clienteNome = !isBlank(request.clienteNome()) ? request.clienteNome().trim() : "Cliente Balcão";
@@ -1254,7 +1328,7 @@ public class PdvService {
                         p.getFormaPagamento() != null ? p.getFormaPagamento().name() : null,
                         p.getCriadoEm(),
                         p.getItens().stream().map(i -> new ItemPedidoResponse(
-                                i.getId(), i.getProdutoSlug(), i.getNome(), i.getImagem(), i.getQuantidade(), i.getPrecoUnitario()
+                                i.getId(), i.getProdutoSlug(), i.getNome(), i.getImagem(), i.getQuantidade(), i.getPrecoUnitario(), i.getDescontoItem()
                         )).toList()
                 ))
                 .toList();
@@ -1310,7 +1384,7 @@ public class PdvService {
     private OrcamentoPdvResponse toOrcamentoResponse(OrcamentoPdv o) {
         List<OrcamentoPdvResponse.ItemOrcamentoDTO> itens = o.getItens().stream()
                 .map(i -> new OrcamentoPdvResponse.ItemOrcamentoDTO(
-                        i.getId(), i.getProdutoId(), i.getProdutoSlug(), i.getNome(), i.getImagem(), i.getQuantidade(), i.getPrecoUnitario()
+                        i.getId(), i.getProdutoId(), i.getProdutoSlug(), i.getNome(), i.getImagem(), i.getQuantidade(), i.getPrecoUnitario(), i.getDescontoItem()
                 ))
                 .toList();
         return new OrcamentoPdvResponse(
@@ -1331,6 +1405,51 @@ public class PdvService {
                 o.getCriadoEm(),
                 itens
         );
+    }
+
+    private record ItemPdvConsolidado(
+            String slug,
+            int quantidade,
+            BigDecimal descontoValor,
+            BigDecimal descontoPercentual
+    ) {}
+
+    private Map<String, ItemPdvConsolidado> consolidarItensPdv(List<ItemVendaPdvRequest> itens, String erroQtd) {
+        Map<String, ItemPdvConsolidado> consolidados = new LinkedHashMap<>();
+        for (ItemVendaPdvRequest itemReq : itens) {
+            if (itemReq == null || itemReq.quantidade() == null || itemReq.quantidade() <= 0) {
+                throw new RegraNegocioException(erroQtd);
+            }
+            Produto prod = resolverProdutoItem(itemReq);
+            ItemPdvConsolidado atual = consolidados.get(prod.getSlug());
+            int novaQtd = (atual != null ? atual.quantidade() : 0) + itemReq.quantidade();
+            BigDecimal novoDescVal = somarOpcional(atual != null ? atual.descontoValor() : null, itemReq.descontoValor());
+            BigDecimal novoDescPct = itemReq.descontoPercentual() != null && itemReq.descontoPercentual().compareTo(BigDecimal.ZERO) > 0
+                    ? itemReq.descontoPercentual()
+                    : (atual != null ? atual.descontoPercentual() : null);
+            consolidados.put(prod.getSlug(), new ItemPdvConsolidado(prod.getSlug(), novaQtd, novoDescVal, novoDescPct));
+        }
+        return consolidados;
+    }
+
+    private BigDecimal somarOpcional(BigDecimal a, BigDecimal b) {
+        BigDecimal va = a != null && a.compareTo(BigDecimal.ZERO) > 0 ? a : BigDecimal.ZERO;
+        BigDecimal vb = b != null && b.compareTo(BigDecimal.ZERO) > 0 ? b : BigDecimal.ZERO;
+        BigDecimal soma = va.add(vb);
+        return soma.compareTo(BigDecimal.ZERO) > 0 ? soma : null;
+    }
+
+    private BigDecimal calcularDescontoItem(BigDecimal valorBrutoItem, BigDecimal descontoValor, BigDecimal descontoPercentual) {
+        BigDecimal desc = BigDecimal.ZERO;
+        if (descontoValor != null && descontoValor.compareTo(BigDecimal.ZERO) > 0) {
+            desc = descontoValor.setScale(2, RoundingMode.HALF_UP);
+        } else if (descontoPercentual != null && descontoPercentual.compareTo(BigDecimal.ZERO) > 0) {
+            desc = valorBrutoItem.multiply(descontoPercentual).divide(CEM, 2, RoundingMode.HALF_UP);
+        }
+        if (desc.compareTo(valorBrutoItem) > 0) {
+            desc = valorBrutoItem;
+        }
+        return desc.max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
     }
 
     private String fmtBrl(BigDecimal v) {

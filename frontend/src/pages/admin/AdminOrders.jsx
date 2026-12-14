@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback } from 'react'
 import toast from 'react-hot-toast'
 import { FaTruck, FaBoxOpen, FaEye, FaTimes, FaPaperPlane, FaPrint, FaUndo, FaCheckCircle, FaTimesCircle } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
+import AdminExportButtons from '../../components/AdminExportButtons'
+import { useAuth } from '../../context/AuthContext'
 import { adminFetch } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
 
@@ -153,6 +155,8 @@ function printPackingSlip(order) {
 }
 
 export default function AdminOrders() {
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'ADMIN'
   const [tab, setTab] = useState('TODOS') // TODOS | ENVIOS | DEVOLUCOES
   const [statusFilter, setStatusFilter] = useState('')
   const [busca, setBusca] = useState('')
@@ -280,6 +284,7 @@ export default function AdminOrders() {
       eyebrow="Operação & Logística · E-commerce"
       title="Pedidos & Envios do Dia"
       subtitle="Gerencie exclusivamente as vendas online do e-commerce, atualize status em tempo real e despache pacotes com código de rastreio."
+      actions={isAdmin ? <AdminExportButtons modulo="vendas" params={{ canal: 'ONLINE' }} /> : null}
     >
       <div className="admin-tabs">
         <button

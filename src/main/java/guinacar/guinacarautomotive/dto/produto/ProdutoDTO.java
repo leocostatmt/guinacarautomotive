@@ -13,6 +13,7 @@ public record ProdutoDTO(
         String codigoBarras,
         String ncm,
         BigDecimal precoCusto,
+        String localizacaoEstoque,
         String description,
         BigDecimal price,
         BigDecimal originalPrice,

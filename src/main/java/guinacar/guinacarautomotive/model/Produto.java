@@ -71,6 +71,9 @@ public class Produto {
     @Column(name = "preco_custo", precision = 10, scale = 2)
     private BigDecimal precoCusto;
 
+    @Column(name = "localizacao_estoque", length = 80)
+    private String localizacaoEstoque;
+
     @Column(columnDefinition = "TEXT")
     private String description;
 
@@ -307,4 +310,6 @@ public class Produto {
     public void setNcm(String ncm) { this.ncm = ncm; }
     public BigDecimal getPrecoCusto() { return precoCusto; }
     public void setPrecoCusto(BigDecimal precoCusto) { this.precoCusto = precoCusto; }
+    public String getLocalizacaoEstoque() { return localizacaoEstoque; }
+    public void setLocalizacaoEstoque(String localizacaoEstoque) { this.localizacaoEstoque = localizacaoEstoque; }
 }

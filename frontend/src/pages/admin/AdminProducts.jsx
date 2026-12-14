@@ -20,6 +20,7 @@ import {
   FaGripVertical,
 } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
+import AdminExportButtons from '../../components/AdminExportButtons'
 import { useAuth } from '../../context/AuthContext'
 import { adminFetch, adminUpload } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
@@ -49,6 +50,7 @@ const EMPTY_PRODUCT = {
   codigoBarras: '',
   ncm: '',
   precoCusto: '',
+  localizacaoEstoque: '',
   categoryId: '',
   price: '',
   stock: 0,
@@ -218,6 +220,7 @@ export default function AdminProducts() {
       codigoBarras: prod.codigoBarras || '',
       ncm: prod.ncm || '',
       precoCusto: prod.precoCusto != null ? String(prod.precoCusto) : '',
+      localizacaoEstoque: prod.localizacaoEstoque || '',
       categoryId: prod.category?.id || '',
       price: String(prod.originalPrice ?? prod.price ?? ''),
       stock: prod.stock ?? 0,
@@ -515,6 +518,7 @@ export default function AdminProducts() {
         codigoBarras: form.codigoBarras.trim() || null,
         ncm: form.ncm.trim() || null,
         precoCusto: form.precoCusto !== '' ? Number(form.precoCusto) : null,
+        localizacaoEstoque: form.localizacaoEstoque.trim() || null,
         categoryId: Number(form.categoryId),
         price: Number(form.price),
         stock: Number(form.stock),
@@ -585,9 +589,12 @@ export default function AdminProducts() {
       title="Gestão de Produtos"
       subtitle="Cadastre peças com galeria ordenada de fotos, especificações técnicas e ficha completa de aplicações de veículos."
       actions={
-        <button type="button" className="btn btn-primary" onClick={openCreateModal}>
-          <FaPlus /> Novo Produto
-        </button>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {isAdmin && <AdminExportButtons modulo="produtos" />}
+          <button type="button" className="btn btn-primary" onClick={openCreateModal}>
+            <FaPlus /> Novo Produto
+          </button>
+        </div>
       }
     >
       <div className="admin-toolbar panel">
@@ -992,7 +999,43 @@ export default function AdminProducts() {
                           placeholder="Opcional (margem)"
                         />
                       </div>
+                      <div className="form-field" style={{ marginBottom: 0 }}>
+                        <label htmlFor="p-localizacao">Localização no Estoque</label>
+                        <input
+                          id="p-localizacao"
+                          maxLength={80}
+                          value={form.localizacaoEstoque}
+                          onChange={(e) => setForm((p) => ({ ...p, localizacaoEstoque: e.target.value }))}
+                          placeholder="Ex: Corredor A · Prat. 03 · Gav. 02"
+                        />
+                      </div>
                     </div>
+                    {Number(form.price) > 0 && Number(form.precoCusto) > 0 && (() => {
+                      const venda = Number(form.price)
+                      const custo = Number(form.precoCusto)
+                      const lucro = venda - custo
+                      const margem = (lucro / venda) * 100
+                      const markup = (lucro / custo) * 100
+                      return (
+                        <div
+                          className="mono"
+                          style={{
+                            marginTop: 10,
+                            paddingTop: 8,
+                            borderTop: '1px dashed rgba(255,255,255,0.12)',
+                            fontSize: '0.75rem',
+                            color: lucro >= 0 ? '#4ade80' : '#f87171',
+                            display: 'flex',
+                            gap: 14,
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <span>Lucro: <strong>{formatCurrency(lucro)}</strong></span>
+                          <span>Margem: <strong>{margem.toFixed(1)}%</strong></span>
+                          <span>Markup: <strong>{markup.toFixed(1)}%</strong></span>
+                        </div>
+                      )
+                    })()}
                   </div>
 
                   {/* Dimensões & Peso para Melhor Envio */}

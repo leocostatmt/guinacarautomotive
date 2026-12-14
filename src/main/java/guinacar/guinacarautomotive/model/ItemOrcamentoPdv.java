@@ -42,6 +42,9 @@ public class ItemOrcamentoPdv {
     @Column(name = "preco_unitario", nullable = false, precision = 12, scale = 2)
     private BigDecimal precoUnitario;
 
+    @Column(name = "desconto_item", precision = 12, scale = 2)
+    private BigDecimal descontoItem = BigDecimal.ZERO;
+
     public ItemOrcamentoPdv() {
     }
 
@@ -61,4 +64,6 @@ public class ItemOrcamentoPdv {
     public void setQuantidade(Integer quantidade) { this.quantidade = quantidade; }
     public BigDecimal getPrecoUnitario() { return precoUnitario; }
     public void setPrecoUnitario(BigDecimal precoUnitario) { this.precoUnitario = precoUnitario; }
+    public BigDecimal getDescontoItem() { return descontoItem != null ? descontoItem : BigDecimal.ZERO; }
+    public void setDescontoItem(BigDecimal descontoItem) { this.descontoItem = descontoItem != null ? descontoItem : BigDecimal.ZERO; }
 }

@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import toast from 'react-hot-toast'
-import { FaDownload, FaChartBar, FaDollarSign, FaReceipt, FaTrophy } from 'react-icons/fa'
+import { FaChartBar, FaDollarSign, FaReceipt, FaTrophy, FaFileExcel } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
+import AdminExportButtons from '../../components/AdminExportButtons'
 import { adminFetch } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
 
@@ -41,44 +42,22 @@ export default function AdminReports() {
     setFim(isoDaysAgo(0))
   }
 
-  const exportCsv = () => {
-    if (!report) return
-    const rows = [
-      ['Relatório de Vendas GuinaCar', `${report.dataInicio} a ${report.dataFim}`],
-      [],
-      ['Indicador', 'Valor'],
-      ['Pedidos Totais', report.totalPedidos],
-      ['Pedidos Válidos', report.pedidosValidos],
-      ['Pedidos Cancelados', report.pedidosCancelados],
-      ['Receita Bruta', report.receitaBruta],
-      ['Descontos', report.totalDescontos],
-      ['Fretes', report.totalFretes],
-      ['Receita Líquida', report.receitaLiquida],
-      ['Ticket Médio', report.ticketMedio],
-      [],
-      ['Data', 'Pedidos', 'Total (R$)'],
-      ...report.serieDiaria.map((d) => [d.data, d.pedidos, d.total]),
-    ]
-    const csv = '\uFEFF' + rows.map((r) => r.join(';')).join('\n')
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `relatorio-vendas-${report.dataInicio}-a-${report.dataFim}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
-    toast.success('Relatório CSV exportado!')
-  }
-
   return (
     <AdminLayout
       eyebrow="Inteligência Comercial"
-      title="Relatórios de Vendas"
-      subtitle="Analise receita bruta, líquida, descontos, fretes e desempenho de peças por período."
+      title="Relatórios & Exportação de Planilhas"
+      subtitle="Analise receita bruta, líquida, descontos, fretes e exporte todos os dados da operação para Excel (.xlsx) e Google Sheets."
       actions={
-        <button type="button" className="btn btn-primary" onClick={exportCsv} disabled={!report}>
-          <FaDownload /> Exportar CSV
-        </button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <AdminExportButtons modulo="vendas" params={{ inicio, fim, canal }} excelLabel="Vendas (.xlsx)" />
+          <AdminExportButtons
+            modulo="completo"
+            params={{ inicio, fim }}
+            showCsv={false}
+            compact={false}
+            excelLabel="Planilha Completa (Todas as Abas)"
+          />
+        </div>
       }
     >
       <div className="admin-toolbar panel">
@@ -248,6 +227,69 @@ export default function AdminReports() {
                   </tbody>
                 </table>
               </div>
+            </div>
+          </div>
+
+          {/* Central de Exportação Unificada para Excel & Google Sheets */}
+          <div className="admin-card panel" style={{ marginTop: 18 }}>
+            <div className="admin-card-head" style={{ flexWrap: 'wrap', gap: 10 }}>
+              <div>
+                <h2>
+                  <FaFileExcel style={{ color: '#4ade80' }} /> Central de Exportação para Planilhas (Excel &amp; Google Sheets)
+                </h2>
+                <span className="admin-subtext">
+                  Baixe qualquer módulo individual em .xlsx / .csv ou gere o arquivo completo com todas as 11 abas de dados da loja.
+                </span>
+              </div>
+              <AdminExportButtons
+                modulo="completo"
+                params={{ inicio, fim }}
+                showCsv={false}
+                compact={false}
+                excelLabel="Baixar Backup Completo (.xlsx · 11 Abas)"
+              />
+            </div>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                gap: 12,
+                marginTop: 12,
+              }}
+            >
+              {[
+                { modulo: 'vendas', title: 'Vendas (Período & Canal)', desc: 'Pedidos, cupons, formas de pagamento e aba com itens vendidos.', params: { inicio, fim, canal } },
+                { modulo: 'produtos', title: 'Produtos & Estoque', desc: 'Preços de compra/venda, margem, SKU, EAN, NCM, localização e aplicações.' },
+                { modulo: 'promocoes', title: 'Promoções & Cupons', desc: 'Campanhas de oferta vigentes/agendadas e cupons de desconto.' },
+                { modulo: 'clientes', title: 'Clientes', desc: 'Cadastro completo com total de compras e valor gasto por cliente.' },
+                { modulo: 'funcionarios', title: 'Funcionários & Admins', desc: 'Equipe cadastrada, cargos, departamentos e níveis de acesso.' },
+                { modulo: 'caixas', title: 'Sessões de Caixa (PDV)', desc: 'Abertura, fechamento, vendas por meio, sangrias, suprimentos e quebras.' },
+                { modulo: 'auditoria', title: 'Auditoria & Eventos PDV', desc: 'Histórico imutável de descontos, cancelamentos, devoluções e ajustes.' },
+                { modulo: 'orcamentos', title: 'Orçamentos PDV', desc: 'Pré-vendas geradas no balcão, validade e status de conversão.' },
+              ].map((item) => (
+                <div
+                  key={item.modulo}
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 8,
+                    border: '1px solid var(--line)',
+                    background: 'var(--surface-2)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                  }}
+                >
+                  <div>
+                    <strong style={{ display: 'block', fontSize: '0.9rem', color: '#fff' }}>{item.title}</strong>
+                    <span style={{ fontSize: '0.76rem', color: 'var(--gray)', lineHeight: 1.4, display: 'block', marginTop: 3 }}>
+                      {item.desc}
+                    </span>
+                  </div>
+                  <AdminExportButtons modulo={item.modulo} params={item.params || {}} />
+                </div>
+              ))}
             </div>
           </div>
         </>

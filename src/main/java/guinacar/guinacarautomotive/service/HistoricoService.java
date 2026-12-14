@@ -540,7 +540,7 @@ public class HistoricoService {
 
         return new ProdutoDTO(
                 p.getId(), p.getSlug(), p.getName(), p.getManufacturer(),
-                p.getSku(), p.getCodigoBarras(), p.getNcm(), p.getPrecoCusto(),
+                p.getSku(), p.getCodigoBarras(), p.getNcm(), p.getPrecoCusto(), p.getLocalizacaoEstoque(),
                 p.getDescription(),
                 precoFinal, precoOriginal, descontoPercentual, promoBadge, promoName, promoEndsAt,
                 p.getStock(),

@@ -18,6 +18,7 @@ public record ProdutoRequest(
         String codigoBarras,
         String ncm,
         BigDecimal precoCusto,
+        String localizacaoEstoque,
         String description,
 
         @NotNull(message = "O preço é obrigatório")

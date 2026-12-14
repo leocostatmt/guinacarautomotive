@@ -8,6 +8,7 @@ public record ItemPedidoResponse(
         String nome,
         String imagem,
         Integer quantidade,
-        BigDecimal precoUnitario
+        BigDecimal precoUnitario,
+        BigDecimal descontoItem
 ) {
 }

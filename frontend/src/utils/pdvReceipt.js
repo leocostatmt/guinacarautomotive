@@ -44,17 +44,27 @@ export function printPdvReceipt(sale, { isReprint = false } = {}) {
   }
 
   const itemsHtml = (sale.itens || [])
-    .map(
-      (item, idx) => `
+    .map((item, idx) => {
+      const gross = Number(item.precoUnitario) * item.quantidade
+      const desc = Number(item.descontoItem || 0)
+      const net = Math.max(0, gross - desc)
+      return `
       <tr>
         <td colspan="3" class="item-name">${String(idx + 1).padStart(2, '0')} ${escapeHtml(item.nome)}</td>
       </tr>
       <tr class="item-nums">
         <td>${item.quantidade} UN x ${formatCurrency(Number(item.precoUnitario))}</td>
         <td></td>
-        <td class="right bold">${formatCurrency(Number(item.precoUnitario) * item.quantidade)}</td>
+        <td class="right bold">${formatCurrency(gross)}</td>
+      </tr>${
+        desc > 0
+          ? `<tr class="item-nums">
+        <td colspan="2">Desc. item (-${formatCurrency(desc)})</td>
+        <td class="right bold">${formatCurrency(net)}</td>
       </tr>`
-    )
+          : ''
+      }`
+    })
     .join('')
 
   win.document.write(`<!doctype html>
@@ -207,17 +217,27 @@ export function printPdvQuote(quote) {
   }
 
   const itemsHtml = (quote.itens || [])
-    .map(
-      (item, idx) => `
+    .map((item, idx) => {
+      const gross = Number(item.precoUnitario) * item.quantidade
+      const desc = Number(item.descontoItem || 0)
+      const net = Math.max(0, gross - desc)
+      return `
       <tr>
         <td colspan="3" class="item-name">${String(idx + 1).padStart(2, '0')} ${escapeHtml(item.nome)}</td>
       </tr>
       <tr class="item-nums">
         <td>${item.quantidade} UN x ${formatCurrency(Number(item.precoUnitario))}</td>
         <td></td>
-        <td class="right bold">${formatCurrency(Number(item.precoUnitario) * item.quantidade)}</td>
+        <td class="right bold">${formatCurrency(gross)}</td>
+      </tr>${
+        desc > 0
+          ? `<tr class="item-nums">
+        <td colspan="2">Desc. item (-${formatCurrency(desc)})</td>
+        <td class="right bold">${formatCurrency(net)}</td>
       </tr>`
-    )
+          : ''
+      }`
+    })
     .join('')
 
   win.document.write(`<!doctype html>
@@ -290,9 +310,14 @@ export function buildQuoteWhatsAppUrl(quote) {
     `*GUINACAR AUTOPEÇAS — Orçamento ${quote.codigo}*`,
     `Cliente: ${quote.clienteNome || 'Cliente'}`,
     '',
-    ...(quote.itens || []).map(
-      (it) => `• ${it.quantidade}x ${it.nome} — ${formatCurrency(Number(it.precoUnitario) * it.quantidade)}`
-    ),
+    ...(quote.itens || []).map((it) => {
+      const gross = Number(it.precoUnitario) * it.quantidade
+      const desc = Number(it.descontoItem || 0)
+      const net = Math.max(0, gross - desc)
+      return desc > 0
+        ? `• ${it.quantidade}x ${it.nome} — ${formatCurrency(net)} (-${formatCurrency(desc)} desc.)`
+        : `• ${it.quantidade}x ${it.nome} — ${formatCurrency(gross)}`
+    }),
     '',
     ...(Number(quote.desconto) > 0 ? [`Subtotal: ${formatCurrency(Number(quote.subtotal))}`, `Desconto: - ${formatCurrency(Number(quote.desconto))}`] : []),
     `*Total: ${formatCurrency(Number(quote.total))}*`,

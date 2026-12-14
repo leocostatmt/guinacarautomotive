@@ -18,6 +18,7 @@ import {
   FaPercent,
 } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
+import AdminExportButtons from '../../components/AdminExportButtons'
 import { adminFetch } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
 
@@ -400,15 +401,18 @@ export default function AdminPromotions() {
       title="Promoções & Cupons"
       subtitle="Crie campanhas de desconto direto nos anúncios dos produtos e gerencie cupons promocionais para o checkout."
       actions={
-        activeTab === 'PROMOCOES' ? (
-          <button type="button" className="btn btn-primary" onClick={openCreatePromo}>
-            <FaPlus /> Nova Promoção
-          </button>
-        ) : (
-          <button type="button" className="btn btn-primary" onClick={openCreateCoupon}>
-            <FaPlus /> Novo Cupom
-          </button>
-        )
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <AdminExportButtons modulo={activeTab === 'CUPONS' ? 'cupons' : 'promocoes'} />
+          {activeTab === 'PROMOCOES' ? (
+            <button type="button" className="btn btn-primary" onClick={openCreatePromo}>
+              <FaPlus /> Nova Promoção
+            </button>
+          ) : (
+            <button type="button" className="btn btn-primary" onClick={openCreateCoupon}>
+              <FaPlus /> Novo Cupom
+            </button>
+          )}
+        </div>
       }
     >
       {/* KPIs de Marketing */}

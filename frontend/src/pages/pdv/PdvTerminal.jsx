@@ -35,6 +35,13 @@ import {
   FaShoppingBag,
   FaShieldAlt,
   FaCopy,
+  FaEye,
+  FaTag,
+  FaMapMarkerAlt,
+  FaBoxOpen,
+  FaImages,
+  FaClipboardList,
+  FaExclamationTriangle,
 } from 'react-icons/fa'
 import { useAuth } from '../../context/AuthContext'
 import { adminFetch } from '../../services/adminApi'
@@ -44,6 +51,85 @@ import { isPdvSoundEnabled, setPdvSoundEnabled, playBeepSuccess, playBeepError, 
 import './PdvTerminal.css'
 
 const HELD_SALES_KEY = 'guinacar_pdv_held_sales'
+
+const CANCEL_REASONS = [
+  'Cliente desistiu da compra',
+  'Lançamento duplicado no caixa',
+  'Peça incorreta / incompatível com o veículo',
+  'Erro na forma de pagamento',
+  'Cliente solicitou alteração de itens',
+  'Cartão recusado / pagamento não concluído',
+]
+
+const RETURN_REASONS = [
+  'Peça incompatível com o modelo/ano do veículo',
+  'Defeito de fabricação / garantia',
+  'Cliente comprou peça errada (troca por outra)',
+  'Avaria na embalagem ou no produto',
+  'Desistência dentro do prazo de 7 dias',
+  'Peça sobrou na manutenção',
+]
+
+const DISCOUNT_REASONS = [
+  'Desconto pagamento à vista (Dinheiro / PIX)',
+  'Cliente fidelidade / oficina parceira',
+  'Negociação de balcão / volume de peças',
+  'Cobertura de oferta da concorrência',
+  'Peça com avaria leve na embalagem',
+  'Cortesia autorizada pela gerência',
+]
+
+const SANGRIA_REASONS = [
+  'Retirada para depósito bancário',
+  'Transferência para cofre da loja',
+  'Pagamento de fornecedor / motoboy',
+  'Despesa operacional da loja',
+  'Excesso de dinheiro na gaveta (segurança)',
+]
+
+const SUPRIMENTO_REASONS = [
+  'Reforço de troco (cédulas/moedas)',
+  'Aporte de caixa pelo gerente',
+  'Devolução de adiantamento / troco',
+]
+
+const STOCK_ADJUST_REASONS = [
+  'Chegada de mercadoria (NF)',
+  'Conferência de inventário / balanço',
+  'Devolução de cliente / oficina',
+  'Avaria / perda / peça danificada',
+  'Uso interno / garantia',
+  'Correção de lançamento incorreto',
+]
+
+const OPEN_CAIXA_OBS = [
+  'Turno manhã · Caixa 01',
+  'Turno tarde · Caixa 01',
+  'Fundo de troco conferido',
+]
+
+const CLOSE_CAIXA_OBS = [
+  'Conferido e entregue ao gerente',
+  'Caixa fechado sem divergências',
+  'Troco mantido para próximo turno',
+]
+
+function ReasonPresets({ options, value, onSelect }) {
+  return (
+    <div className="pdv-reason-chips">
+      {options.map((opt) => (
+        <button
+          key={opt}
+          type="button"
+          className={`pdv-reason-chip mono ${value === opt ? 'is-active' : ''}`}
+          onClick={() => onSelect(opt)}
+        >
+          {opt}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 const PAY_METHODS = [
   { key: 'DINHEIRO', label: 'Dinheiro', icon: FaMoneyBillWave },
@@ -58,6 +144,24 @@ function formatDateTime(iso) {
   return Number.isNaN(d.getTime())
     ? iso
     : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+function calcItemPricing(item) {
+  const unitPrice = Number(item.price) || 0
+  const qty = Number(item.quantidade) || 1
+  const gross = Number((unitPrice * qty).toFixed(2))
+  const raw = Number(String(item.itemDiscountInput || '').replace(',', '.')) || 0
+  let discount = 0
+  if (raw > 0 && gross > 0) {
+    discount = item.itemDiscountType === 'PCT' ? (gross * raw) / 100 : raw
+    discount = Math.min(gross, Math.max(0, Number(discount.toFixed(2))))
+  }
+  const net = Math.max(0, Number((gross - discount).toFixed(2)))
+  const netUnit = qty > 0 ? Number((net / qty).toFixed(2)) : unitPrice
+  const pct = gross > 0 ? (discount / gross) * 100 : 0
+  const custo = Number(item.precoCusto) || 0
+  const belowCost = custo > 0 && netUnit < custo
+  return { gross, discount, pct, net, netUnit, belowCost }
 }
 
 export default function PdvTerminal() {
@@ -82,6 +186,8 @@ export default function PdvTerminal() {
   const [cart, setCart] = useState([])
   const [discountType, setDiscountType] = useState('PCT') // PCT | VAL
   const [discountInput, setDiscountInput] = useState('')
+  const [discountReason, setDiscountReason] = useState('')
+  const [customDiscountReason, setCustomDiscountReason] = useState(false)
   const [saleObs, setSaleObs] = useState('')
 
   // Cliente da venda
@@ -175,6 +281,13 @@ export default function PdvTerminal() {
   const [pdvPix, setPdvPix] = useState(null) // { paymentId, qrCode, qrCodeBase64, status, approved, simulado }
   const [generatingPix, setGeneratingPix] = useState(false)
 
+  // Desconto por item + Pop-up de Prévia Completa (somente leitura)
+  const [expandedDiscItemId, setExpandedDiscItemId] = useState(null)
+  const [previewProduct, setPreviewProduct] = useState(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewTab, setPreviewTab] = useState('GERAL') // GERAL | FOTOS | SPECS | APLICACOES
+  const [previewActivePhoto, setPreviewActivePhoto] = useState(0)
+
   const loadCaixaAtual = useCallback(async () => {
     setLoadingCaixa(true)
     try {
@@ -230,19 +343,32 @@ export default function PdvTerminal() {
     return () => clearTimeout(timer)
   }, [sessao, searchTerm, loadProducts])
 
-  // Cálculos da venda atual
+  // Cálculos da venda atual (suporta desconto por item + desconto no total do cupom)
   const subtotal = useMemo(
     () => cart.reduce((sum, item) => sum + Number(item.price) * item.quantidade, 0),
     [cart]
   )
 
-  const discountValue = useMemo(() => {
-    const raw = Number(String(discountInput).replace(',', '.')) || 0
-    if (raw <= 0 || subtotal <= 0) return 0
-    const val = discountType === 'PCT' ? (subtotal * raw) / 100 : raw
-    return Math.min(subtotal, Math.max(0, Number(val.toFixed(2))))
-  }, [discountInput, discountType, subtotal])
+  const itemDiscountsTotal = useMemo(
+    () => Number(cart.reduce((sum, item) => sum + calcItemPricing(item).discount, 0).toFixed(2)),
+    [cart]
+  )
 
+  const hasItemDiscountAbove5 = useMemo(
+    () => cart.some((item) => calcItemPricing(item).pct > 5.01),
+    [cart]
+  )
+
+  const subtotalAfterItems = Math.max(0, Number((subtotal - itemDiscountsTotal).toFixed(2)))
+
+  const couponDiscountValue = useMemo(() => {
+    const raw = Number(String(discountInput).replace(',', '.')) || 0
+    if (raw <= 0 || subtotalAfterItems <= 0) return 0
+    const val = discountType === 'PCT' ? (subtotalAfterItems * raw) / 100 : raw
+    return Math.min(subtotalAfterItems, Math.max(0, Number(val.toFixed(2))))
+  }, [discountInput, discountType, subtotalAfterItems])
+
+  const discountValue = Number((itemDiscountsTotal + couponDiscountValue).toFixed(2))
   const discountPercentActual = subtotal > 0 ? (discountValue / subtotal) * 100 : 0
   const totalSale = Math.max(0, Number((subtotal - discountValue).toFixed(2)))
 
@@ -269,7 +395,7 @@ export default function PdvTerminal() {
           i.id === prod.id ? { ...i, quantidade: i.quantidade + safeQty } : i
         )
       }
-      return [...prev, { ...prod, quantidade: safeQty }]
+      return [...prev, { ...prod, quantidade: safeQty, itemDiscountType: 'PCT', itemDiscountInput: '' }]
     })
     return added
   }, [])
@@ -293,8 +419,13 @@ export default function PdvTerminal() {
     )
   }
 
+  const updateItemDiscount = (prodId, patch) => {
+    setCart((prev) => prev.map((i) => (i.id === prodId ? { ...i, ...patch } : i)))
+  }
+
   const removeCartItem = (prodId) => {
     setCart((prev) => prev.filter((i) => i.id !== prodId))
+    setExpandedDiscItemId((prev) => (prev === prodId ? null : prev))
   }
 
   const clearCurrentSale = () => {
@@ -302,6 +433,9 @@ export default function PdvTerminal() {
     setSelectedCustomer(null)
     setCpfAvulso('')
     setDiscountInput('')
+    setDiscountReason('')
+    setCustomDiscountReason(false)
+    setExpandedDiscItemId(null)
     setSaleObs('')
     setPaymentsList([])
     setManagerOverride(null)
@@ -309,6 +443,23 @@ export default function PdvTerminal() {
     setPdvPix(null)
     searchInputRef.current?.focus()
   }
+
+  const openProductPreview = useCallback(async (productOrId) => {
+    const id = typeof productOrId === 'object' ? productOrId?.id : productOrId
+    if (!id) return
+    setPreviewTab('GERAL')
+    setPreviewActivePhoto(0)
+    setPreviewLoading(true)
+    setPreviewProduct(null)
+    try {
+      const detail = await adminFetch(`/api/pdv/produtos/${id}`)
+      setPreviewProduct(detail)
+    } catch (err) {
+      toast.error(err.message || 'Erro ao carregar prévia da peça')
+    } finally {
+      setPreviewLoading(false)
+    }
+  }, [])
 
   // Enter no campo de busca: suporta atalho "qtd*codigo" (ex.: 3*789123456) ou match exato de EAN/SKU!
   const handleSearchSubmit = async (e) => {
@@ -366,6 +517,7 @@ export default function PdvTerminal() {
         cpfAvulso,
         discountType,
         discountInput,
+        discountReason,
         saleObs,
         total: totalSale,
       },
@@ -375,7 +527,7 @@ export default function PdvTerminal() {
     clearCurrentSale()
     playBeepSuccess()
     toast.success('Venda colocada em espera! Atenda o próximo cliente.')
-  }, [cart, selectedCustomer, cpfAvulso, discountType, discountInput, saleObs, totalSale, heldSales])
+  }, [cart, selectedCustomer, cpfAvulso, discountType, discountInput, discountReason, saleObs, totalSale, heldSales])
 
   const handleResumeHeldSale = (held) => {
     if (cart.length > 0) {
@@ -386,6 +538,8 @@ export default function PdvTerminal() {
     setCpfAvulso(held.cpfAvulso || '')
     setDiscountType(held.discountType || 'PCT')
     setDiscountInput(held.discountInput || '')
+    setDiscountReason(held.discountReason || '')
+    setCustomDiscountReason(Boolean(held.discountReason && !DISCOUNT_REASONS.includes(held.discountReason)))
     setSaleObs(held.saleObs || '')
     saveHeldSalesStorage(heldSales.filter((h) => h.id !== held.id))
     setHeldModalOpen(false)
@@ -399,7 +553,7 @@ export default function PdvTerminal() {
       toast.error('Adicione ao menos uma peça antes de finalizar.')
       return
     }
-    if (!isAdmin && discountPercentActual > 5.01 && !managerOverride) {
+    if (!isAdmin && (discountPercentActual > 5.01 || hasItemDiscountAbove5) && !managerOverride) {
       playBeepError()
       setOverrideEmail('')
       setOverrideSenha('')
@@ -413,7 +567,7 @@ export default function PdvTerminal() {
     setPayNsu('')
     setPdvPix(null)
     setPayModalOpen(true)
-  }, [cart.length, isAdmin, discountPercentActual, managerOverride, totalSale])
+  }, [cart.length, isAdmin, discountPercentActual, hasItemDiscountAbove5, managerOverride, totalSale])
 
   const handleCreateQuoteFromCart = useCallback(async () => {
     if (cart.length === 0) {
@@ -425,12 +579,20 @@ export default function PdvTerminal() {
       const created = await adminFetch('/api/pdv/orcamentos', {
         method: 'POST',
         body: {
-          itens: cart.map((i) => ({ produtoId: i.id, produtoSlug: i.slug, quantidade: i.quantidade })),
+          itens: cart.map((i) => {
+            const p = calcItemPricing(i)
+            return {
+              produtoId: i.id,
+              produtoSlug: i.slug,
+              quantidade: i.quantidade,
+              descontoValor: p.discount > 0 ? p.discount : null,
+            }
+          }),
           clienteId: selectedCustomer?.id || null,
           clienteNome: selectedCustomer?.nome || 'Cliente Balcão',
           clienteTelefone: selectedCustomer?.telefone || null,
           cpfNota: cpfAvulso.trim() || selectedCustomer?.cpf || null,
-          descontoValor: discountValue > 0 ? discountValue : null,
+          descontoValor: couponDiscountValue > 0 ? couponDiscountValue : null,
           observacao: saleObs.trim() || null,
         },
       })
@@ -444,7 +606,7 @@ export default function PdvTerminal() {
     } finally {
       setSavingQuote(false)
     }
-  }, [cart, selectedCustomer, cpfAvulso, discountValue, saleObs])
+  }, [cart, selectedCustomer, cpfAvulso, couponDiscountValue, saleObs])
 
   // Atalhos de teclado profissionais do PDV (F2, F4, F5, F6, F7, F8, F9, F10, F12, ESC)
   useEffect(() => {
@@ -461,6 +623,11 @@ export default function PdvTerminal() {
         return
       }
       if (e.key === 'Escape') {
+        if (previewProduct || previewLoading) {
+          setPreviewProduct(null)
+          setPreviewLoading(false)
+          return
+        }
         setPayModalOpen(false)
         setCustomerModalOpen(false)
         setMovModalOpen(false)
@@ -509,7 +676,7 @@ export default function PdvTerminal() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [sessao, cart, openPaymentModal, handleHoldCurrentSale, loadPickups, pickupsSearch])
+  }, [sessao, cart, openPaymentModal, handleHoldCurrentSale, loadPickups, pickupsSearch, previewProduct, previewLoading])
 
   // Consulta de estoque detalhada dentro do PDV (funciona com caixa aberto ou fechado)
   const loadStockConsult = useCallback(async () => {
@@ -743,17 +910,26 @@ export default function PdvTerminal() {
       const sale = await adminFetch('/api/pdv/vendas', {
         method: 'POST',
         body: {
-          itens: cart.map((i) => ({ produtoId: i.id, produtoSlug: i.slug, quantidade: i.quantidade })),
+          itens: cart.map((i) => {
+            const p = calcItemPricing(i)
+            return {
+              produtoId: i.id,
+              produtoSlug: i.slug,
+              quantidade: i.quantidade,
+              descontoValor: p.discount > 0 ? p.discount : null,
+            }
+          }),
           clienteId: selectedCustomer?.id || null,
           clienteNomeAvulso: selectedCustomer?.nome || null,
           cpfNota: cpfAvulso.trim() || selectedCustomer?.cpf || null,
-          descontoValor: discountValue > 0 ? discountValue : null,
+          descontoValor: couponDiscountValue > 0 ? couponDiscountValue : null,
           pagamentos: finalPayments,
           valorRecebidoDinheiro: totalSubmitted,
           observacao: saleObs.trim() || null,
           orcamentoId: activeOrcamentoId || null,
           gerenteEmail: managerOverride?.email || null,
           gerenteSenha: managerOverride?.senha || null,
+          motivoDesconto: discountReason.trim() || null,
         },
       })
       playBeepCash()
@@ -808,8 +984,15 @@ export default function PdvTerminal() {
           toast.error(`Estoque insuficiente para "${it.nome}" (solicitado: ${it.quantidade} un.).`)
           return
         }
-        restoredCart.push({ ...live, quantidade: it.quantidade })
+        restoredCart.push({
+          ...live,
+          quantidade: it.quantidade,
+          itemDiscountType: Number(it.descontoItem) > 0 ? 'VAL' : 'PCT',
+          itemDiscountInput: Number(it.descontoItem) > 0 ? Number(it.descontoItem).toFixed(2) : '',
+        })
       }
+      const sumItemDiscs = (quote.itens || []).reduce((acc, it) => acc + (Number(it.descontoItem) || 0), 0)
+      const remainingCouponDisc = Math.max(0, Number((Number(quote.desconto || 0) - sumItemDiscs).toFixed(2)))
       setCart(restoredCart)
       setSelectedCustomer(
         quote.clienteId
@@ -818,7 +1001,7 @@ export default function PdvTerminal() {
       )
       setCpfAvulso(quote.cpfNota || '')
       setDiscountType('VAL')
-      setDiscountInput(Number(quote.desconto) > 0 ? Number(quote.desconto).toFixed(2) : '')
+      setDiscountInput(remainingCouponDisc > 0 ? remainingCouponDisc.toFixed(2) : '')
       setSaleObs(quote.observacao || `Convertido de ${quote.codigo}`)
       setActiveOrcamentoId(quote.id)
       setQuotesModalOpen(false)
@@ -1129,6 +1312,7 @@ export default function PdvTerminal() {
 
             <div className="form-field">
               <label htmlFor="pdv-obs-ini">Observação de abertura (opcional)</label>
+              <ReasonPresets options={OPEN_CAIXA_OBS} value={obsAbertura} onSelect={setObsAbertura} />
               <input
                 id="pdv-obs-ini"
                 value={obsAbertura}
@@ -1222,13 +1406,30 @@ export default function PdvTerminal() {
                   const stock = prod.stock ?? 0
                   const stockCls = stock <= 0 ? 'is-out' : stock <= 5 ? 'is-low' : 'is-ok'
                   return (
-                    <button
+                    <div
                       key={prod.id}
-                      type="button"
-                      className="pdv-prod-card"
-                      disabled={stock <= 0}
-                      onClick={() => addProductToCart(prod)}
+                      role="button"
+                      tabIndex={0}
+                      className={`pdv-prod-card ${stock <= 0 ? 'is-out' : ''}`}
+                      onClick={() => stock > 0 && addProductToCart(prod)}
+                      onKeyDown={(e) => {
+                        if ((e.key === 'Enter' || e.key === ' ') && stock > 0) {
+                          e.preventDefault()
+                          addProductToCart(prod)
+                        }
+                      }}
                     >
+                      <button
+                        type="button"
+                        className="pdv-prod-preview-btn"
+                        title="Prévia completa da peça (somente leitura)"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          openProductPreview(prod.id)
+                        }}
+                      >
+                        <FaEye />
+                      </button>
                       <div className="pdv-prod-top">
                         {prod.image && <img src={prod.image} alt="" className="pdv-prod-thumb" />}
                         <div className="pdv-prod-meta">
@@ -1236,10 +1437,15 @@ export default function PdvTerminal() {
                           <span>{prod.manufacturer} · {prod.categoryName}</span>
                         </div>
                       </div>
-                      {(prod.sku || prod.codigoBarras) && (
+                      {(prod.sku || prod.codigoBarras || prod.localizacaoEstoque) && (
                         <div className="pdv-prod-codes mono">
                           {prod.sku && <span>SKU: {prod.sku}</span>}
                           {prod.codigoBarras && <span>EAN: {prod.codigoBarras}</span>}
+                          {prod.localizacaoEstoque && (
+                            <span className="pdv-prod-loc">
+                              <FaMapMarkerAlt size={9} /> {prod.localizacaoEstoque}
+                            </span>
+                          )}
                         </div>
                       )}
                       <div className="pdv-prod-bottom mono">
@@ -1248,7 +1454,7 @@ export default function PdvTerminal() {
                           {stock <= 0 ? 'ESGOTADO' : `${stock} un.`}
                         </span>
                       </div>
-                    </button>
+                    </div>
                   )
                 })}
               </div>
@@ -1301,37 +1507,136 @@ export default function PdvTerminal() {
                       <small>Bipe um código de barras ou clique nos produtos ao lado.</small>
                     </div>
                   ) : (
-                    cart.map((item) => (
-                      <div key={item.id} className="pdv-cart-row">
-                        <div className="pdv-cart-name">
-                          <strong title={item.name}>{item.name}</strong>
-                          <span className="mono">{formatCurrency(Number(item.price))} un.</span>
+                    cart.map((item) => {
+                      const pricing = calcItemPricing(item)
+                      const isDiscOpen = expandedDiscItemId === item.id
+                      return (
+                        <div key={item.id} className="pdv-cart-item-wrap">
+                          <div className="pdv-cart-row">
+                            <div className="pdv-cart-name">
+                              <strong title={item.name}>{item.name}</strong>
+                              <span className="mono">
+                                {formatCurrency(Number(item.price))} un.
+                                {pricing.discount > 0 && (
+                                  <span style={{ color: '#4ade80', marginLeft: 6 }}>
+                                    → {formatCurrency(pricing.netUnit)}/un.
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+                            <div className="pdv-qty-ctrl mono">
+                              <button type="button" onClick={() => updateCartQty(item.id, -1)}>−</button>
+                              <span>{item.quantidade}</span>
+                              <button type="button" onClick={() => updateCartQty(item.id, 1)}>+</button>
+                            </div>
+                            <div className="pdv-cart-sub mono" style={{ textAlign: 'right' }}>
+                              {pricing.discount > 0 ? (
+                                <>
+                                  <span style={{ display: 'block', fontSize: '0.62rem', color: 'var(--gray)', textDecoration: 'line-through', fontWeight: 400 }}>
+                                    {formatCurrency(pricing.gross)}
+                                  </span>
+                                  <span style={{ color: '#4ade80' }}>{formatCurrency(pricing.net)}</span>
+                                </>
+                              ) : (
+                                formatCurrency(pricing.gross)
+                              )}
+                            </div>
+                            <div className="pdv-cart-actions-mini">
+                              <button
+                                type="button"
+                                className="pdv-cart-icon-btn"
+                                onClick={() => openProductPreview(item.id)}
+                                title="Prévia completa da peça"
+                              >
+                                <FaEye size={11} />
+                              </button>
+                              <button
+                                type="button"
+                                className={`pdv-cart-disc-btn mono ${pricing.discount > 0 ? 'has-disc' : ''} ${isDiscOpen ? 'is-open' : ''}`}
+                                onClick={() => setExpandedDiscItemId((prev) => (prev === item.id ? null : item.id))}
+                                title="Aplicar desconto neste item"
+                              >
+                                <FaTag size={9} />
+                                {pricing.discount > 0 && (
+                                  <span>
+                                    {item.itemDiscountType === 'PCT'
+                                      ? `-${pricing.pct.toFixed(0)}%`
+                                      : `-${formatCurrency(pricing.discount)}`}
+                                  </span>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                className="pdv-cart-del"
+                                onClick={() => removeCartItem(item.id)}
+                                title="Remover item"
+                              >
+                                <FaTrash size={11} />
+                              </button>
+                            </div>
+                          </div>
+
+                          {isDiscOpen && (
+                            <div className="pdv-item-disc-bar">
+                              <span className="mono" style={{ fontSize: '0.66rem', color: 'var(--gray)' }}>
+                                Desc. item:
+                              </span>
+                              <select
+                                value={item.itemDiscountType || 'PCT'}
+                                onChange={(e) => updateItemDiscount(item.id, { itemDiscountType: e.target.value })}
+                              >
+                                <option value="PCT">%</option>
+                                <option value="VAL">R$</option>
+                              </select>
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                className="mono"
+                                placeholder="0"
+                                value={item.itemDiscountInput || ''}
+                                onChange={(e) => updateItemDiscount(item.id, { itemDiscountInput: e.target.value })}
+                                autoFocus
+                              />
+                              <div className="pdv-item-disc-presets mono">
+                                <button
+                                  type="button"
+                                  onClick={() => updateItemDiscount(item.id, { itemDiscountType: 'PCT', itemDiscountInput: '5' })}
+                                >
+                                  5%
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => updateItemDiscount(item.id, { itemDiscountType: 'PCT', itemDiscountInput: '10' })}
+                                >
+                                  10%
+                                </button>
+                                {pricing.discount > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => updateItemDiscount(item.id, { itemDiscountInput: '' })}
+                                  >
+                                    Zerar
+                                  </button>
+                                )}
+                              </div>
+                              {pricing.belowCost && (
+                                <span className="pdv-item-cost-warn mono" title="Preço com desconto ficou abaixo do preço de compra">
+                                  <FaExclamationTriangle size={10} /> Abaixo do custo ({formatCurrency(Number(item.precoCusto))})
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
-                        <div className="pdv-qty-ctrl mono">
-                          <button type="button" onClick={() => updateCartQty(item.id, -1)}>−</button>
-                          <span>{item.quantidade}</span>
-                          <button type="button" onClick={() => updateCartQty(item.id, 1)}>+</button>
-                        </div>
-                        <span className="pdv-cart-sub mono">
-                          {formatCurrency(Number(item.price) * item.quantidade)}
-                        </span>
-                        <button
-                          type="button"
-                          className="pdv-cart-del"
-                          onClick={() => removeCartItem(item.id)}
-                          title="Remover item"
-                        >
-                          <FaTrash size={12} />
-                        </button>
-                      </div>
-                    ))
+                      )
+                    })
                   )}
                 </div>
 
-                {/* Desconto */}
+                {/* Desconto no Total do Cupom */}
                 <div className="pdv-discount-row">
                   <label htmlFor="pdv-disc" className="mono">
-                    <FaPercentage /> Desconto [F8]:
+                    <FaPercentage /> Desc. Cupom [F8]:
                   </label>
                   <select value={discountType} onChange={(e) => setDiscountType(e.target.value)}>
                     <option value="PCT">%</option>
@@ -1355,6 +1660,46 @@ export default function PdvTerminal() {
                   )}
                 </div>
 
+                {discountValue > 0 && (
+                  <div className="pdv-discount-reason-row">
+                    <select
+                      className="mono"
+                      value={
+                        customDiscountReason
+                          ? '__CUSTOM__'
+                          : DISCOUNT_REASONS.includes(discountReason)
+                            ? discountReason
+                            : discountReason
+                              ? '__CUSTOM__'
+                              : ''
+                      }
+                      onChange={(e) => {
+                        const v = e.target.value
+                        if (v === '__CUSTOM__') {
+                          setCustomDiscountReason(true)
+                          setDiscountReason('')
+                        } else {
+                          setCustomDiscountReason(false)
+                          setDiscountReason(v)
+                        }
+                      }}
+                    >
+                      <option value="">Motivo do desconto (pré-cadastrado)...</option>
+                      {DISCOUNT_REASONS.map((r) => (
+                        <option key={r} value={r}>{r}</option>
+                      ))}
+                      <option value="__CUSTOM__">Outro motivo (digitar)...</option>
+                    </select>
+                    {(customDiscountReason || (discountReason && !DISCOUNT_REASONS.includes(discountReason))) && (
+                      <input
+                        placeholder="Digite o motivo do desconto..."
+                        value={discountReason}
+                        onChange={(e) => setDiscountReason(e.target.value)}
+                      />
+                    )}
+                  </div>
+                )}
+
                 {/* Totais */}
                 <div className="pdv-totals-box">
                   {activeOrcamentoId && (
@@ -1373,9 +1718,21 @@ export default function PdvTerminal() {
                     <span>Itens ({cart.reduce((s, i) => s + i.quantidade, 0)} un.)</span>
                     <span>{formatCurrency(subtotal)}</span>
                   </div>
-                  {discountValue > 0 && (
+                  {itemDiscountsTotal > 0 && (
                     <div className="pdv-total-line mono" style={{ color: '#4ade80' }}>
-                      <span>Desconto ({discountPercentActual.toFixed(1)}%)</span>
+                      <span>Desconto nos itens</span>
+                      <span>- {formatCurrency(itemDiscountsTotal)}</span>
+                    </div>
+                  )}
+                  {couponDiscountValue > 0 && (
+                    <div className="pdv-total-line mono" style={{ color: '#4ade80' }}>
+                      <span>Desconto no cupom</span>
+                      <span>- {formatCurrency(couponDiscountValue)}</span>
+                    </div>
+                  )}
+                  {discountValue > 0 && (
+                    <div className="pdv-total-line mono" style={{ color: '#86efac', fontWeight: 700 }}>
+                      <span>Desconto total ({discountPercentActual.toFixed(1)}%)</span>
                       <span>- {formatCurrency(discountValue)}</span>
                     </div>
                   )}
@@ -1873,11 +2230,16 @@ export default function PdvTerminal() {
               </div>
               <div className="form-field" style={{ marginBottom: 0 }}>
                 <label>Motivo *</label>
+                <ReasonPresets
+                  options={movForm.tipo === 'SANGRIA' ? SANGRIA_REASONS : SUPRIMENTO_REASONS}
+                  value={movForm.motivo}
+                  onSelect={(m) => setMovForm((p) => ({ ...p, motivo: m }))}
+                />
                 <input
                   required
                   value={movForm.motivo}
                   onChange={(e) => setMovForm((p) => ({ ...p, motivo: e.target.value }))}
-                  placeholder="Ex: Retirada para depósito bancário / Reforço de troco"
+                  placeholder="Selecione acima ou digite o motivo"
                 />
               </div>
               <button type="submit" className="btn btn-primary" disabled={savingMov}>
@@ -2018,11 +2380,16 @@ export default function PdvTerminal() {
               </p>
               <div className="form-field" style={{ marginBottom: 0 }}>
                 <label>Motivo do cancelamento *</label>
+                <ReasonPresets
+                  options={CANCEL_REASONS}
+                  value={cancelReason}
+                  onSelect={setCancelReason}
+                />
                 <input
                   required
                   value={cancelReason}
                   onChange={(e) => setCancelReason(e.target.value)}
-                  placeholder="Ex: Cliente desistiu / Lançamento duplicado"
+                  placeholder="Selecione acima ou digite o motivo..."
                   autoFocus
                 />
               </div>
@@ -2075,11 +2442,16 @@ export default function PdvTerminal() {
               </div>
               <div className="form-field" style={{ marginBottom: 0 }}>
                 <label>Motivo da troca / devolução *</label>
+                <ReasonPresets
+                  options={RETURN_REASONS}
+                  value={returnReason}
+                  onSelect={setReturnReason}
+                />
                 <input
                   required
                   value={returnReason}
                   onChange={(e) => setReturnReason(e.target.value)}
-                  placeholder="Ex: Peça incompatível com modelo do veículo"
+                  placeholder="Selecione acima ou digite o motivo..."
                 />
               </div>
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', cursor: 'pointer' }}>
@@ -2177,6 +2549,11 @@ export default function PdvTerminal() {
 
               <div className="form-field" style={{ marginBottom: 0 }}>
                 <label>Observação de fechamento (opcional)</label>
+                <ReasonPresets
+                  options={CLOSE_CAIXA_OBS}
+                  value={obsFechamento}
+                  onSelect={setObsFechamento}
+                />
                 <input
                   value={obsFechamento}
                   onChange={(e) => setObsFechamento(e.target.value)}
@@ -2282,6 +2659,7 @@ export default function PdvTerminal() {
                               {item.sku ? ` · SKU: ${item.sku}` : ''}
                               {item.codigoBarras ? ` · EAN: ${item.codigoBarras}` : ''}
                               {item.ncm ? ` · NCM: ${item.ncm}` : ''}
+                              {item.localizacaoEstoque ? ` · Loc: ${item.localizacaoEstoque}` : ''}
                             </div>
                           </div>
                         </div>
@@ -2295,6 +2673,14 @@ export default function PdvTerminal() {
                           </div>
 
                           <div className="admin-row-actions">
+                            <button
+                              type="button"
+                              className="admin-icon-btn"
+                              onClick={() => openProductPreview(item.id)}
+                              title="Abrir prévia completa (somente leitura)"
+                            >
+                              <FaEye /> Prévia
+                            </button>
                             <button
                               type="button"
                               className="admin-icon-btn"
@@ -2419,11 +2805,16 @@ export default function PdvTerminal() {
               </div>
               <div className="form-field" style={{ marginBottom: 0 }}>
                 <label>Motivo do ajuste *</label>
+                <ReasonPresets
+                  options={STOCK_ADJUST_REASONS}
+                  value={adjustForm.motivo}
+                  onSelect={(m) => setAdjustForm((p) => ({ ...p, motivo: m }))}
+                />
                 <input
                   required
                   value={adjustForm.motivo}
                   onChange={(e) => setAdjustForm((p) => ({ ...p, motivo: e.target.value }))}
-                  placeholder="Ex: Chegada de mercadoria NF 4512 / Inventário"
+                  placeholder="Selecione acima ou digite o motivo (ex.: NF 4512)"
                   autoFocus
                 />
               </div>
@@ -2726,8 +3117,31 @@ export default function PdvTerminal() {
               <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '10px 12px', borderRadius: 6, background: 'rgba(224,18,42,0.1)', border: '1px solid rgba(224,18,42,0.35)', fontSize: '0.8rem' }}>
                 <FaShieldAlt style={{ color: 'var(--red)', fontSize: '1.2rem', flexShrink: 0 }} />
                 <span>
-                  Desconto de <strong>{discountPercentActual.toFixed(1)}%</strong> ({formatCurrency(discountValue)}) excede o limite de 5% do operador. Solicite a assinatura do administrador abaixo.
+                  Desconto de <strong>{discountPercentActual.toFixed(1)}%</strong> ({formatCurrency(discountValue)})
+                  {hasItemDiscountAbove5 && discountPercentActual <= 5.01
+                    ? ' possui item acima de 5%'
+                    : ' excede o limite de 5% do operador'}. Solicite a assinatura do administrador abaixo.
                 </span>
+              </div>
+              <div className="form-field" style={{ marginBottom: 0 }}>
+                <label>Motivo do desconto *</label>
+                <ReasonPresets
+                  options={DISCOUNT_REASONS}
+                  value={discountReason}
+                  onSelect={(m) => {
+                    setDiscountReason(m)
+                    setCustomDiscountReason(false)
+                  }}
+                />
+                <input
+                  required
+                  value={discountReason}
+                  onChange={(e) => {
+                    setDiscountReason(e.target.value)
+                    setCustomDiscountReason(true)
+                  }}
+                  placeholder="Selecione acima ou informe a justificativa..."
+                />
               </div>
               <div className="form-field" style={{ marginBottom: 0 }}>
                 <label>E-mail do Administrador (ADMIN) *</label>
@@ -2759,6 +3173,317 @@ export default function PdvTerminal() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL PRÉVIA COMPLETA DO PRODUTO (SOMENTE LEITURA) ==================== */}
+      {(previewLoading || previewProduct) && (
+        <div
+          className="admin-modal-backdrop"
+          style={{ zIndex: 975 }}
+          onClick={() => {
+            setPreviewProduct(null)
+            setPreviewLoading(false)
+          }}
+        >
+          <div className="admin-modal admin-modal-xl panel" onClick={(e) => e.stopPropagation()}>
+            <div className="admin-modal-head">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0 }}>
+                <h2 style={{ margin: 0 }}>{previewProduct?.name || 'Carregando prévia da peça...'}</h2>
+                <span className="admin-badge admin-badge-gray">SOMENTE LEITURA</span>
+                {previewProduct && (
+                  <span
+                    className={`admin-badge ${
+                      previewProduct.disponibilidade === 'DISPONIVEL'
+                        ? 'admin-badge-green'
+                        : previewProduct.disponibilidade === 'ESTOQUE_BAIXO'
+                          ? 'admin-badge-amber'
+                          : previewProduct.disponibilidade === 'INATIVO'
+                            ? 'admin-badge-gray'
+                            : 'admin-badge-red'
+                    }`}
+                  >
+                    {previewProduct.disponibilidade === 'DISPONIVEL'
+                      ? 'DISPONÍVEL'
+                      : previewProduct.disponibilidade === 'ESTOQUE_BAIXO'
+                        ? 'ESTOQUE BAIXO'
+                        : previewProduct.disponibilidade === 'INATIVO'
+                          ? 'INATIVO'
+                          : 'ESGOTADO'}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                className="admin-modal-close"
+                onClick={() => {
+                  setPreviewProduct(null)
+                  setPreviewLoading(false)
+                }}
+              >
+                <FaTimes />
+              </button>
+            </div>
+
+            {previewLoading ? (
+              <div className="skeleton" style={{ height: 320 }} />
+            ) : previewProduct ? (
+              <>
+                {/* Faixa de Resumo Financeiro, Estoque & Localização */}
+                <div className="pdv-preview-kpis">
+                  <div className="pdv-preview-kpi">
+                    <span className="mono">PREÇO DE COMPRA (CUSTO)</span>
+                    <strong className="mono">
+                      {previewProduct.precoCusto != null
+                        ? formatCurrency(Number(previewProduct.precoCusto))
+                        : 'Não informado'}
+                    </strong>
+                  </div>
+                  <div className="pdv-preview-kpi">
+                    <span className="mono">PREÇO DE VENDA</span>
+                    <strong className="mono" style={{ color: '#4ade80' }}>
+                      {formatCurrency(Number(previewProduct.price))}
+                    </strong>
+                    {previewProduct.discountPercent > 0 && (
+                      <small className="mono">
+                        De {formatCurrency(Number(previewProduct.originalPrice))} (-{previewProduct.discountPercent}%)
+                      </small>
+                    )}
+                  </div>
+                  <div className="pdv-preview-kpi">
+                    <span className="mono">MARGEM DE LUCRO</span>
+                    {previewProduct.lucroUnitario != null ? (
+                      <>
+                        <strong
+                          className="mono"
+                          style={{ color: Number(previewProduct.lucroUnitario) >= 0 ? '#4ade80' : '#f87171' }}
+                        >
+                          {Number(previewProduct.margemLucroPercentual || 0).toFixed(1)}% ({formatCurrency(Number(previewProduct.lucroUnitario))})
+                        </strong>
+                        <small className="mono">
+                          Markup: {Number(previewProduct.markupPercentual || 0).toFixed(1)}%
+                        </small>
+                      </>
+                    ) : (
+                      <strong className="mono" style={{ color: 'var(--gray)' }}>—</strong>
+                    )}
+                  </div>
+                  <div className="pdv-preview-kpi">
+                    <span className="mono">ESTOQUE UNIFICADO</span>
+                    <strong
+                      className="mono"
+                      style={{
+                        color:
+                          previewProduct.stock <= 0
+                            ? '#f87171'
+                            : previewProduct.stock <= 5
+                              ? '#fbbf24'
+                              : '#4ade80',
+                      }}
+                    >
+                      {previewProduct.stock} un.
+                    </strong>
+                    <small className="mono">{previewProduct.active ? 'Ativo no catálogo' : 'Inativo'}</small>
+                  </div>
+                </div>
+
+                <div className="pdv-preview-loc-banner mono">
+                  <FaMapMarkerAlt style={{ color: 'var(--red)', flexShrink: 0 }} />
+                  <span>
+                    Localização no Estoque:{' '}
+                    <strong style={{ color: previewProduct.localizacaoEstoque ? '#fff' : 'var(--gray)' }}>
+                      {previewProduct.localizacaoEstoque || 'Não informada (cadastre em Admin > Produtos)'}
+                    </strong>
+                  </span>
+                </div>
+
+                {/* Abas igual ao Cadastro do Produto */}
+                <div className="product-modal-tabs" role="tablist" style={{ marginBottom: 14 }}>
+                  <button
+                    type="button"
+                    role="tab"
+                    className={`product-modal-tab ${previewTab === 'GERAL' ? 'is-active' : ''}`}
+                    onClick={() => setPreviewTab('GERAL')}
+                  >
+                    <FaBoxOpen /> Dados Gerais
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    className={`product-modal-tab ${previewTab === 'FOTOS' ? 'is-active' : ''}`}
+                    onClick={() => setPreviewTab('FOTOS')}
+                  >
+                    <FaImages /> Fotos
+                    <span className="product-tab-count mono">{previewProduct.images?.length || 0}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    className={`product-modal-tab ${previewTab === 'SPECS' ? 'is-active' : ''}`}
+                    onClick={() => setPreviewTab('SPECS')}
+                  >
+                    <FaClipboardList /> Especificações
+                    <span className="product-tab-count mono">{previewProduct.specs?.length || 0}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    className={`product-modal-tab ${previewTab === 'APLICACOES' ? 'is-active' : ''}`}
+                    onClick={() => setPreviewTab('APLICACOES')}
+                  >
+                    <FaCar /> Aplicações
+                    <span className="product-tab-count mono">{previewProduct.compatibilidades?.length || 0}</span>
+                  </button>
+                </div>
+
+                <div style={{ maxHeight: '46vh', overflowY: 'auto', paddingRight: 4 }}>
+                  {previewTab === 'GERAL' && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      <div className="pdv-preview-info-grid">
+                        <div className="pdv-preview-field">
+                          <span className="mono">Fabricante</span>
+                          <strong>{previewProduct.manufacturer || '—'}</strong>
+                        </div>
+                        <div className="pdv-preview-field">
+                          <span className="mono">Categoria</span>
+                          <strong>{previewProduct.categoryName || '—'}</strong>
+                        </div>
+                        <div className="pdv-preview-field">
+                          <span className="mono">SKU / Cód. Interno</span>
+                          <strong className="mono">{previewProduct.sku || '—'}</strong>
+                        </div>
+                        <div className="pdv-preview-field">
+                          <span className="mono">Código de Barras (EAN)</span>
+                          <strong className="mono">{previewProduct.codigoBarras || '—'}</strong>
+                        </div>
+                        <div className="pdv-preview-field">
+                          <span className="mono">NCM</span>
+                          <strong className="mono">{previewProduct.ncm || '—'}</strong>
+                        </div>
+                        <div className="pdv-preview-field">
+                          <span className="mono">Peso &amp; Dimensões</span>
+                          <strong className="mono">
+                            {previewProduct.pesoKg ?? 1} kg · {previewProduct.alturaCm ?? 15}×{previewProduct.larguraCm ?? 20}×{previewProduct.comprimentoCm ?? 25} cm
+                          </strong>
+                        </div>
+                      </div>
+
+                      <div className="pdv-preview-field">
+                        <span className="mono">Descrição do Produto</span>
+                        <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--gray-light, #d4d4d8)', lineHeight: 1.5, whiteSpace: 'pre-line' }}>
+                          {previewProduct.description || 'Nenhuma descrição cadastrada para este produto.'}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {previewTab === 'FOTOS' && (
+                    <div>
+                      {previewProduct.images?.length > 0 ? (
+                        <div className="pdv-preview-gallery">
+                          <div className="pdv-preview-main-img">
+                            <img
+                              src={previewProduct.images[previewActivePhoto] || previewProduct.images[0]}
+                              alt={previewProduct.name}
+                            />
+                          </div>
+                          {previewProduct.images.length > 1 && (
+                            <div className="pdv-preview-thumbs">
+                              {previewProduct.images.map((url, idx) => (
+                                <button
+                                  key={idx}
+                                  type="button"
+                                  className={idx === previewActivePhoto ? 'is-active' : ''}
+                                  onClick={() => setPreviewActivePhoto(idx)}
+                                >
+                                  <img src={url} alt={`Foto ${idx + 1}`} />
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="admin-subtext">Nenhuma foto cadastrada para este produto.</p>
+                      )}
+                    </div>
+                  )}
+
+                  {previewTab === 'SPECS' && (
+                    <div>
+                      {previewProduct.specs?.length > 0 ? (
+                        <div className="pdv-preview-info-grid">
+                          {previewProduct.specs.map((s, idx) => (
+                            <div key={idx} className="pdv-preview-field">
+                              <span className="mono">{s.label}</span>
+                              <strong>{s.value}</strong>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="admin-subtext">Nenhuma especificação técnica cadastrada.</p>
+                      )}
+                    </div>
+                  )}
+
+                  {previewTab === 'APLICACOES' && (
+                    <div>
+                      {previewProduct.compatibilidades?.length > 0 ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                          {previewProduct.compatibilidades.map((c, idx) => (
+                            <div key={idx} className="pdv-pay-row">
+                              <div>
+                                <strong style={{ fontSize: '0.86rem', color: '#fff' }}>
+                                  {c.montadora} {c.modelo}
+                                </strong>
+                                <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)', marginTop: 2 }}>
+                                  Ano: {c.anoInicio}{c.anoFim ? ` até ${c.anoFim}` : ' em diante'}
+                                  {c.motorizacao ? ` · Motor: ${c.motorizacao}` : ''}
+                                  {c.versao ? ` · Versão: ${c.versao}` : ''}
+                                </div>
+                                {c.observacoesTecnicas && (
+                                  <div style={{ fontSize: '0.74rem', color: '#fbbf24', marginTop: 2 }}>
+                                    Obs: {c.observacoesTecnicas}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="admin-subtext">Aplicação universal ou sem veículos específicos cadastrados.</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="admin-modal-footer">
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => setPreviewProduct(null)}
+                  >
+                    Fechar [ESC]
+                  </button>
+                  {sessao && previewProduct.active && previewProduct.stock > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => {
+                        const added = addProductToCart(previewProduct)
+                        if (added) {
+                          toast.success(`+1 ${previewProduct.name} na venda`)
+                          setPreviewProduct(null)
+                          setStockModalOpen(false)
+                        }
+                      }}
+                    >
+                      <FaPlus /> Lançar na Venda (+1)
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : null}
           </div>
         </div>
       )}

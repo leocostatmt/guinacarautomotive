@@ -74,3 +74,37 @@ export async function adminUpload(path, files) {
   }
   return data
 }
+
+export async function adminDownload(path, { params, fallbackFilename = 'exportacao.xlsx' } = {}) {
+  const token = localStorage.getItem('token')
+  const headers = {}
+  if (token) headers.Authorization = `Bearer ${token}`
+
+  const response = await fetch(`${API_BASE}${path}${buildQuery(params)}`, {
+    method: 'GET',
+    headers,
+  })
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => null)
+    throw new ApiError(
+      data?.message || `Erro ${response.status} ao gerar exportação.`,
+      response.status
+    )
+  }
+
+  const blob = await response.blob()
+  const disposition = response.headers.get('content-disposition') || ''
+  const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i)
+  const filename = match?.[1] ? decodeURIComponent(match[1].trim()) : fallbackFilename
+
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return filename
+}

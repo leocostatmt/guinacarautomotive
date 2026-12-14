@@ -318,7 +318,8 @@ public class AdminPedidoService {
                         item.getNome(),
                         item.getImagem(),
                         item.getQuantidade(),
-                        item.getPrecoUnitario()
+                        item.getPrecoUnitario(),
+                        item.getDescontoItem()
                 ))
                 .toList();
 

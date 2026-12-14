@@ -17,6 +17,8 @@ public record PdvProdutoResponse(
         String promoBadge,
         Integer stock,
         String image,
+        BigDecimal precoCusto,
+        String localizacaoEstoque,
         boolean exactMatch
 ) {
 }

@@ -42,6 +42,7 @@ public interface ProdutoRepository extends JpaRepository<Produto, Long>, JpaSpec
                   OR LOWER(p.manufacturer) LIKE LOWER(CONCAT('%', :termo, '%'))
                   OR LOWER(COALESCE(p.sku, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
                   OR LOWER(COALESCE(p.codigoBarras, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(COALESCE(p.localizacaoEstoque, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
                   OR LOWER(p.slug) LIKE LOWER(CONCAT('%', :termo, '%'))
               )
             ORDER BY p.name ASC
@@ -61,6 +62,7 @@ public interface ProdutoRepository extends JpaRepository<Produto, Long>, JpaSpec
                   OR LOWER(COALESCE(p.sku, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
                   OR LOWER(COALESCE(p.codigoBarras, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
                   OR LOWER(COALESCE(p.ncm, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(COALESCE(p.localizacaoEstoque, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
                   OR LOWER(p.slug) LIKE LOWER(CONCAT('%', :termo, '%'))
                   OR LOWER(COALESCE(mod.nome, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
                   OR LOWER(COALESCE(mont.name, '')) LIKE LOWER(CONCAT('%', :termo, '%'))

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import toast from 'react-hot-toast'
 import { FaPlus, FaEdit, FaTimes, FaToggleOn, FaToggleOff, FaTrash, FaExclamationTriangle } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
+import AdminExportButtons from '../../components/AdminExportButtons'
 import { useAuth } from '../../context/AuthContext'
 import { adminFetch } from '../../services/adminApi'
 
@@ -199,9 +200,12 @@ export default function AdminUsers({ mode = 'CLIENTES' }) {
           : 'Consulte, cadastre, edite dados e gerencie o status dos clientes da GuinaCar.'
       }
       actions={
-        <button type="button" className="btn btn-primary" onClick={openCreateModal}>
-          <FaPlus /> {isStaff ? 'Novo Funcionário' : 'Novo Cliente'}
-        </button>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {isCurrentAdmin && <AdminExportButtons modulo={isStaff ? 'funcionarios' : 'clientes'} />}
+          <button type="button" className="btn btn-primary" onClick={openCreateModal}>
+            <FaPlus /> {isStaff ? 'Novo Funcionário' : 'Novo Cliente'}
+          </button>
+        </div>
       }
     >
       <div className="admin-toolbar panel">

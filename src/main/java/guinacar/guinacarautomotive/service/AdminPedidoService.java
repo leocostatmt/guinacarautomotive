@@ -14,18 +14,25 @@ import guinacar.guinacarautomotive.model.ItemPedido;
 import guinacar.guinacarautomotive.model.Pedido;
 import guinacar.guinacarautomotive.model.StatusPagamento;
 import guinacar.guinacarautomotive.model.StatusPedido;
+import guinacar.guinacarautomotive.model.Usuario;
 import guinacar.guinacarautomotive.repository.PedidoRepository;
 import guinacar.guinacarautomotive.repository.ProdutoRepository;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
@@ -84,8 +91,56 @@ public class AdminPedidoService {
         int tamanhoSeguro = Math.min(Math.max(size, 1), 100);
         Pageable pageable = PageRequest.of(paginaSegura, tamanhoSeguro, Sort.by("criadoEm").descending());
 
-        String termo = busca != null ? busca.trim() : null;
-        Page<Pedido> resultado = pedidoRepository.buscarAdmin(status, canal, apenasEnvios, termo, pageable);
+        final StatusPedido statusFinal = status;
+        final CanalVenda canalFinal = canal;
+        final String termo = busca != null ? busca.trim() : "";
+
+        Specification<Pedido> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            if (statusFinal != null) {
+                predicates.add(cb.equal(root.get("status"), statusFinal));
+            }
+
+            if (canalFinal != null) {
+                if (canalFinal == CanalVenda.BALCAO) {
+                    predicates.add(cb.equal(root.get("canalVenda"), CanalVenda.BALCAO));
+                } else {
+                    predicates.add(cb.or(
+                            cb.isNull(root.get("canalVenda")),
+                            cb.notEqual(root.get("canalVenda"), CanalVenda.BALCAO)
+                    ));
+                }
+            }
+
+            if (apenasEnvios) {
+                predicates.add(root.get("status").in(StatusPedido.CONFIRMADO, StatusPedido.EM_SEPARACAO));
+            }
+
+            if (!termo.isEmpty()) {
+                Join<Pedido, Usuario> u = root.join("usuario", JoinType.LEFT);
+                String like = "%" + termo.toLowerCase(Locale.ROOT) + "%";
+                List<Predicate> orPreds = new ArrayList<>();
+                orPreds.add(cb.like(cb.lower(cb.coalesce(u.get("nome"), "")), like));
+                orPreds.add(cb.like(cb.lower(cb.coalesce(u.get("email"), "")), like));
+                orPreds.add(cb.like(cb.lower(cb.coalesce(root.get("clienteNomeAvulso"), "")), like));
+                orPreds.add(cb.like(cb.lower(cb.coalesce(root.get("numeroCupomFiscal"), "")), like));
+                orPreds.add(cb.like(cb.lower(cb.coalesce(root.get("destinatario"), "")), like));
+                orPreds.add(cb.like(cb.lower(cb.coalesce(root.get("codigoRastreio"), "")), like));
+                String digitos = termo.replaceAll("\\D", "");
+                if (!digitos.isEmpty()) {
+                    try {
+                        orPreds.add(cb.equal(root.get("id"), Long.parseLong(digitos)));
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+                predicates.add(cb.or(orPreds.toArray(new Predicate[0])));
+            }
+
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        Page<Pedido> resultado = pedidoRepository.findAll(spec, pageable);
 
         return new PageResponse<>(
                 resultado.getContent().stream().map(this::toResponse).toList(),
@@ -311,7 +366,7 @@ public class AdminPedidoService {
     }
 
     public AdminPedidoResponse toResponse(Pedido pedido) {
-        List<ItemPedidoResponse> itens = pedido.getItens().stream()
+        List<ItemPedidoResponse> itens = (pedido.getItens() != null ? pedido.getItens() : List.<ItemPedido>of()).stream()
                 .map(item -> new ItemPedidoResponse(
                         item.getId(),
                         item.getProdutoSlug(),
@@ -359,16 +414,16 @@ public class AdminPedidoService {
 
         String clienteNomeExibicao = pedido.getClienteNomeAvulso() != null && !pedido.getClienteNomeAvulso().isBlank()
                 ? pedido.getClienteNomeAvulso()
-                : pedido.getUsuario().getNome();
+                : (pedido.getUsuario() != null ? pedido.getUsuario().getNome() : "Cliente");
 
         return new AdminPedidoResponse(
                 pedido.getId(),
-                pedido.getUsuario().getId(),
+                pedido.getUsuario() != null ? pedido.getUsuario().getId() : null,
                 clienteNomeExibicao,
-                pedido.getUsuario().getEmail(),
-                pedido.getUsuario().getTelefone(),
-                pedido.getStatus().name(),
-                pedido.getCanalVenda().name(),
+                pedido.getUsuario() != null ? pedido.getUsuario().getEmail() : null,
+                pedido.getUsuario() != null ? pedido.getUsuario().getTelefone() : null,
+                pedido.getStatus() != null ? pedido.getStatus().name() : StatusPedido.AGUARDANDO_PAGAMENTO.name(),
+                pedido.getCanalVenda() != null ? pedido.getCanalVenda().name() : CanalVenda.ONLINE.name(),
                 pedido.getVendedor() != null ? pedido.getVendedor().getNome() : null,
                 pedido.getNumeroCupomFiscal(),
                 pedido.getDetalhesPagamentoPdv(),

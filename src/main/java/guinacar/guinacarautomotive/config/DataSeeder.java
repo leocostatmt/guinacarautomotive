@@ -112,7 +112,28 @@ public class DataSeeder implements CommandLineRunner {
 
             stmt.execute("UPDATE pedidos SET canal_venda = 'ONLINE' WHERE canal_venda IS NULL");
 
-            log.info("Constraints de enum (usuarios / pedidos status, pagamento, canal_venda) sincronizadas.");
+            // Garante colunas adicionadas em tabelas já populadas (PostgreSQL rejeita ADD COLUMN NOT NULL sem DEFAULT via ddl-auto=update)
+            stmt.execute("ALTER TABLE IF EXISTS promocoes ADD COLUMN IF NOT EXISTS exclusiva_clube boolean NOT NULL DEFAULT false");
+            stmt.execute("ALTER TABLE IF EXISTS promocoes ADD COLUMN IF NOT EXISTS mensagem_email varchar(1000)");
+            stmt.execute("ALTER TABLE IF EXISTS promocoes ADD COLUMN IF NOT EXISTS email_enviado_em timestamp");
+            stmt.execute("ALTER TABLE IF EXISTS promocoes ADD COLUMN IF NOT EXISTS total_emails_enviados integer DEFAULT 0");
+            stmt.execute("UPDATE promocoes SET exclusiva_clube = false WHERE exclusiva_clube IS NULL");
+            stmt.execute("UPDATE promocoes SET total_emails_enviados = 0 WHERE total_emails_enviados IS NULL");
+
+            stmt.execute("ALTER TABLE IF EXISTS cupons ADD COLUMN IF NOT EXISTS exclusivo_clube boolean NOT NULL DEFAULT false");
+            stmt.execute("UPDATE cupons SET exclusivo_clube = false WHERE exclusivo_clube IS NULL");
+
+            stmt.execute("ALTER TABLE IF EXISTS produtos ADD COLUMN IF NOT EXISTS cest varchar(10)");
+            stmt.execute("ALTER TABLE IF EXISTS produtos ADD COLUMN IF NOT EXISTS cfop varchar(6) DEFAULT '5102'");
+            stmt.execute("ALTER TABLE IF EXISTS produtos ADD COLUMN IF NOT EXISTS csosn varchar(6) DEFAULT '102'");
+            stmt.execute("ALTER TABLE IF EXISTS produtos ADD COLUMN IF NOT EXISTS origem varchar(2) DEFAULT '0'");
+            stmt.execute("ALTER TABLE IF EXISTS produtos ADD COLUMN IF NOT EXISTS unidade_comercial varchar(10) DEFAULT 'UN'");
+            stmt.execute("ALTER TABLE IF EXISTS produtos ADD COLUMN IF NOT EXISTS localizacao_estoque varchar(80)");
+
+            stmt.execute("ALTER TABLE IF EXISTS itens_pedido ADD COLUMN IF NOT EXISTS desconto_item numeric(12,2) DEFAULT 0");
+            stmt.execute("UPDATE itens_pedido SET desconto_item = 0 WHERE desconto_item IS NULL");
+
+            log.info("Constraints de enum e colunas incrementais de schema sincronizadas com sucesso.");
         } catch (Exception e) {
             log.warn("Não foi possível atualizar constraints de enum automaticamente: {}", e.getMessage());
         }

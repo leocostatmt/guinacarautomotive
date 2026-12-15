@@ -4,10 +4,10 @@ import guinacar.guinacarautomotive.model.CanalVenda;
 import guinacar.guinacarautomotive.model.Pedido;
 import guinacar.guinacarautomotive.model.StatusPagamento;
 import guinacar.guinacarautomotive.model.StatusPedido;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -17,7 +17,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
-public interface PedidoRepository extends JpaRepository<Pedido, Long> {
+public interface PedidoRepository extends JpaRepository<Pedido, Long>, JpaSpecificationExecutor<Pedido> {
 
     @EntityGraph(attributePaths = "itens")
     List<Pedido> findByUsuarioIdOrderByCriadoEmDesc(Long usuarioId);
@@ -63,14 +63,14 @@ public interface PedidoRepository extends JpaRepository<Pedido, Long> {
     @Query("""
             SELECT COALESCE(SUM(p.total), 0) FROM Pedido p
             WHERE p.status NOT IN (guinacar.guinacarautomotive.model.StatusPedido.CANCELADO, guinacar.guinacarautomotive.model.StatusPedido.DEVOLVIDO)
-              AND (p.canalVenda = :canal OR (:canal = guinacar.guinacarautomotive.model.CanalVenda.ONLINE AND p.canalVenda IS NULL))
+              AND p.canalVenda = :canal
             """)
     BigDecimal somarFaturamentoPorCanal(@Param("canal") CanalVenda canal);
 
     @Query("""
             SELECT COALESCE(SUM(p.total), 0) FROM Pedido p
             WHERE p.status NOT IN (guinacar.guinacarautomotive.model.StatusPedido.CANCELADO, guinacar.guinacarautomotive.model.StatusPedido.DEVOLVIDO)
-              AND (p.canalVenda = :canal OR (:canal = guinacar.guinacarautomotive.model.CanalVenda.ONLINE AND p.canalVenda IS NULL))
+              AND p.canalVenda = :canal
               AND p.criadoEm >= :inicio AND p.criadoEm <= :fim
             """)
     BigDecimal somarFaturamentoPorCanalPeriodo(
@@ -111,36 +111,6 @@ public interface PedidoRepository extends JpaRepository<Pedido, Long> {
 
     @EntityGraph(attributePaths = {"itens", "usuario"})
     List<Pedido> findTop6ByOrderByCriadoEmDesc();
-
-    @EntityGraph(attributePaths = {"itens", "usuario", "vendedor"})
-    @Query("""
-            SELECT p FROM Pedido p
-            JOIN p.usuario u
-            WHERE (:status IS NULL OR p.status = :status)
-              AND (
-                  :canal IS NULL
-                  OR (:canal = guinacar.guinacarautomotive.model.CanalVenda.BALCAO AND p.canalVenda = guinacar.guinacarautomotive.model.CanalVenda.BALCAO)
-                  OR (:canal <> guinacar.guinacarautomotive.model.CanalVenda.BALCAO AND (p.canalVenda IS NULL OR p.canalVenda <> guinacar.guinacarautomotive.model.CanalVenda.BALCAO))
-              )
-              AND (:apenasEnvios IS FALSE OR p.status IN (guinacar.guinacarautomotive.model.StatusPedido.CONFIRMADO, guinacar.guinacarautomotive.model.StatusPedido.EM_SEPARACAO))
-              AND (
-                  :busca IS NULL OR :busca = ''
-                  OR CAST(p.id AS string) LIKE CONCAT('%', :busca, '%')
-                  OR LOWER(u.nome) LIKE LOWER(CONCAT('%', :busca, '%'))
-                  OR LOWER(u.email) LIKE LOWER(CONCAT('%', :busca, '%'))
-                  OR LOWER(COALESCE(p.clienteNomeAvulso, '')) LIKE LOWER(CONCAT('%', :busca, '%'))
-                  OR LOWER(COALESCE(p.numeroCupomFiscal, '')) LIKE LOWER(CONCAT('%', :busca, '%'))
-                  OR LOWER(COALESCE(p.destinatario, '')) LIKE LOWER(CONCAT('%', :busca, '%'))
-                  OR LOWER(COALESCE(p.codigoRastreio, '')) LIKE LOWER(CONCAT('%', :busca, '%'))
-              )
-            """)
-    Page<Pedido> buscarAdmin(
-            @Param("status") StatusPedido status,
-            @Param("canal") CanalVenda canal,
-            @Param("apenasEnvios") boolean apenasEnvios,
-            @Param("busca") String busca,
-            Pageable pageable
-    );
 
     @Query("SELECT COALESCE(SUM(p.total), 0) FROM Pedido p WHERE p.status NOT IN (guinacar.guinacarautomotive.model.StatusPedido.CANCELADO, guinacar.guinacarautomotive.model.StatusPedido.DEVOLVIDO)")
     BigDecimal somarFaturamentoTotal();

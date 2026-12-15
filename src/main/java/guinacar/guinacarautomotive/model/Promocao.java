@@ -48,8 +48,8 @@ public class Promocao {
     @Column(nullable = false)
     private boolean ativa = true;
 
-    @Column(name = "exclusiva_clube", nullable = false)
-    private boolean exclusivaClube = false;
+    @Column(name = "exclusiva_clube", columnDefinition = "boolean default false")
+    private Boolean exclusivaClube = Boolean.FALSE;
 
     @Column(name = "mensagem_email", length = 1000)
     private String mensagemEmail;
@@ -102,7 +102,7 @@ public class Promocao {
     public void setDataFim(LocalDateTime dataFim) { this.dataFim = dataFim; }
     public boolean isAtiva() { return ativa; }
     public void setAtiva(boolean ativa) { this.ativa = ativa; }
-    public boolean isExclusivaClube() { return exclusivaClube; }
+    public boolean isExclusivaClube() { return Boolean.TRUE.equals(exclusivaClube); }
     public void setExclusivaClube(boolean exclusivaClube) { this.exclusivaClube = exclusivaClube; }
     public String getMensagemEmail() { return mensagemEmail; }
     public void setMensagemEmail(String mensagemEmail) { this.mensagemEmail = mensagemEmail; }

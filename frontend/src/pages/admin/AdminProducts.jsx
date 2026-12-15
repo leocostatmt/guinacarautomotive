@@ -46,7 +46,7 @@ const YEAR_OPTIONS = Array.from(
   (_, idx) => CURRENT_YEAR + 1 - idx
 )
 
-const MARGIN_PRESETS = [25, 35, 40, 50, 60]
+const MARGIN_PRESETS = [30, 40, 50, 60, 80, 100]
 
 function round2(val) {
   return Math.round((Number(val) + Number.EPSILON) * 100) / 100
@@ -69,19 +69,19 @@ function sanitizeMaxTwoDecimals(raw) {
   return str
 }
 
-function calcMarginFromCostAndPrice(costRaw, priceRaw) {
+function calcMarkupFromCostAndPrice(costRaw, priceRaw) {
   const custo = Number(costRaw)
   const venda = Number(priceRaw)
   if (!Number.isFinite(custo) || !Number.isFinite(venda) || custo <= 0 || venda <= 0) return ''
-  const margem = ((venda - custo) / venda) * 100
-  return formatCleanPercent(margem)
+  const markup = ((venda - custo) / custo) * 100
+  return formatCleanPercent(markup)
 }
 
-function calcPriceFromCostAndMargin(costRaw, marginRaw) {
+function calcPriceFromCostAndMarkup(costRaw, markupRaw) {
   const custo = Number(costRaw)
-  const margem = Number(marginRaw)
-  if (!Number.isFinite(custo) || !Number.isFinite(margem) || custo <= 0 || margem <= 0 || margem >= 99) return ''
-  return round2(custo / (1 - margem / 100)).toFixed(2)
+  const markup = Number(markupRaw)
+  if (!Number.isFinite(custo) || !Number.isFinite(markup) || custo <= 0 || markup < 0 || markup > 10000) return ''
+  return round2(custo * (1 + markup / 100)).toFixed(2)
 }
 
 const EMPTY_PRODUCT = {
@@ -296,7 +296,7 @@ export default function AdminProducts() {
       origem: prod.origem || '0',
       unidadeComercial: prod.unidadeComercial || 'UN',
       precoCusto: prod.precoCusto != null ? round2(prod.precoCusto).toFixed(2) : '',
-      margemLucro: calcMarginFromCostAndPrice(prod.precoCusto, prod.originalPrice ?? prod.price),
+      margemLucro: calcMarkupFromCostAndPrice(prod.precoCusto, prod.originalPrice ?? prod.price),
       localizacaoEstoque: prod.localizacaoEstoque || '',
       categoryId: prod.category?.id || '',
       fornecedorId: prod.fornecedor?.id ? String(prod.fornecedor.id) : '',
@@ -333,12 +333,12 @@ export default function AdminProducts() {
       if (!Number.isFinite(custo) || custo <= 0) {
         return next
       }
-      const margem = Number(prev.margemLucro)
+      const markup = Number(prev.margemLucro)
       const venda = Number(prev.price)
-      if (Number.isFinite(margem) && margem > 0 && margem < 99 && (!Number.isFinite(venda) || venda <= 0)) {
-        next.price = calcPriceFromCostAndMargin(custo, margem)
+      if (prev.margemLucro !== '' && Number.isFinite(markup) && markup >= 0 && (!Number.isFinite(venda) || venda <= 0)) {
+        next.price = calcPriceFromCostAndMarkup(custo, markup)
       } else if (Number.isFinite(venda) && venda > 0) {
-        next.margemLucro = calcMarginFromCostAndPrice(custo, venda)
+        next.margemLucro = calcMarkupFromCostAndPrice(custo, venda)
       }
       return next
     })
@@ -351,7 +351,7 @@ export default function AdminProducts() {
       const custo = Number(prev.precoCusto)
       const venda = Number(cleanPrice)
       if (Number.isFinite(custo) && custo > 0 && Number.isFinite(venda) && venda > 0) {
-        next.margemLucro = calcMarginFromCostAndPrice(custo, venda)
+        next.margemLucro = calcMarkupFromCostAndPrice(custo, venda)
       } else if (!cleanPrice) {
         next.margemLucro = ''
       }
@@ -364,9 +364,9 @@ export default function AdminProducts() {
     setForm((prev) => {
       const next = { ...prev, margemLucro: cleanMargin }
       const custo = Number(prev.precoCusto)
-      const margem = Number(cleanMargin)
-      if (Number.isFinite(custo) && custo > 0 && Number.isFinite(margem) && margem > 0 && margem < 99) {
-        next.price = calcPriceFromCostAndMargin(custo, margem)
+      const markup = Number(cleanMargin)
+      if (Number.isFinite(custo) && custo > 0 && cleanMargin !== '' && Number.isFinite(markup) && markup >= 0) {
+        next.price = calcPriceFromCostAndMarkup(custo, markup)
       }
       return next
     })
@@ -377,7 +377,7 @@ export default function AdminProducts() {
       const next = { ...prev, margemLucro: String(pct) }
       const custo = Number(prev.precoCusto)
       if (Number.isFinite(custo) && custo > 0) {
-        next.price = calcPriceFromCostAndMargin(custo, pct)
+        next.price = calcPriceFromCostAndMarkup(custo, pct)
       }
       return next
     })
@@ -1353,8 +1353,8 @@ export default function AdminProducts() {
                   {/* SEÇÃO 1: PRECIFICAÇÃO, MARGEM AUTOMÁTICA & ESTOQUE */}
                   <div className="admin-form-full prod-section-card is-pricing">
                     <div className="prod-section-head">
-                      <strong>Precificação, Margem de Lucro &amp; Estoque</strong>
-                      <span>Preencha Custo + Margem (%) para calcular a Venda, ou Custo + Venda para calcular a Margem</span>
+                      <strong>Precificação, Markup &amp; Estoque</strong>
+                      <span>Preencha Custo + Markup (%) para somar sobre o custo, ou Custo + Venda para calcular o %</span>
                     </div>
 
                     <div className="prod-grid-3">
@@ -1378,23 +1378,23 @@ export default function AdminProducts() {
                       </div>
 
                       <div className="form-field">
-                        <label htmlFor="p-margem">Margem de Lucro (%)</label>
+                        <label htmlFor="p-margem">Markup s/ Custo (%)</label>
                         <input
                           id="p-margem"
                           type="number"
                           step="0.01"
                           min="0"
-                          max="98.99"
+                          max="10000"
                           className="mono"
                           value={form.margemLucro}
                           onChange={(e) => handleMarginChange(e.target.value)}
                           onBlur={() => {
                             if (form.margemLucro !== '' && Number.isFinite(Number(form.margemLucro))) {
-                              const clamped = Math.min(98.99, Math.max(-999, Number(form.margemLucro)))
+                              const clamped = Math.min(10000, Math.max(-100, Number(form.margemLucro)))
                               setForm((p) => ({ ...p, margemLucro: formatCleanPercent(clamped) }))
                             }
                           }}
-                          placeholder="Ex: 40"
+                          placeholder="Ex: 60"
                         />
                         <div className="prod-margin-chips mono">
                           {MARGIN_PRESETS.map((pct) => (
@@ -1403,9 +1403,9 @@ export default function AdminProducts() {
                               type="button"
                               className={`prod-margin-chip ${Number(form.margemLucro) === pct ? 'is-active' : ''}`}
                               onClick={() => applyMarginPreset(pct)}
-                              title={`Aplicar ${pct}% de margem sobre a venda`}
+                              title={`Aplicar +${pct}% sobre o preço de custo`}
                             >
-                              {pct}%
+                              +{pct}%
                             </button>
                           ))}
                         </div>
@@ -1445,8 +1445,8 @@ export default function AdminProducts() {
                           style={{ color: lucro >= 0 ? '#4ade80' : '#f87171' }}
                         >
                           <span>Lucro unitário: <strong>{formatCurrency(lucro)}</strong></span>
-                          <span>Margem s/ venda: <strong>{formatCleanPercent(margem)}%</strong></span>
                           <span>Markup s/ custo: <strong>{formatCleanPercent(markup)}%</strong></span>
+                          <span>Margem real s/ venda: <strong>{formatCleanPercent(margem)}%</strong></span>
                         </div>
                       )
                     })()}

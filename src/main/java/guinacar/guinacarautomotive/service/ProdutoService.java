@@ -168,7 +168,7 @@ public class ProdutoService {
     @Transactional(readOnly = true)
     public PageResponse<ProdutoDTO> listar(String busca, Long categoriaId, String montadora,
             int page, int size, String ordenar) {
-        Specification<Produto> spec = Specification.where(ProdutoSpecifications.ativos());
+        Specification<Produto> spec = ProdutoSpecifications.ativos();
 
         if (busca != null && !busca.isBlank()) {
             spec = spec.and(ProdutoSpecifications.comBusca(busca));
@@ -465,10 +465,6 @@ public class ProdutoService {
 
     private ProdutoDTO toDTO(Produto p) {
         return toDTO(p, promocaoService.resolverPromocoesAtivas(), Map.of());
-    }
-
-    private ProdutoDTO toDTO(Produto p, Map<Long, PromocaoService.PromocaoAplicada> promosAtivas) {
-        return toDTO(p, promosAtivas, Map.of());
     }
 
     private ProdutoDTO toDTO(Produto p,

@@ -352,3 +352,67 @@ export function buildQuoteWhatsAppUrl(quote) {
   const text = encodeURIComponent(lines.join('\n'))
   return phone ? `https://wa.me/${phone}?text=${text}` : `https://wa.me/?text=${text}`
 }
+
+export function printReducaoZReport(dia) {
+  if (!dia) return
+  const dif = Number(dia.totalDiferencaCaixas || 0)
+  const difLabel =
+    dif === 0 ? 'BATEU EXATO' : dif > 0 ? `SOBRA (+${formatCurrency(dif)})` : `FALTA (${formatCurrency(dif)})`
+  const dataBr = dia.dataOperacional
+    ? String(dia.dataOperacional).split('-').reverse().join('/')
+    : new Date().toLocaleDateString('pt-BR')
+
+  const html = `<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>Redução Z ${escapeHtml(dia.codigoReducao || dataBr)}</title>
+  <style>
+    @page { size: 80mm auto; margin: 3mm; }
+    body { font-family: 'Courier New', monospace; width: 74mm; margin: 0 auto; font-size: 11px; color: #000; }
+    .center { text-align: center; }
+    .right { text-align: right; }
+    .bold { font-weight: 700; }
+    .hr { border-top: 1px dashed #000; margin: 7px 0; }
+    table { width: 100%; border-collapse: collapse; }
+    td { padding: 2px 0; }
+  </style>
+</head>
+<body>
+  <div class="center bold" style="font-size:13px;">GUINACAR AUTOPEÇAS</div>
+  <div class="center bold">REDUÇÃO Z / ENCERRAMENTO DIÁRIO PDV</div>
+  <div class="center">${escapeHtml(dia.codigoReducao || 'EM ANDAMENTO')} · DATA: ${dataBr}</div>
+  <div class="hr"></div>
+  <div><strong>Abertura do Dia:</strong> ${fmtDate(dia.abertoEm)} (${escapeHtml(dia.abertoPorNome || '—')})</div>
+  <div><strong>Redução Z:</strong> ${fmtDate(dia.reduzidoEm)} (${escapeHtml(dia.reduzidoPorNome || '—')})</div>
+  <div><strong>Caixas no Dia:</strong> ${Number(dia.caixasFechadosNoDia || 0)} fechado(s)</div>
+  <div class="hr"></div>
+  <table>
+    <tr><td>Qtd. Vendas Concluídas</td><td class="right bold">${dia.quantidadeVendas || 0}</td></tr>
+    <tr><td>Cancelamentos / Devoluções</td><td class="right">${dia.quantidadeCancelamentos || 0} / ${dia.quantidadeDevolucoes || 0}</td></tr>
+    <tr><td>Notas Fiscais Emitidas</td><td class="right">${dia.quantidadeNotasEmitidas || 0}</td></tr>
+    <tr><td>Total Bruto</td><td class="right">${formatCurrency(Number(dia.totalVendasBruto || 0))}</td></tr>
+    <tr><td>(-) Descontos</td><td class="right">- ${formatCurrency(Number(dia.totalDescontos || 0))}</td></tr>
+    <tr class="bold"><td>TOTAL LÍQUIDO DO DIA</td><td class="right">${formatCurrency(Number(dia.totalLiquido || 0))}</td></tr>
+  </table>
+  <div class="hr"></div>
+  <table>
+    <tr><td>Dinheiro</td><td class="right">${formatCurrency(Number(dia.totalDinheiro || 0))}</td></tr>
+    <tr><td>PIX</td><td class="right">${formatCurrency(Number(dia.totalPix || 0))}</td></tr>
+    <tr><td>Cartão Débito</td><td class="right">${formatCurrency(Number(dia.totalDebito || 0))}</td></tr>
+    <tr><td>Cartão Crédito</td><td class="right">${formatCurrency(Number(dia.totalCredito || 0))}</td></tr>
+  </table>
+  <div class="hr"></div>
+  <table>
+    <tr><td>(+) Suprimentos</td><td class="right">${formatCurrency(Number(dia.totalSuprimentos || 0))}</td></tr>
+    <tr><td>(-) Sangrias</td><td class="right">${formatCurrency(Number(dia.totalSangrias || 0))}</td></tr>
+    <tr class="bold"><td>Consistência Gavetas</td><td class="right">${difLabel}</td></tr>
+  </table>
+  ${dia.observacaoReducao ? `<div class="hr"></div><div><strong>Obs:</strong> ${escapeHtml(dia.observacaoReducao)}</div>` : ''}
+  <div class="hr"></div>
+  <div class="center" style="margin-top:20px;">_______________________________<br/>Responsável pelo Fechamento</div>
+  <script>window.onload = function(){ window.print(); }</script>
+</body>
+</html>`
+  dispatchThermalHtml(html, 'Permita pop-ups no navegador para imprimir a Redução Z.')
+}

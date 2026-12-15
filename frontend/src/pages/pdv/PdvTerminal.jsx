@@ -47,9 +47,10 @@ import {
   FaShoppingCart,
 } from 'react-icons/fa'
 import { useAuth } from '../../context/AuthContext'
+import LiveClock from '../../components/LiveClock'
 import { adminFetch } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
-import { printPdvReceipt, printCashCloseReport, printPdvQuote, buildQuoteWhatsAppUrl } from '../../utils/pdvReceipt'
+import { printPdvReceipt, printCashCloseReport, printPdvQuote, printReducaoZReport, buildQuoteWhatsAppUrl } from '../../utils/pdvReceipt'
 import { isPdvSoundEnabled, setPdvSoundEnabled, playBeepSuccess, playBeepError, playBeepCash } from '../../utils/pdvSound'
 import './PdvTerminal.css'
 
@@ -177,6 +178,10 @@ export default function PdvTerminal() {
   const [loadingCaixa, setLoadingCaixa] = useState(true)
   const [sessao, setSessao] = useState(null)
   const [historicoCaixas, setHistoricoCaixas] = useState([])
+  const [rotinaDia, setRotinaDia] = useState(null)
+  const [obsDia, setObsDia] = useState('')
+  const [obsReducao, setObsReducao] = useState('')
+  const [processandoRotina, setProcessandoRotina] = useState(false)
 
   // Abertura de caixa
   const [saldoInicial, setSaldoInicial] = useState('200.00')
@@ -309,18 +314,69 @@ export default function PdvTerminal() {
   const loadCaixaAtual = useCallback(async () => {
     setLoadingCaixa(true)
     try {
-      const [atual, hist] = await Promise.all([
+      const [atual, hist, rotina] = await Promise.all([
         adminFetch('/api/pdv/caixa/atual'),
         adminFetch('/api/pdv/caixa/historico'),
+        adminFetch('/api/pdv/rotina/hoje').catch(() => null),
       ])
       setSessao(atual?.aberto ? atual.sessao : null)
       setHistoricoCaixas(Array.isArray(hist) ? hist : [])
+      if (rotina) setRotinaDia(rotina)
     } catch (err) {
       toast.error(err.message || 'Erro ao carregar estado do caixa')
     } finally {
       setLoadingCaixa(false)
     }
   }, [])
+
+  const handleAbrirDiaPdv = async (e) => {
+    if (e) e.preventDefault()
+    setProcessandoRotina(true)
+    try {
+      const dia = await adminFetch('/api/pdv/rotina/abrir-dia', {
+        method: 'POST',
+        body: { observacao: obsDia.trim() || null },
+      })
+      setRotinaDia(dia)
+      setObsDia('')
+      playBeepCash()
+      toast.success('Dia Operacional do PDV aberto! Agora registre a Entrada de Operador.')
+    } catch (err) {
+      toast.error(err.message || 'Erro ao abrir Dia Operacional do PDV')
+    } finally {
+      setProcessandoRotina(false)
+    }
+  }
+
+  const handleExecutarReducaoZ = async (dataAlvo = null) => {
+    const labelData = dataAlvo ? String(dataAlvo).split('-').reverse().join('/') : 'hoje'
+    if (
+      !window.confirm(
+        `Confirma executar a Redução Z (encerramento definitivo do dia ${labelData})? Após a Redução Z não será possível abrir novos caixas nesta data.`
+      )
+    ) {
+      return
+    }
+    setProcessandoRotina(true)
+    try {
+      const dia = await adminFetch('/api/pdv/rotina/reduzir-dia', {
+        method: 'POST',
+        body: {
+          data: dataAlvo || null,
+          observacao: obsReducao.trim() || null,
+        },
+      })
+      playBeepCash()
+      toast.success(`Redução Z ${dia.codigoReducao} concluída com sucesso!`)
+      printReducaoZReport(dia)
+      setObsReducao('')
+      loadCaixaAtual()
+    } catch (err) {
+      toast.error(err.message || 'Não foi possível executar a Redução Z')
+    } finally {
+      setProcessandoRotina(false)
+    }
+  }
 
   const loadPickups = useCallback(async (q = '') => {
     setLoadingPickups(true)
@@ -1359,6 +1415,8 @@ export default function PdvTerminal() {
           <span className="mono" style={{ fontSize: '0.74rem', color: 'var(--gray)' }}>
             Operador: <strong style={{ color: '#fff' }}>{user?.nome}</strong> ({user?.role})
           </span>
+
+          <LiveClock compact />
         </div>
 
         <div className="pdv-topbar-actions">
@@ -1413,7 +1471,7 @@ export default function PdvTerminal() {
                   setCloseModalOpen(true)
                 }}
               >
-                <FaLock /> Fechar Caixa
+                <FaLock /> Fechar / Saída
               </button>
             </>
           )}
@@ -1429,83 +1487,248 @@ export default function PdvTerminal() {
           <div className="skeleton" style={{ height: 280 }} />
         </div>
       ) : !sessao ? (
-        <div className="pdv-open-wrap">
-          <form className="pdv-open-card panel" onSubmit={handleAbrirCaixa}>
-            <span className="eyebrow">Início de Turno</span>
-            <h2>Abrir Caixa do Balcão</h2>
-            <p>
-              Informe o fundo de troco disponível na gaveta para iniciar o atendimento presencial.
-              Todas as vendas dão baixa automática no mesmo estoque do site.
-            </p>
-
-            <div className="form-field">
-              <label htmlFor="pdv-saldo-ini">Fundo de Troco Inicial em Dinheiro (R$)</label>
-              <input
-                id="pdv-saldo-ini"
-                type="number"
-                step="0.01"
-                min="0"
-                className="mono"
-                value={saldoInicial}
-                onChange={(e) => setSaldoInicial(e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="form-field">
-              <label htmlFor="pdv-obs-ini">Observação de abertura (opcional)</label>
-              <ReasonPresets options={OPEN_CAIXA_OBS} value={obsAbertura} onSelect={setObsAbertura} />
-              <input
-                id="pdv-obs-ini"
-                value={obsAbertura}
-                onChange={(e) => setObsAbertura(e.target.value)}
-                placeholder="Ex: Turno manhã · Caixa 01"
-              />
-            </div>
-
-            <button type="submit" className="btn btn-primary btn-block" disabled={abrindoCaixa}>
-              <FaCashRegister /> {abrindoCaixa ? 'Abrindo caixa...' : 'Abrir Caixa e Iniciar Vendas'}
-            </button>
-          </form>
-
-          <div className="pdv-open-card panel">
-            <span className="eyebrow">Histórico Recente</span>
-            <h2>Últimos Fechamentos de Caixa</h2>
-            {historicoCaixas.length === 0 ? (
-              <p>Nenhum caixa anterior registrado ainda.</p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {historicoCaixas.slice(0, 6).map((cx) => (
-                  <div
-                    key={cx.id}
-                    style={{
-                      padding: '10px 12px',
-                      borderRadius: 6,
-                      border: '1px solid var(--line)',
-                      background: 'var(--surface-2)',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      flexWrap: 'wrap',
-                      gap: 8,
-                      fontSize: '0.8rem',
-                    }}
-                  >
-                    <div>
-                      <strong className="mono">Caixa #{cx.id}</strong> · {cx.operadorNome}
-                      <div className="mono" style={{ color: 'var(--gray)', fontSize: '0.72rem' }}>
-                        {formatDateTime(cx.abertoEm)} · {cx.quantidadeVendas} venda(s)
-                      </div>
-                    </div>
-                    <div className="mono" style={{ textAlign: 'right' }}>
-                      <strong style={{ color: '#4ade80' }}>
-                        {formatCurrency(Number(cx.totalVendidoBruto))}
-                      </strong>
-                      <div style={{ fontSize: '0.7rem', color: 'var(--gray)' }}>{cx.status}</div>
-                    </div>
-                  </div>
-                ))}
+        <div style={{ maxWidth: 1020, width: '100%', margin: '18px auto 0', padding: '0 16px' }}>
+          {/* Stepper Visual da Rotina Diária Oficial do PDV */}
+          {rotinaDia && (
+            <div
+              className="panel mono"
+              style={{
+                padding: '12px 16px',
+                marginBottom: 14,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 10,
+                fontSize: '0.74rem',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span style={{ color: rotinaDia.status !== 'NAO_ABERTO' ? '#4ade80' : '#fbbf24', fontWeight: 700 }}>
+                  {rotinaDia.status !== 'NAO_ABERTO' ? '✓' : '1.'} Abertura do Dia
+                </span>
+                <span style={{ color: 'var(--gray)' }}>→</span>
+                <span style={{ color: rotinaDia.status === 'ABERTO' ? '#60a5fa' : rotinaDia.status === 'REDUZIDO' ? '#4ade80' : 'var(--gray)', fontWeight: 700 }}>
+                  {rotinaDia.status === 'REDUZIDO' ? '✓' : '2.'} Entrada / Saída de Operadores
+                </span>
+                <span style={{ color: 'var(--gray)' }}>→</span>
+                <span style={{ color: rotinaDia.status === 'REDUZIDO' ? '#4ade80' : 'var(--gray)', fontWeight: 700 }}>
+                  {rotinaDia.status === 'REDUZIDO' ? '✓' : '3.'} Fechamento dos Caixas
+                </span>
+                <span style={{ color: 'var(--gray)' }}>→</span>
+                <span style={{ color: rotinaDia.status === 'REDUZIDO' ? '#4ade80' : 'var(--gray)', fontWeight: 700 }}>
+                  {rotinaDia.status === 'REDUZIDO' ? `✓ Redução Z (${rotinaDia.codigoReducao})` : '4. Redução Z do Dia'}
+                </span>
               </div>
+              <span
+                className={`admin-badge ${
+                  rotinaDia.status === 'REDUZIDO'
+                    ? 'admin-badge-blue'
+                    : rotinaDia.status === 'ABERTO'
+                      ? 'admin-badge-green'
+                      : 'admin-badge-amber'
+                }`}
+              >
+                DIA: {rotinaDia.status === 'NAO_ABERTO' ? 'AGUARDANDO ABERTURA' : rotinaDia.status}
+              </span>
+            </div>
+          )}
+
+          {/* Alerta se houver dias anteriores abertos pendentes de Redução Z */}
+          {rotinaDia?.diasAnterioresPendentes?.length > 0 && (
+            <div
+              className="panel mono"
+              style={{
+                padding: '10px 14px',
+                marginBottom: 14,
+                border: '1px solid rgba(245, 158, 11, 0.5)',
+                background: 'rgba(245, 158, 11, 0.08)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 10,
+                fontSize: '0.76rem',
+                color: '#fde68a',
+              }}
+            >
+              <span>
+                <FaExclamationTriangle style={{ marginRight: 6 }} />
+                Dia(s) anterior(es) pendente(s) de Redução Z:{' '}
+                <strong>{rotinaDia.diasAnterioresPendentes.map((d) => String(d).split('-').reverse().join('/')).join(', ')}</strong>
+              </span>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                disabled={processandoRotina}
+                onClick={() => handleExecutarReducaoZ(rotinaDia.diasAnterioresPendentes[0])}
+              >
+                Reduzir Dia {String(rotinaDia.diasAnterioresPendentes[0]).split('-').reverse().join('/')}
+              </button>
+            </div>
+          )}
+
+          <div className="pdv-open-wrap" style={{ margin: 0, padding: 0 }}>
+            {rotinaDia?.status === 'NAO_ABERTO' ? (
+              <form className="pdv-open-card panel" onSubmit={handleAbrirDiaPdv}>
+                <span className="eyebrow">Etapa 1 · Rotina Diária</span>
+                <h2>Abrir Dia Operacional do PDV</h2>
+                <p>
+                  Antes da entrada dos operadores no caixa, execute a <strong>Abertura Oficial do Dia</strong> ({String(rotinaDia.dataOperacional).split('-').reverse().join('/')}).
+                  Todos os movimentos de entrada, vendas, sangrias, saídas e Redução Z ficarão auditados na Central Admin.
+                </p>
+
+                <div className="form-field">
+                  <label htmlFor="pdv-obs-dia">Observação de abertura do dia (opcional)</label>
+                  <input
+                    id="pdv-obs-dia"
+                    value={obsDia}
+                    onChange={(e) => setObsDia(e.target.value)}
+                    placeholder="Ex: Expediente normal · Loja Matriz"
+                  />
+                </div>
+
+                <button type="submit" className="btn btn-primary btn-block" disabled={processandoRotina}>
+                  <FaCheckCircle /> {processandoRotina ? 'Abrindo dia...' : 'Abrir Dia do PDV Agora'}
+                </button>
+              </form>
+            ) : rotinaDia?.status === 'REDUZIDO' ? (
+              <div className="pdv-open-card panel">
+                <span className="eyebrow" style={{ color: '#4ade80' }}>Etapa 4 Concluída · Redução Z</span>
+                <h2>Dia Operacional Encerrado</h2>
+                <p>
+                  O PDV de hoje foi fechado e reduzido oficialmente sob o código <strong className="mono">{rotinaDia.codigoReducao}</strong> por{' '}
+                  <strong>{rotinaDia.reduzidoPorNome}</strong>.
+                </p>
+                <div className="mono" style={{ padding: 12, borderRadius: 6, background: 'var(--surface-2)', border: '1px solid var(--line)', fontSize: '0.78rem', lineHeight: 1.7 }}>
+                  <div>Vendas concluídas: <strong>{rotinaDia.quantidadeVendas}</strong></div>
+                  <div>Total Líquido do Dia: <strong style={{ color: '#4ade80' }}>{formatCurrency(Number(rotinaDia.totalLiquido || 0))}</strong></div>
+                  <div>Notas Fiscais Emitidas: <strong>{rotinaDia.quantidadeNotasEmitidas}</strong></div>
+                  <div>Caixas Fechados: <strong>{rotinaDia.caixasFechadosNoDia}</strong></div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-block"
+                  onClick={() => printReducaoZReport(rotinaDia)}
+                >
+                  <FaPrint /> Imprimir Relatório Redução Z (80mm)
+                </button>
+              </div>
+            ) : (
+              <form className="pdv-open-card panel" onSubmit={handleAbrirCaixa}>
+                <span className="eyebrow">Etapa 2 · Entrada de Operador</span>
+                <h2>Entrada de Operador / Abrir Caixa</h2>
+                <p>
+                  Dia aberto por <strong>{rotinaDia?.abertoPorNome || 'Equipe'}</strong>. Informe o fundo de troco da gaveta para registrar sua <strong>Entrada de Operador</strong> e iniciar as vendas.
+                </p>
+
+                <div className="form-field">
+                  <label htmlFor="pdv-saldo-ini">Fundo de Troco Inicial em Dinheiro (R$)</label>
+                  <input
+                    id="pdv-saldo-ini"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    className="mono"
+                    value={saldoInicial}
+                    onChange={(e) => setSaldoInicial(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor="pdv-obs-ini">Terminal / Observação de entrada (opcional)</label>
+                  <ReasonPresets options={OPEN_CAIXA_OBS} value={obsAbertura} onSelect={setObsAbertura} />
+                  <input
+                    id="pdv-obs-ini"
+                    value={obsAbertura}
+                    onChange={(e) => setObsAbertura(e.target.value)}
+                    placeholder="Ex: Turno manhã · Caixa 01"
+                  />
+                </div>
+
+                <button type="submit" className="btn btn-primary btn-block" disabled={abrindoCaixa}>
+                  <FaCashRegister /> {abrindoCaixa ? 'Registrando entrada...' : 'Registrar Entrada e Abrir Caixa'}
+                </button>
+              </form>
             )}
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {/* Card de Encerramento / Redução Z ao fim do expediente */}
+              {rotinaDia?.status === 'ABERTO' && (
+                <div className="pdv-open-card panel" style={{ borderColor: 'rgba(59, 130, 246, 0.35)' }}>
+                  <span className="eyebrow" style={{ color: '#60a5fa' }}>Etapa 4 · Fim do Expediente</span>
+                  <h2>Redução Z / Encerramento do Dia</h2>
+                  <div className="mono" style={{ fontSize: '0.76rem', color: 'var(--gray)', lineHeight: 1.6 }}>
+                    Caixas abertos hoje: <strong style={{ color: rotinaDia.caixasAbertosNoDia > 0 ? '#fbbf24' : '#4ade80' }}>{rotinaDia.caixasAbertosNoDia}</strong> ·{' '}
+                    Fechados: <strong style={{ color: '#fff' }}>{rotinaDia.caixasFechadosNoDia}</strong> ·{' '}
+                    Vendido hoje: <strong style={{ color: '#4ade80' }}>{formatCurrency(Number(rotinaDia.totalLiquido || 0))}</strong>
+                  </div>
+                  <div className="form-field" style={{ marginBottom: 4 }}>
+                    <input
+                      value={obsReducao}
+                      onChange={(e) => setObsReducao(e.target.value)}
+                      placeholder="Observação da Redução Z (opcional)"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-block"
+                    style={{ borderColor: '#3b82f6', color: '#93c5fd' }}
+                    disabled={processandoRotina || rotinaDia.caixasAbertosNoDia > 0}
+                    onClick={() => handleExecutarReducaoZ(null)}
+                    title={rotinaDia.caixasAbertosNoDia > 0 ? 'Feche todos os caixas abertos antes de reduzir o dia' : 'Executar Redução Z do dia'}
+                  >
+                    <FaLock />{' '}
+                    {rotinaDia.caixasAbertosNoDia > 0
+                      ? `Aguardando fechamento de ${rotinaDia.caixasAbertosNoDia} caixa(s)`
+                      : processandoRotina
+                        ? 'Executando Redução Z...'
+                        : 'Executar Redução Z e Encerrar Dia'}
+                  </button>
+                </div>
+              )}
+
+              <div className="pdv-open-card panel">
+                <span className="eyebrow">Histórico Recente</span>
+                <h2>Últimos Turnos / Fechamentos</h2>
+                {historicoCaixas.length === 0 ? (
+                  <p>Nenhum caixa anterior registrado ainda.</p>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {historicoCaixas.slice(0, 5).map((cx) => (
+                      <div
+                        key={cx.id}
+                        style={{
+                          padding: '10px 12px',
+                          borderRadius: 6,
+                          border: '1px solid var(--line)',
+                          background: 'var(--surface-2)',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: 8,
+                          fontSize: '0.8rem',
+                        }}
+                      >
+                        <div>
+                          <strong className="mono">Caixa #{cx.id}</strong> · {cx.operadorNome}
+                          <div className="mono" style={{ color: 'var(--gray)', fontSize: '0.72rem' }}>
+                            {formatDateTime(cx.abertoEm)} · {cx.quantidadeVendas} venda(s)
+                          </div>
+                        </div>
+                        <div className="mono" style={{ textAlign: 'right' }}>
+                          <strong style={{ color: '#4ade80' }}>
+                            {formatCurrency(Number(cx.totalVendidoBruto))}
+                          </strong>
+                          <div style={{ fontSize: '0.7rem', color: 'var(--gray)' }}>{cx.status}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       ) : (

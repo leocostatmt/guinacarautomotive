@@ -25,4 +25,7 @@ public interface CaixaSessaoRepository extends JpaRepository<CaixaSessao, Long> 
 
     @EntityGraph(attributePaths = {"operador", "fechadoPor"})
     List<CaixaSessao> findByAbertoEmBetweenOrderByAbertoEmDesc(LocalDateTime inicio, LocalDateTime fim);
+
+    @EntityGraph(attributePaths = {"operador", "fechadoPor"})
+    List<CaixaSessao> findByStatusOrderByAbertoEmDesc(StatusCaixa status);
 }

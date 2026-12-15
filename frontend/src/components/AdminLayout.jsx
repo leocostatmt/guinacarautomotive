@@ -18,6 +18,7 @@ import {
   FaFileInvoice,
 } from 'react-icons/fa'
 import { useAuth } from '../context/AuthContext'
+import LiveClock from './LiveClock'
 import '../pages/admin/AdminPages.css'
 
 const NAV_ITEMS = [
@@ -95,7 +96,10 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
               <h1 className="section-heading">{title}</h1>
               {subtitle && <p className="admin-subtitle">{subtitle}</p>}
             </div>
-            {actions && <div className="admin-topbar-actions">{actions}</div>}
+            <div className="admin-topbar-actions" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <LiveClock compact />
+              {actions}
+            </div>
           </header>
 
           <div className="admin-content">{children}</div>

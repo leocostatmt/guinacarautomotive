@@ -8,6 +8,10 @@ import guinacar.guinacarautomotive.dto.pdv.PdvClienteResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvEstoqueDetalheResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvProdutoResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvResumoDiarioResponse;
+import guinacar.guinacarautomotive.dto.pdv.PdvRotinaDTOs.ConsistenciaItem;
+import guinacar.guinacarautomotive.dto.pdv.PdvRotinaDTOs.DiaOperacionalResponse;
+import guinacar.guinacarautomotive.dto.pdv.PdvRotinaDTOs.PdvConsistenciaDiaResponse;
+import guinacar.guinacarautomotive.dto.pdv.PdvRotinaDTOs.TurnoOperadorDia;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AbrirCaixaRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AjustarEstoquePdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.ClienteRapidoRequest;
@@ -37,6 +41,7 @@ import guinacar.guinacarautomotive.model.ItemPedido;
 import guinacar.guinacarautomotive.model.NotaFiscal;
 import guinacar.guinacarautomotive.model.OrcamentoPdv;
 import guinacar.guinacarautomotive.model.PdvAuditLog;
+import guinacar.guinacarautomotive.model.PdvDiaOperacional;
 import guinacar.guinacarautomotive.model.Pedido;
 import guinacar.guinacarautomotive.model.Produto;
 import guinacar.guinacarautomotive.model.Role;
@@ -51,6 +56,7 @@ import guinacar.guinacarautomotive.repository.CaixaSessaoRepository;
 import guinacar.guinacarautomotive.repository.NotaFiscalRepository;
 import guinacar.guinacarautomotive.repository.OrcamentoPdvRepository;
 import guinacar.guinacarautomotive.repository.PdvAuditLogRepository;
+import guinacar.guinacarautomotive.repository.PdvDiaOperacionalRepository;
 import guinacar.guinacarautomotive.repository.PedidoRepository;
 import guinacar.guinacarautomotive.repository.ProdutoRepository;
 import guinacar.guinacarautomotive.repository.UsuarioRepository;
@@ -106,6 +112,7 @@ public class PdvService {
     private final MercadoPagoService mercadoPagoService;
     private final EmailService emailService;
     private final NotaFiscalRepository notaFiscalRepository;
+    private final PdvDiaOperacionalRepository pdvDiaOperacionalRepository;
 
     public PdvService(CaixaSessaoRepository caixaSessaoRepository,
                       CaixaMovimentacaoRepository caixaMovimentacaoRepository,
@@ -121,7 +128,8 @@ public class PdvService {
                       OrcamentoPdvRepository orcamentoPdvRepository,
                       MercadoPagoService mercadoPagoService,
                       EmailService emailService,
-                      NotaFiscalRepository notaFiscalRepository) {
+                      NotaFiscalRepository notaFiscalRepository,
+                      PdvDiaOperacionalRepository pdvDiaOperacionalRepository) {
         this.caixaSessaoRepository = caixaSessaoRepository;
         this.caixaMovimentacaoRepository = caixaMovimentacaoRepository;
         this.pdvAuditLogRepository = pdvAuditLogRepository;
@@ -137,6 +145,7 @@ public class PdvService {
         this.mercadoPagoService = mercadoPagoService;
         this.emailService = emailService;
         this.notaFiscalRepository = notaFiscalRepository;
+        this.pdvDiaOperacionalRepository = pdvDiaOperacionalRepository;
     }
 
     // ==================== GESTÃO DE CAIXA ====================
@@ -152,6 +161,21 @@ public class PdvService {
     @Transactional
     public CaixaSessaoResponse abrirCaixa(Long operadorId, AbrirCaixaRequest request) {
         Usuario operador = buscarUsuario(operadorId);
+
+        // Rotina oficial PDV: exige Abertura do Dia e impede abrir após Redução Z
+        LocalDate hoje = LocalDate.now();
+        PdvDiaOperacional diaHoje = pdvDiaOperacionalRepository.findByDataOperacional(hoje).orElse(null);
+        if (diaHoje == null) {
+            throw new RegraNegocioException(
+                    "O Dia Operacional do PDV (" + hoje.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                            + ") ainda não foi aberto. Execute primeiro a Etapa 1: Abertura do Dia do PDV.");
+        }
+        if ("REDUZIDO".equalsIgnoreCase(diaHoje.getStatus())) {
+            throw new RegraNegocioException(
+                    "O Dia Operacional de hoje já foi encerrado e reduzido (Redução Z "
+                            + (diaHoje.getCodigoReducao() != null ? diaHoje.getCodigoReducao() : "") + ").");
+        }
+
         Optional<CaixaSessao> jaAberto = caixaSessaoRepository
                 .findFirstByOperadorIdAndStatusOrderByAbertoEmDesc(operadorId, StatusCaixa.ABERTO);
         if (jaAberto.isPresent()) {
@@ -173,6 +197,9 @@ public class PdvService {
         sessao.recalcularSaldoEsperadoDinheiro();
 
         CaixaSessao salva = caixaSessaoRepository.save(sessao);
+        registrarLog(salva.getId(), null, operador, "ENTRADA_OPERADOR", saldoInicial,
+                "Entrada do operador " + operador.getNome() + " no Caixa #" + salva.getId()
+                        + " · Fundo inicial: " + fmtBrl(saldoInicial));
         registrarLog(salva.getId(), null, operador, "ABERTURA_CAIXA", saldoInicial,
                 "Caixa #" + salva.getId() + " aberto com fundo de troco de " + fmtBrl(saldoInicial)
                         + (salva.getObservacaoAbertura() != null ? " · Obs: " + salva.getObservacaoAbertura() : ""));
@@ -264,6 +291,9 @@ public class PdvService {
                 "Caixa #" + fechada.getId() + " fechado · Vendido: " + fmtBrl(fechada.getTotalVendidoBruto())
                         + " · Gaveta esperada: " + fmtBrl(fechada.getSaldoEsperadoDinheiro())
                         + " · Conferida: " + fmtBrl(informado) + " (" + resumoDif + ")");
+        registrarLog(fechada.getId(), null, operador, "SAIDA_OPERADOR", informado,
+                "Saída do operador " + operador.getNome() + " do Caixa #" + fechada.getId()
+                        + " (" + resumoDif + ")");
 
         return toCaixaResponse(fechada);
     }
@@ -1963,5 +1993,395 @@ public class PdvService {
         String forma = p.getFormaPagamento() != null ? p.getFormaPagamento().name() : "DINHEIRO";
         res.put(forma, total);
         return res;
+    }
+
+    // ==================== ROTINA OFICIAL DIÁRIA DE PDV (ABERTURA -> OPERADORES -> FECHAMENTO -> REDUÇÃO Z) ====================
+
+    @Transactional(readOnly = true)
+    public DiaOperacionalResponse obterEstadoDiaAtual() {
+        return montarDiaOperacionalResponse(LocalDate.now());
+    }
+
+    @Transactional
+    public DiaOperacionalResponse abrirDiaPdv(Long operadorId, String observacao) {
+        Usuario operador = buscarUsuario(operadorId);
+        LocalDate hoje = LocalDate.now();
+        Optional<PdvDiaOperacional> existente = pdvDiaOperacionalRepository.findByDataOperacional(hoje);
+        if (existente.isPresent()) {
+            PdvDiaOperacional dia = existente.get();
+            if ("REDUZIDO".equalsIgnoreCase(dia.getStatus())) {
+                throw new RegraNegocioException(
+                        "O dia operacional de hoje já foi encerrado com Redução Z (" + dia.getCodigoReducao() + ").");
+            }
+            return montarDiaOperacionalResponse(hoje);
+        }
+
+        PdvDiaOperacional novo = new PdvDiaOperacional();
+        novo.setDataOperacional(hoje);
+        novo.setStatus("ABERTO");
+        novo.setAbertoPor(operador);
+        novo.setAbertoEm(LocalDateTime.now());
+        novo.setObservacaoAbertura(limpar(observacao, 400));
+        pdvDiaOperacionalRepository.save(novo);
+
+        String dataBr = hoje.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        registrarLog(null, null, operador, "ABERTURA_DIA_PDV", BigDecimal.ZERO,
+                "Abertura oficial do Dia Operacional do PDV (" + dataBr + ") por " + operador.getNome()
+                        + (novo.getObservacaoAbertura() != null ? " · Obs: " + novo.getObservacaoAbertura() : ""));
+
+        return montarDiaOperacionalResponse(hoje);
+    }
+
+    @Transactional
+    public DiaOperacionalResponse executarReducaoDia(Long operadorId, LocalDate dataAlvo, String observacao) {
+        Usuario operador = buscarUsuario(operadorId);
+        LocalDate data = dataAlvo != null ? dataAlvo : LocalDate.now();
+        LocalDateTime dtInicio = data.atStartOfDay();
+        LocalDateTime dtFim = data.atTime(LocalTime.MAX);
+
+        PdvDiaOperacional dia = pdvDiaOperacionalRepository.findByDataOperacional(data).orElse(null);
+        List<CaixaSessao> caixasDoDia = caixaSessaoRepository.findByAbertoEmBetweenOrderByAbertoEmDesc(dtInicio, dtFim);
+
+        if (dia == null && caixasDoDia.isEmpty()) {
+            throw new RegraNegocioException("Não há abertura ou movimentações de PDV registradas para a data "
+                    + data.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) + ".");
+        }
+        if (dia != null && "REDUZIDO".equalsIgnoreCase(dia.getStatus())) {
+            throw new RegraNegocioException("A Redução Z deste dia já foi executada (" + dia.getCodigoReducao() + ").");
+        }
+
+        // Impede Redução Z enquanto existir qualquer caixa/operador aberto na data
+        List<CaixaSessao> abertos = caixasDoDia.stream()
+                .filter(c -> c.getStatus() == StatusCaixa.ABERTO)
+                .toList();
+        if (!abertos.isEmpty()) {
+            String nomes = abertos.stream()
+                    .map(c -> "Caixa #" + c.getId() + " (" + (c.getOperador() != null ? c.getOperador().getNome() : "Operador") + ")")
+                    .reduce((a, b) -> a + ", " + b)
+                    .orElse("");
+            throw new RegraNegocioException(
+                    "Não é possível executar a Redução Z enquanto houver caixa(s) aberto(s): " + nomes
+                            + ". Registre primeiro o Fechamento e Saída do(s) operador(es).");
+        }
+
+        PdvResumoDiarioResponse resumoDia = obterResumoDiarioPdv(data, data, null, null);
+        PdvResumoDiarioResponse.ResumoGeral r = resumoDia.resumo();
+
+        BigDecimal somaDiferencas = caixasDoDia.stream()
+                .map(c -> c.getDiferencaFechamento() != null ? c.getDiferencaFechamento() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+
+        if (dia == null) {
+            dia = new PdvDiaOperacional();
+            dia.setDataOperacional(data);
+            dia.setAbertoPor(operador);
+            dia.setAbertoEm(caixasDoDia.stream()
+                    .map(CaixaSessao::getAbertoEm)
+                    .min(LocalDateTime::compareTo)
+                    .orElse(LocalDateTime.now()));
+        }
+
+        String codigoRz = String.format("RZ-%s-%04d",
+                data.format(DateTimeFormatter.BASIC_ISO_DATE),
+                Math.max(1, caixasDoDia.size()));
+
+        dia.setStatus("REDUZIDO");
+        dia.setReduzidoPor(operador);
+        dia.setReduzidoEm(LocalDateTime.now());
+        dia.setCodigoReducao(codigoRz);
+        dia.setObservacaoReducao(limpar(observacao, 500));
+        dia.setQuantidadeVendas((int) r.quantidadeVendas());
+        dia.setQuantidadeCancelamentos((int) r.quantidadeCancelamentos());
+        dia.setQuantidadeDevolucoes((int) r.quantidadeDevolucoes());
+        dia.setQuantidadeNotasEmitidas((int) r.totalNotasEmitidas());
+        dia.setQuantidadeSessoesCaixa(caixasDoDia.size());
+        dia.setTotalVendasBruto(r.totalVendasBruto());
+        dia.setTotalDescontos(r.totalDescontos());
+        dia.setTotalLiquido(r.totalVendasLiquido());
+        dia.setTotalDinheiro(r.totalDinheiro());
+        dia.setTotalPix(r.totalPix());
+        dia.setTotalDebito(r.totalDebito());
+        dia.setTotalCredito(r.totalCredito());
+        dia.setTotalSangrias(r.totalSangrias());
+        dia.setTotalSuprimentos(r.totalSuprimentos());
+        dia.setTotalDiferencaCaixas(somaDiferencas);
+        pdvDiaOperacionalRepository.save(dia);
+
+        registrarLog(null, null, operador, "REDUCAO_DIA_PDV", r.totalVendasLiquido(),
+                "Redução Z " + codigoRz + " executada para " + data.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                        + " · " + r.quantidadeVendas() + " venda(s) · Líquido: " + fmtBrl(r.totalVendasLiquido())
+                        + " · Caixas: " + caixasDoDia.size() + " · Dif. gavetas: " + fmtBrl(somaDiferencas));
+
+        return montarDiaOperacionalResponse(data);
+    }
+
+    @Transactional(readOnly = true)
+    public PdvConsistenciaDiaResponse obterLogEConsistenciaDia(LocalDate dataAlvo) {
+        LocalDate data = dataAlvo != null ? dataAlvo : LocalDate.now();
+        LocalDateTime dtInicio = data.atStartOfDay();
+        LocalDateTime dtFim = data.atTime(LocalTime.MAX);
+
+        DiaOperacionalResponse diaResp = montarDiaOperacionalResponse(data);
+        PdvResumoDiarioResponse resumoDia = obterResumoDiarioPdv(data, data, null, null);
+        PdvResumoDiarioResponse.ResumoGeral r = resumoDia.resumo();
+
+        List<CaixaSessao> caixasDoDia = caixaSessaoRepository.findByAbertoEmBetweenOrderByAbertoEmDesc(dtInicio, dtFim);
+        List<PdvAuditLog> logs = pdvAuditLogRepository.findByCriadoEmBetweenOrderByCriadoEmAsc(dtInicio, dtFim);
+
+        List<TurnoOperadorDia> turnos = caixasDoDia.stream()
+                .map(c -> new TurnoOperadorDia(
+                        c.getId(),
+                        c.getOperador() != null ? c.getOperador().getId() : null,
+                        c.getOperador() != null ? c.getOperador().getNome() : "Operador",
+                        c.getOperador() != null && c.getOperador().getRole() != null ? c.getOperador().getRole().name() : "FUNCIONARIO",
+                        c.getAbertoEm(),
+                        c.getFechadoEm(),
+                        c.getStatus().name(),
+                        c.getQuantidadeVendas() != null ? c.getQuantidadeVendas() : 0,
+                        c.getQuantidadeCancelamentos() != null ? c.getQuantidadeCancelamentos() : 0,
+                        c.getTotalVendidoBruto().setScale(2, RoundingMode.HALF_UP),
+                        c.getSaldoInicial().setScale(2, RoundingMode.HALF_UP),
+                        c.getSaldoEsperadoDinheiro().setScale(2, RoundingMode.HALF_UP),
+                        c.getSaldoInformadoFechamento(),
+                        c.getDiferencaFechamento()
+                ))
+                .toList();
+
+        // ---- 7 VERIFICAÇÕES AUTOMÁTICAS DE CONSISTÊNCIA DO PDV ----
+        List<ConsistenciaItem> consistencias = new ArrayList<>();
+
+        // 1. Vendas Concluídas (Pedidos PDV) vs Total Registrado nos Caixas
+        BigDecimal totalVendasPedidos = r.totalVendasLiquido();
+        BigDecimal totalRegistradoCaixas = caixasDoDia.stream()
+                .map(CaixaSessao::getTotalVendidoBruto)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal difVendasCaixas = totalRegistradoCaixas.subtract(totalVendasPedidos).setScale(2, RoundingMode.HALF_UP);
+        String stVendasCaixas = difVendasCaixas.abs().compareTo(new BigDecimal("0.05")) <= 0 ? "OK" : "DIVERGENCIA";
+        consistencias.add(new ConsistenciaItem(
+                "VENDAS_VS_CAIXAS",
+                "Consistência Vendas PDV × Sessões de Caixa",
+                stVendasCaixas,
+                fmtBrl(totalVendasPedidos),
+                fmtBrl(totalRegistradoCaixas),
+                fmtBrl(difVendasCaixas),
+                "OK".equals(stVendasCaixas)
+                        ? "Soma de todos os cupons concluídos bate exatamente com os totalizadores das sessões de caixa."
+                        : "Há diferença entre o total dos pedidos PDV e o acumulado nos caixas (verifique devoluções/estornos)."
+        ));
+
+        // 2. Conferência de Gavetas em Dinheiro (Esperado vs Conferido no Fechamento)
+        List<CaixaSessao> caixasFechados = caixasDoDia.stream()
+                .filter(c -> c.getStatus() == StatusCaixa.FECHADO)
+                .toList();
+        BigDecimal esperadoDin = caixasFechados.stream()
+                .map(c -> c.getSaldoEsperadoDinheiro() != null ? c.getSaldoEsperadoDinheiro() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal conferidoDin = caixasFechados.stream()
+                .map(c -> c.getSaldoInformadoFechamento() != null ? c.getSaldoInformadoFechamento() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal difGaveta = conferidoDin.subtract(esperadoDin).setScale(2, RoundingMode.HALF_UP);
+        String stGaveta = caixasDoDia.isEmpty() ? "OK"
+                : (caixasFechados.isEmpty() ? "ATENCAO"
+                : (difGaveta.abs().compareTo(new BigDecimal("0.05")) <= 0 ? "OK" : "DIVERGENCIA"));
+        consistencias.add(new ConsistenciaItem(
+                "GAVETA_DINHEIRO",
+                "Conferência de Gavetas (Dinheiro Esperado × Conferido)",
+                stGaveta,
+                fmtBrl(esperadoDin),
+                caixasFechados.isEmpty() && !caixasDoDia.isEmpty() ? "Aguardando fechamento" : fmtBrl(conferidoDin),
+                fmtBrl(difGaveta),
+                caixasFechados.isEmpty() && !caixasDoDia.isEmpty()
+                        ? "Ainda há caixa(s) em aberto aguardando conferência de fechamento."
+                        : (difGaveta.compareTo(BigDecimal.ZERO) == 0
+                        ? "Todas as gavetas fechadas bateram exato (sem sobra nem falta)."
+                        : (difGaveta.compareTo(BigDecimal.ZERO) > 0
+                        ? "Sobra acumulada em dinheiro de " + fmtBrl(difGaveta) + " nos caixas fechados."
+                        : "Falta acumulada em dinheiro de " + fmtBrl(difGaveta.abs()) + " nos caixas fechados."))
+        ));
+
+        // 3. Integridade Matemática: Bruto - Descontos = Líquido
+        BigDecimal calcLiquido = r.totalVendasBruto().subtract(r.totalDescontos()).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal difMat = r.totalVendasLiquido().subtract(calcLiquido).setScale(2, RoundingMode.HALF_UP);
+        String stMat = difMat.abs().compareTo(new BigDecimal("0.05")) <= 0 ? "OK" : "DIVERGENCIA";
+        consistencias.add(new ConsistenciaItem(
+                "INTEGRIDADE_CUPONS",
+                "Integridade de Cupons (Bruto − Descontos = Líquido)",
+                stMat,
+                fmtBrl(calcLiquido),
+                fmtBrl(r.totalVendasLiquido()),
+                fmtBrl(difMat),
+                "Bruto: " + fmtBrl(r.totalVendasBruto()) + " · Descontos: " + fmtBrl(r.totalDescontos()) + " · Líquido: " + fmtBrl(r.totalVendasLiquido())
+        ));
+
+        // 4. Cobertura Fiscal (Cupons Concluídos vs Notas Fiscais Emitidas)
+        long semNota = Math.max(0, r.quantidadeVendas() - r.totalNotasEmitidas());
+        String stFiscal = r.quantidadeVendas() == 0 || semNota == 0 ? "OK" : "ATENCAO";
+        consistencias.add(new ConsistenciaItem(
+                "COBERTURA_FISCAL",
+                "Cobertura Fiscal (Vendas Concluídas × NFC-e / NF-e)",
+                stFiscal,
+                r.quantidadeVendas() + " cupom(ns)",
+                r.totalNotasEmitidas() + " nota(s)",
+                semNota + " pendente(s)",
+                semNota == 0
+                        ? "Todas as vendas concluídas do dia possuem documento fiscal vinculado."
+                        : semNota + " venda(s) concluída(s) sem NFC-e/NF-e emitida nesta data."
+        ));
+
+        // 5. Turnos de Operadores (Entrada vs Saída)
+        long abertosQtd = caixasDoDia.stream().filter(c -> c.getStatus() == StatusCaixa.ABERTO).count();
+        String stTurnos = abertosQtd == 0 ? "OK" : "ATENCAO";
+        consistencias.add(new ConsistenciaItem(
+                "TURNOS_OPERADORES",
+                "Rotina de Operadores (Entradas × Saídas/Fechamentos)",
+                stTurnos,
+                caixasDoDia.size() + " entrada(s)",
+                caixasFechados.size() + " saída(s)",
+                abertosQtd + " aberto(s)",
+                abertosQtd == 0
+                        ? "Todos os operadores do dia registraram saída e fechamento de caixa."
+                        : abertosQtd + " operador(es) ainda com caixa aberto nesta data."
+        ));
+
+        // 6. Cancelamentos & Devoluções
+        long totalCancDev = r.quantidadeCancelamentos() + r.quantidadeDevolucoes();
+        String stCanc = totalCancDev == 0 ? "OK" : "ATENCAO";
+        consistencias.add(new ConsistenciaItem(
+                "CANCELAMENTOS_DEVOLUCOES",
+                "Cancelamentos, Estornos & Trocas/Devoluções",
+                stCanc,
+                "0 ocorrência",
+                totalCancDev + " ocorrência(s)",
+                fmtBrl(r.totalCancelado().add(r.totalDevolvido())),
+                r.quantidadeCancelamentos() + " cancelamento(s) (" + fmtBrl(r.totalCancelado())
+                        + ") · " + r.quantidadeDevolucoes() + " devolução(ões) (" + fmtBrl(r.totalDevolvido()) + ")"
+        ));
+
+        // 7. Rotina Oficial do Dia (Abertura & Redução Z)
+        String stRotina = "REDUZIDO".equals(diaResp.status()) ? "OK"
+                : ("NAO_ABERTO".equals(diaResp.status()) && caixasDoDia.isEmpty() ? "OK" : "ATENCAO");
+        consistencias.add(new ConsistenciaItem(
+                "ROTINA_REDUCAO_Z",
+                "Rotina Oficial (Abertura do Dia → Redução Z)",
+                stRotina,
+                "REDUZIDO",
+                diaResp.status(),
+                diaResp.codigoReducao() != null ? diaResp.codigoReducao() : "Pendente",
+                "REDUZIDO".equals(diaResp.status())
+                        ? "Dia encerrado com Redução Z " + diaResp.codigoReducao() + " por " + diaResp.reduzidoPorNome() + "."
+                        : ("ABERTO".equals(diaResp.status())
+                        ? "Dia aberto por " + diaResp.abertoPorNome() + ". Aguardando fechamento dos caixas e Redução Z ao fim do expediente."
+                        : "Nenhuma abertura de dia operacional registrada nesta data.")
+        ));
+
+        int totalOk = (int) consistencias.stream().filter(c -> "OK".equals(c.status())).count();
+        int totalAlertas = (int) consistencias.stream().filter(c -> "ATENCAO".equals(c.status())).count();
+        int totalDivs = (int) consistencias.stream().filter(c -> "DIVERGENCIA".equals(c.status())).count();
+        String statusGeral = totalDivs > 0 ? "DIVERGENCIA" : (totalAlertas > 0 ? "ATENCAO" : "CONSISTENTE");
+
+        List<PdvAuditLogResponse> logsResp = logs.stream()
+                .map(l -> new PdvAuditLogResponse(
+                        l.getId(),
+                        l.getSessaoCaixaId(),
+                        l.getPedidoId(),
+                        l.getOperadorNome(),
+                        l.getOperadorRole(),
+                        l.getAcao(),
+                        l.getValor(),
+                        l.getDetalhes(),
+                        l.getCriadoEm()
+                ))
+                .toList();
+
+        List<DiaOperacionalResponse> historico = pdvDiaOperacionalRepository.findTop60ByOrderByDataOperacionalDesc()
+                .stream()
+                .map(d -> montarDiaOperacionalResponse(d.getDataOperacional()))
+                .toList();
+
+        return new PdvConsistenciaDiaResponse(
+                data,
+                diaResp,
+                statusGeral,
+                totalOk,
+                totalAlertas,
+                totalDivs,
+                consistencias,
+                turnos,
+                logsResp,
+                historico
+        );
+    }
+
+    private DiaOperacionalResponse montarDiaOperacionalResponse(LocalDate data) {
+        LocalDateTime dtInicio = data.atStartOfDay();
+        LocalDateTime dtFim = data.atTime(LocalTime.MAX);
+        PdvDiaOperacional dia = pdvDiaOperacionalRepository.findByDataOperacional(data).orElse(null);
+        List<CaixaSessao> caixasDoDia = caixaSessaoRepository.findByAbertoEmBetweenOrderByAbertoEmDesc(dtInicio, dtFim);
+        int abertos = (int) caixasDoDia.stream().filter(c -> c.getStatus() == StatusCaixa.ABERTO).count();
+        int fechados = (int) caixasDoDia.stream().filter(c -> c.getStatus() == StatusCaixa.FECHADO).count();
+
+        List<LocalDate> pendentesAnteriores = pdvDiaOperacionalRepository.findByStatusOrderByDataOperacionalAsc("ABERTO")
+                .stream()
+                .map(PdvDiaOperacional::getDataOperacional)
+                .filter(d -> d.isBefore(LocalDate.now()))
+                .toList();
+
+        if (dia == null) {
+            // Se não existe registro oficial ainda, verifica se há movimentações legadas na data
+            PdvResumoDiarioResponse.ResumoGeral r = obterResumoDiarioPdv(data, data, null, null).resumo();
+            return new DiaOperacionalResponse(
+                    null, data, "NAO_ABERTO",
+                    null, null, null,
+                    null, null, null, null,
+                    abertos, fechados,
+                    (int) r.quantidadeVendas(), (int) r.quantidadeCancelamentos(), (int) r.quantidadeDevolucoes(),
+                    (int) r.totalNotasEmitidas(),
+                    r.totalVendasBruto(), r.totalDescontos(), r.totalVendasLiquido(),
+                    r.totalDinheiro(), r.totalPix(), r.totalDebito(), r.totalCredito(),
+                    r.totalSangrias(), r.totalSuprimentos(), BigDecimal.ZERO,
+                    pendentesAnteriores
+            );
+        }
+
+        if ("REDUZIDO".equalsIgnoreCase(dia.getStatus())) {
+            return new DiaOperacionalResponse(
+                    dia.getId(), dia.getDataOperacional(), "REDUZIDO",
+                    dia.getAbertoPor() != null ? dia.getAbertoPor().getNome() : null,
+                    dia.getAbertoEm(), dia.getObservacaoAbertura(),
+                    dia.getReduzidoPor() != null ? dia.getReduzidoPor().getNome() : null,
+                    dia.getReduzidoEm(), dia.getCodigoReducao(), dia.getObservacaoReducao(),
+                    abertos, fechados,
+                    dia.getQuantidadeVendas() != null ? dia.getQuantidadeVendas() : 0,
+                    dia.getQuantidadeCancelamentos() != null ? dia.getQuantidadeCancelamentos() : 0,
+                    dia.getQuantidadeDevolucoes() != null ? dia.getQuantidadeDevolucoes() : 0,
+                    dia.getQuantidadeNotasEmitidas() != null ? dia.getQuantidadeNotasEmitidas() : 0,
+                    dia.getTotalVendasBruto(), dia.getTotalDescontos(), dia.getTotalLiquido(),
+                    dia.getTotalDinheiro(), dia.getTotalPix(), dia.getTotalDebito(), dia.getTotalCredito(),
+                    dia.getTotalSangrias(), dia.getTotalSuprimentos(), dia.getTotalDiferencaCaixas(),
+                    pendentesAnteriores
+            );
+        }
+
+        // Dia ABERTO -> números ao vivo do dia
+        PdvResumoDiarioResponse.ResumoGeral r = obterResumoDiarioPdv(data, data, null, null).resumo();
+        BigDecimal somaDif = caixasDoDia.stream()
+                .map(c -> c.getDiferencaFechamento() != null ? c.getDiferencaFechamento() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
+
+        return new DiaOperacionalResponse(
+                dia.getId(), dia.getDataOperacional(), "ABERTO",
+                dia.getAbertoPor() != null ? dia.getAbertoPor().getNome() : null,
+                dia.getAbertoEm(), dia.getObservacaoAbertura(),
+                null, null, null, null,
+                abertos, fechados,
+                (int) r.quantidadeVendas(), (int) r.quantidadeCancelamentos(), (int) r.quantidadeDevolucoes(),
+                (int) r.totalNotasEmitidas(),
+                r.totalVendasBruto(), r.totalDescontos(), r.totalVendasLiquido(),
+                r.totalDinheiro(), r.totalPix(), r.totalDebito(), r.totalCredito(),
+                r.totalSangrias(), r.totalSuprimentos(), somaDif,
+                pendentesAnteriores
+        );
     }
 }

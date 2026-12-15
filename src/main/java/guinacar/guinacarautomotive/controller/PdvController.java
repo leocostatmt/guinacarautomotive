@@ -8,6 +8,10 @@ import guinacar.guinacarautomotive.dto.pdv.PdvClienteResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvEstoqueDetalheResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvProdutoResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvResumoDiarioResponse;
+import guinacar.guinacarautomotive.dto.pdv.PdvRotinaDTOs.AbrirDiaRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRotinaDTOs.DiaOperacionalResponse;
+import guinacar.guinacarautomotive.dto.pdv.PdvRotinaDTOs.PdvConsistenciaDiaResponse;
+import guinacar.guinacarautomotive.dto.pdv.PdvRotinaDTOs.ReduzirDiaRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AbrirCaixaRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AjustarEstoquePdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AlterarStatusProdutoPdvRequest;
@@ -288,6 +292,40 @@ public class PdvController {
     @GetMapping("/pix/{paymentId}/status")
     public ResponseEntity<Map<String, Object>> consultarStatusPixPdv(@PathVariable("paymentId") String paymentId) {
         return ResponseEntity.ok(pdvService.consultarStatusPixPdv(paymentId));
+    }
+
+    // ---- Rotina Oficial Diária do PDV (Abertura do Dia -> Operadores -> Fechamento -> Redução Z) ----
+
+    @GetMapping("/rotina/hoje")
+    public ResponseEntity<DiaOperacionalResponse> obterRotinaDiaHoje() {
+        return ResponseEntity.ok(pdvService.obterEstadoDiaAtual());
+    }
+
+    @PostMapping("/rotina/abrir-dia")
+    public ResponseEntity<DiaOperacionalResponse> abrirDiaPdv(
+            @RequestBody(required = false) AbrirDiaRequest request,
+            @AuthenticationPrincipal UserDetailsImpl operador
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(pdvService.abrirDiaPdv(operador.getId(), request != null ? request.observacao() : null));
+    }
+
+    @PostMapping("/rotina/reduzir-dia")
+    public ResponseEntity<DiaOperacionalResponse> executarReducaoDia(
+            @RequestBody(required = false) ReduzirDiaRequest request,
+            @AuthenticationPrincipal UserDetailsImpl operador
+    ) {
+        LocalDate data = request != null ? request.data() : null;
+        String obs = request != null ? request.observacao() : null;
+        return ResponseEntity.ok(pdvService.executarReducaoDia(operador.getId(), data, obs));
+    }
+
+    @GetMapping("/rotina/consistencia")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<PdvConsistenciaDiaResponse> obterLogEConsistenciaDia(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate data
+    ) {
+        return ResponseEntity.ok(pdvService.obterLogEConsistenciaDia(data));
     }
 
     // ---- Resumo Diário & Relatórios Consolidados PDV (Admin) ----

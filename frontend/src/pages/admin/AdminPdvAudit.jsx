@@ -20,23 +20,30 @@ import {
   FaSyncAlt,
   FaExternalLinkAlt,
   FaFilter,
+  FaCheckCircle,
+  FaExclamationTriangle,
+  FaLock,
 } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import AdminExportButtons from '../../components/AdminExportButtons'
 import { adminFetch } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
-import { printCashCloseReport, printPdvReceipt } from '../../utils/pdvReceipt'
+import { printCashCloseReport, printPdvReceipt, printReducaoZReport } from '../../utils/pdvReceipt'
 
 const AUDIT_ACTIONS = [
   { value: '', label: 'Todas as ações' },
+  { value: 'ABERTURA_DIA_PDV', label: 'Abertura do Dia PDV' },
+  { value: 'ENTRADA_OPERADOR', label: 'Entrada de Operador' },
+  { value: 'ABERTURA_CAIXA', label: 'Abertura de caixa' },
   { value: 'VENDA_FINALIZADA', label: 'Venda finalizada' },
   { value: 'DESCONTO_APLICADO', label: 'Desconto aplicado' },
   { value: 'VENDA_CANCELADA', label: 'Venda cancelada' },
   { value: 'TROCA_DEVOLUCAO', label: 'Troca / Devolução' },
-  { value: 'ABERTURA_CAIXA', label: 'Abertura de caixa' },
-  { value: 'FECHAMENTO_CAIXA', label: 'Fechamento de caixa' },
   { value: 'SANGRIA', label: 'Sangria' },
   { value: 'SUPRIMENTO', label: 'Suprimento' },
+  { value: 'FECHAMENTO_CAIXA', label: 'Fechamento de caixa' },
+  { value: 'SAIDA_OPERADOR', label: 'Saída de Operador' },
+  { value: 'REDUCAO_DIA_PDV', label: 'Redução Z do Dia' },
   { value: 'REIMPRESSAO_CUPOM', label: 'Reimpressão de cupom' },
   { value: 'AJUSTE_ESTOQUE', label: 'Ajuste de estoque (PDV)' },
   { value: 'PRODUTO_STATUS', label: 'Status produto (PDV)' },
@@ -90,7 +97,14 @@ function labelFormaPagamento(code) {
 
 export default function AdminPdvAudit() {
   const hojeIso = toIsoDate(new Date())
-  const [tab, setTab] = useState('RESUMO') // RESUMO | OPERADORES | VENDAS | CAIXAS | AUDITORIA
+  const [tab, setTab] = useState('CONSISTENCIA') // CONSISTENCIA | RESUMO | OPERADORES | VENDAS | CAIXAS | AUDITORIA
+
+  // Log de Vendas & Consistência por Data (Rotina Diária PDV)
+  const [consistenciaData, setConsistenciaData] = useState(hojeIso)
+  const [consistencia, setConsistencia] = useState(null)
+  const [loadingConsistencia, setLoadingConsistencia] = useState(true)
+  const [consistenciaAcaoFiltro, setConsistenciaAcaoFiltro] = useState('')
+  const [executandoReducao, setExecutandoReducao] = useState(false)
 
   // Filtros do Resumo do Dia & Relatórios PDV
   const [dataInicio, setDataInicio] = useState(hojeIso)
@@ -123,6 +137,45 @@ export default function AdminPdvAudit() {
   const [selectedCaixa, setSelectedCaixa] = useState(null)
   const [caixaVendas, setCaixaVendas] = useState([])
   const [loadingCaixaVendas, setLoadingCaixaVendas] = useState(false)
+
+  const loadConsistenciaDia = useCallback(async () => {
+    setLoadingConsistencia(true)
+    try {
+      const res = await adminFetch('/api/pdv/rotina/consistencia', {
+        params: { data: consistenciaData },
+      })
+      setConsistencia(res)
+    } catch (err) {
+      toast.error(err.message || 'Erro ao carregar log de vendas e consistência do dia')
+    } finally {
+      setLoadingConsistencia(false)
+    }
+  }, [consistenciaData])
+
+  const handleAdminExecutarReducaoZ = async (dataAlvo) => {
+    const labelData = String(dataAlvo).split('-').reverse().join('/')
+    if (
+      !window.confirm(
+        `Executar a Redução Z definitiva da data ${labelData}? Certifique-se de que todos os operadores fecharam o caixa.`
+      )
+    ) {
+      return
+    }
+    setExecutandoReducao(true)
+    try {
+      const dia = await adminFetch('/api/pdv/rotina/reduzir-dia', {
+        method: 'POST',
+        body: { data: dataAlvo, observacao: 'Redução Z executada pela Central Admin' },
+      })
+      toast.success(`Redução Z ${dia.codigoReducao} executada com sucesso!`)
+      printReducaoZReport(dia)
+      loadConsistenciaDia()
+    } catch (err) {
+      toast.error(err.message || 'Erro ao executar Redução Z')
+    } finally {
+      setExecutandoReducao(false)
+    }
+  }
 
   const loadResumoDiario = useCallback(async () => {
     setLoadingResumo(true)
@@ -208,6 +261,11 @@ export default function AdminPdvAudit() {
   }, [vendasBusca, vendasStatus, vendasPage])
 
   useEffect(() => {
+    if (tab !== 'CONSISTENCIA') return
+    loadConsistenciaDia()
+  }, [tab, loadConsistenciaDia])
+
+  useEffect(() => {
     if (tab !== 'RESUMO' && tab !== 'OPERADORES') return
     const timer = setTimeout(loadResumoDiario, 180)
     return () => clearTimeout(timer)
@@ -289,6 +347,13 @@ export default function AdminPdvAudit() {
       <div className="admin-tabs">
         <button
           type="button"
+          className={`admin-tab ${tab === 'CONSISTENCIA' ? 'is-active' : ''}`}
+          onClick={() => setTab('CONSISTENCIA')}
+        >
+          <FaCheckCircle /> Log de Vendas &amp; Consistência
+        </button>
+        <button
+          type="button"
           className={`admin-tab ${tab === 'RESUMO' ? 'is-active' : ''}`}
           onClick={() => setTab('RESUMO')}
         >
@@ -323,6 +388,434 @@ export default function AdminPdvAudit() {
           <FaClipboardList /> Logs de Auditoria
         </button>
       </div>
+
+      {/* ==================== ABA 0: LOG DE VENDAS, ROTINA DIÁRIA & CONSISTÊNCIA POR DATA ==================== */}
+      {tab === 'CONSISTENCIA' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="admin-toolbar panel" style={{ flexWrap: 'wrap', gap: 10, justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className={`admin-icon-btn ${consistenciaData === hojeIso ? 'is-primary' : ''}`}
+                onClick={() => setConsistenciaData(hojeIso)}
+              >
+                Hoje
+              </button>
+              <button
+                type="button"
+                className="admin-icon-btn"
+                onClick={() => {
+                  const y = new Date()
+                  y.setDate(y.getDate() - 1)
+                  setConsistenciaData(toIsoDate(y))
+                }}
+              >
+                Ontem
+              </button>
+              <label className="mono" style={{ fontSize: '0.74rem', color: 'var(--gray)' }}>Data:</label>
+              <input
+                type="date"
+                className="admin-select mono"
+                value={consistenciaData}
+                onChange={(e) => setConsistenciaData(e.target.value)}
+              />
+              <button type="button" className="admin-icon-btn" onClick={loadConsistenciaDia}>
+                <FaSyncAlt /> Atualizar
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {consistencia?.diaOperacional?.status === 'ABERTO' && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={executandoReducao || consistencia.diaOperacional.caixasAbertosNoDia > 0}
+                  onClick={() => handleAdminExecutarReducaoZ(consistenciaData)}
+                  title={
+                    consistencia.diaOperacional.caixasAbertosNoDia > 0
+                      ? 'Feche todos os caixas abertos antes da Redução Z'
+                      : 'Executar Redução Z desta data'
+                  }
+                >
+                  <FaLock />{' '}
+                  {executandoReducao ? 'Reduzindo...' : 'Executar Redução Z'}
+                </button>
+              )}
+              {consistencia?.diaOperacional?.status === 'REDUZIDO' && (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => printReducaoZReport(consistencia.diaOperacional)}
+                >
+                  <FaPrint /> Imprimir Redução Z ({consistencia.diaOperacional.codigoReducao})
+                </button>
+              )}
+            </div>
+          </div>
+
+          {loadingConsistencia && !consistencia ? (
+            <div className="skeleton" style={{ height: 320 }} />
+          ) : consistencia ? (
+            <>
+              {/* Stepper da Rotina Oficial do Dia */}
+              <div
+                className="panel mono"
+                style={{
+                  padding: '14px 18px',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 12,
+                  borderColor:
+                    consistencia.statusGeralConsistencia === 'DIVERGENCIA'
+                      ? 'rgba(239, 68, 68, 0.5)'
+                      : consistencia.statusGeralConsistencia === 'ATENCAO'
+                        ? 'rgba(245, 158, 11, 0.45)'
+                        : 'rgba(34, 197, 94, 0.45)',
+                }}
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  <strong style={{ fontSize: '0.88rem', color: '#fff' }}>
+                    Rotina PDV — {String(consistencia.data).split('-').reverse().join('/')}
+                  </strong>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--gray)' }}>
+                    1. Abertura:{' '}
+                    <strong style={{ color: consistencia.diaOperacional?.abertoEm ? '#4ade80' : '#fbbf24' }}>
+                      {consistencia.diaOperacional?.abertoEm
+                        ? `${formatTimeOnly(consistencia.diaOperacional.abertoEm)} (${consistencia.diaOperacional.abertoPorNome})`
+                        : 'Não aberto'}
+                    </strong>
+                    {' · '}2. Turnos:{' '}
+                    <strong style={{ color: '#fff' }}>
+                      {consistencia.turnosOperadores?.length || 0} operador(es) ({consistencia.diaOperacional?.caixasAbertosNoDia || 0} aberto / {consistencia.diaOperacional?.caixasFechadosNoDia || 0} fechado)
+                    </strong>
+                    {' · '}3. Redução Z:{' '}
+                    <strong style={{ color: consistencia.diaOperacional?.status === 'REDUZIDO' ? '#4ade80' : '#fbbf24' }}>
+                      {consistencia.diaOperacional?.status === 'REDUZIDO'
+                        ? `${consistencia.diaOperacional.codigoReducao} às ${formatTimeOnly(consistencia.diaOperacional.reduzidoEm)}`
+                        : 'Pendente'}
+                    </strong>
+                  </div>
+                </div>
+                <span
+                  className={`admin-badge ${
+                    consistencia.statusGeralConsistencia === 'DIVERGENCIA'
+                      ? 'admin-badge-red'
+                      : consistencia.statusGeralConsistencia === 'ATENCAO'
+                        ? 'admin-badge-amber'
+                        : 'admin-badge-green'
+                  }`}
+                >
+                  {consistencia.statusGeralConsistencia === 'CONSISTENTE'
+                    ? `✓ 100% CONSISTENTE (${consistencia.totalOk}/7)`
+                    : consistencia.statusGeralConsistencia === 'ATENCAO'
+                      ? `⚠ ${consistencia.totalAlertas} PONTO(S) DE ATENÇÃO`
+                      : `✕ ${consistencia.totalDivergencias} DIVERGÊNCIA(S)`}
+                </span>
+              </div>
+
+              {/* TABELA 1: CONSISTÊNCIAS AUTOMÁTICAS DE VENDAS DO PDV */}
+              <div className="admin-card panel">
+                <div className="admin-card-head">
+                  <h2>
+                    <FaCheckCircle style={{ color: '#4ade80' }} /> Consistências de Vendas do PDV —{' '}
+                    {String(consistencia.data).split('-').reverse().join('/')}
+                  </h2>
+                </div>
+                <div className="admin-table-wrap">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>Verificação de Consistência</th>
+                        <th>Base / Esperado</th>
+                        <th>Registrado</th>
+                        <th>Diferença / Pendência</th>
+                        <th>Status</th>
+                        <th>Detalhamento</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(consistencia.consistencias || []).map((c) => (
+                        <tr key={c.codigo}>
+                          <td><strong>{c.titulo}</strong></td>
+                          <td className="mono">{c.valorEsperado}</td>
+                          <td className="mono"><strong>{c.valorRegistrado}</strong></td>
+                          <td className="mono"><strong>{c.diferenca}</strong></td>
+                          <td>
+                            <span
+                              className={`admin-badge ${
+                                c.status === 'OK'
+                                  ? 'admin-badge-green'
+                                  : c.status === 'ATENCAO'
+                                    ? 'admin-badge-amber'
+                                    : 'admin-badge-red'
+                              }`}
+                            >
+                              {c.status}
+                            </span>
+                          </td>
+                          <td style={{ fontSize: '0.78rem', whiteSpace: 'normal', maxWidth: 340 }}>
+                            {c.detalhes}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* TABELA 2: ENTRADA & SAÍDA DE OPERADORES NO DIA */}
+              <div className="admin-card panel">
+                <div className="admin-card-head">
+                  <h2>
+                    <FaUserTie /> Entrada &amp; Saída de Operadores no Dia ({consistencia.turnosOperadores?.length || 0})
+                  </h2>
+                </div>
+                {!consistencia.turnosOperadores || consistencia.turnosOperadores.length === 0 ? (
+                  <p className="admin-subtext">Nenhuma entrada de operador registrada nesta data.</p>
+                ) : (
+                  <div className="admin-table-wrap">
+                    <table className="admin-table">
+                      <thead>
+                        <tr>
+                          <th>Caixa #</th>
+                          <th>Operador</th>
+                          <th>Entrada</th>
+                          <th>Saída / Fechamento</th>
+                          <th>Vendas / Canc.</th>
+                          <th>Total Vendido</th>
+                          <th>Gaveta (Ini / Esp / Conf)</th>
+                          <th>Diferença</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {consistencia.turnosOperadores.map((t) => {
+                          const dif = t.diferencaFechamento != null ? Number(t.diferencaFechamento) : null
+                          return (
+                            <tr key={t.sessaoCaixaId}>
+                              <td className="mono"><strong>#{t.sessaoCaixaId}</strong></td>
+                              <td>
+                                <strong>{t.operadorNome}</strong>
+                                <span className="admin-subtext mono">{t.operadorRole}</span>
+                              </td>
+                              <td className="mono">{formatTimeOnly(t.entradaEm)}</td>
+                              <td className="mono">{t.saidaEm ? formatTimeOnly(t.saidaEm) : 'Em turno'}</td>
+                              <td className="mono">{t.quantidadeVendas} / {t.quantidadeCancelamentos}</td>
+                              <td className="mono" style={{ color: '#4ade80' }}>
+                                <strong>{formatCurrency(Number(t.totalVendidoBruto))}</strong>
+                              </td>
+                              <td className="mono" style={{ fontSize: '0.72rem' }}>
+                                Ini: {formatCurrency(Number(t.saldoInicial))}<br />
+                                Esp: {formatCurrency(Number(t.saldoEsperadoDinheiro))} · Conf:{' '}
+                                {t.saldoConferidoFechamento != null ? formatCurrency(Number(t.saldoConferidoFechamento)) : '—'}
+                              </td>
+                              <td className="mono">
+                                {dif === null ? '—' : (
+                                  <strong style={{ color: dif === 0 ? '#4ade80' : dif > 0 ? '#60a5fa' : '#f87171' }}>
+                                    {dif === 0 ? 'Exato' : formatCurrency(dif)}
+                                  </strong>
+                                )}
+                              </td>
+                              <td>
+                                <span className={`admin-badge ${t.status === 'ABERTO' ? 'admin-badge-amber' : 'admin-badge-green'}`}>
+                                  {t.status}
+                                </span>
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {/* TABELA 3: LOG CRONOLÓGICO DE VENDAS E MOVIMENTOS DO DIA */}
+              <div className="admin-card panel">
+                <div className="admin-card-head" style={{ flexWrap: 'wrap', gap: 10 }}>
+                  <h2>
+                    <FaClipboardList /> Log Cronológico de Vendas &amp; Movimentos do Dia ({consistencia.logsDoDia?.length || 0})
+                  </h2>
+                  <select
+                    className="admin-select"
+                    value={consistenciaAcaoFiltro}
+                    onChange={(e) => setConsistenciaAcaoFiltro(e.target.value)}
+                  >
+                    {AUDIT_ACTIONS.map((a) => (
+                      <option key={a.value} value={a.value}>{a.label}</option>
+                    ))}
+                  </select>
+                </div>
+                {!consistencia.logsDoDia || consistencia.logsDoDia.length === 0 ? (
+                  <p className="admin-subtext">Nenhum movimento registrado nesta data.</p>
+                ) : (
+                  <div className="admin-table-wrap" style={{ maxHeight: 420, overflowY: 'auto' }}>
+                    <table className="admin-table">
+                      <thead>
+                        <tr>
+                          <th>Hora (Brasília)</th>
+                          <th>Evento</th>
+                          <th>Operador</th>
+                          <th>Caixa</th>
+                          <th>Valor</th>
+                          <th>Detalhes do Movimento</th>
+                          <th>Cupom</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {consistencia.logsDoDia
+                          .filter((l) => !consistenciaAcaoFiltro || l.acao === consistenciaAcaoFiltro)
+                          .map((l) => (
+                            <tr key={l.id}>
+                              <td className="mono" style={{ whiteSpace: 'nowrap' }}>
+                                <strong>{formatTimeOnly(l.criadoEm)}</strong>
+                              </td>
+                              <td>
+                                <span
+                                  className={`admin-badge ${
+                                    l.acao === 'ABERTURA_DIA_PDV' || l.acao === 'ENTRADA_OPERADOR' || l.acao === 'VENDA_FINALIZADA'
+                                      ? 'admin-badge-green'
+                                      : l.acao === 'REDUCAO_DIA_PDV' || l.acao === 'SAIDA_OPERADOR' || l.acao === 'FECHAMENTO_CAIXA'
+                                        ? 'admin-badge-blue'
+                                        : l.acao.includes('CANCEL') || l.acao === 'SANGRIA'
+                                          ? 'admin-badge-red'
+                                          : 'admin-badge-amber'
+                                  }`}
+                                >
+                                  {l.acao}
+                                </span>
+                              </td>
+                              <td>
+                                <strong>{l.operadorNome}</strong>
+                                <span className="admin-subtext mono">{l.operadorRole}</span>
+                              </td>
+                              <td className="mono">{l.sessaoCaixaId ? `#${l.sessaoCaixaId}` : 'Dia'}</td>
+                              <td className="mono">
+                                {l.valor != null ? formatCurrency(Number(l.valor)) : '—'}
+                              </td>
+                              <td style={{ fontSize: '0.78rem', whiteSpace: 'normal', maxWidth: 420 }}>
+                                {l.detalhes}
+                              </td>
+                              <td>
+                                {l.pedidoId ? (
+                                  <button
+                                    type="button"
+                                    className="admin-icon-btn"
+                                    onClick={() => openSaleDetail(l.pedidoId)}
+                                  >
+                                    <FaEye /> #{l.pedidoId}
+                                  </button>
+                                ) : (
+                                  '—'
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {/* TABELA 4: HISTÓRICO DE DIAS OPERACIONAIS & REDUÇÕES Z */}
+              <div className="admin-card panel">
+                <div className="admin-card-head">
+                  <h2>
+                    <FaHistory /> Histórico de Dias Operacionais &amp; Reduções Z ({consistencia.historicoDias?.length || 0})
+                  </h2>
+                </div>
+                {!consistencia.historicoDias || consistencia.historicoDias.length === 0 ? (
+                  <p className="admin-subtext">Nenhum dia operacional registrado ainda.</p>
+                ) : (
+                  <div className="admin-table-wrap">
+                    <table className="admin-table">
+                      <thead>
+                        <tr>
+                          <th>Data</th>
+                          <th>Status</th>
+                          <th>Abertura</th>
+                          <th>Redução Z</th>
+                          <th>Vendas / Notas</th>
+                          <th>Total Líquido</th>
+                          <th>Dif. Gavetas</th>
+                          <th>Ações</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {consistencia.historicoDias.map((d) => {
+                          const dif = Number(d.totalDiferencaCaixas || 0)
+                          return (
+                            <tr key={d.dataOperacional}>
+                              <td className="mono">
+                                <strong>{String(d.dataOperacional).split('-').reverse().join('/')}</strong>
+                              </td>
+                              <td>
+                                <span className={`admin-badge ${d.status === 'REDUZIDO' ? 'admin-badge-blue' : 'admin-badge-green'}`}>
+                                  {d.status}
+                                </span>
+                              </td>
+                              <td className="mono" style={{ fontSize: '0.74rem' }}>
+                                {d.abertoEm ? formatTimeOnly(d.abertoEm) : '—'} ({d.abertoPorNome || '—'})
+                              </td>
+                              <td className="mono" style={{ fontSize: '0.74rem' }}>
+                                {d.codigoReducao ? (
+                                  <>
+                                    <strong>{d.codigoReducao}</strong>
+                                    <span className="admin-subtext">{formatTimeOnly(d.reduzidoEm)}</span>
+                                  </>
+                                ) : (
+                                  'Pendente'
+                                )}
+                              </td>
+                              <td className="mono">{d.quantidadeVendas} venda(s) · {d.quantidadeNotasEmitidas} NF</td>
+                              <td className="mono" style={{ color: '#4ade80' }}>
+                                <strong>{formatCurrency(Number(d.totalLiquido || 0))}</strong>
+                              </td>
+                              <td className="mono" style={{ color: dif === 0 ? '#4ade80' : dif > 0 ? '#60a5fa' : '#f87171' }}>
+                                {dif === 0 ? 'Exato' : formatCurrency(dif)}
+                              </td>
+                              <td>
+                                <div className="admin-row-actions">
+                                  <button
+                                    type="button"
+                                    className="admin-icon-btn is-primary"
+                                    onClick={() => setConsistenciaData(d.dataOperacional)}
+                                  >
+                                    <FaEye /> Inspecionar
+                                  </button>
+                                  {d.status === 'REDUZIDO' ? (
+                                    <button
+                                      type="button"
+                                      className="admin-icon-btn"
+                                      onClick={() => printReducaoZReport(d)}
+                                    >
+                                      <FaPrint /> RZ
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="admin-icon-btn"
+                                      onClick={() => handleAdminExecutarReducaoZ(d.dataOperacional)}
+                                    >
+                                      <FaLock /> Reduzir
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </>
+          ) : null}
+        </div>
+      )}
 
       {/* BARRA DE FILTROS DE PERÍODO E OPERADOR (PARA RESUMO E RELATÓRIO DE OPERADORES) */}
       {(tab === 'RESUMO' || tab === 'OPERADORES') && (

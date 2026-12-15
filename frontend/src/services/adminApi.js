@@ -75,6 +75,35 @@ export async function adminUpload(path, files) {
   return data
 }
 
+export async function adminUploadFile(path, file, extraFields = {}) {
+  const token = localStorage.getItem('token')
+  const formData = new FormData()
+  formData.append('file', file)
+  Object.entries(extraFields).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') {
+      formData.append(k, String(v))
+    }
+  })
+
+  const headers = {}
+  if (token) headers.Authorization = `Bearer ${token}`
+
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers,
+    body: formData,
+  })
+
+  const data = await response.json().catch(() => null)
+  if (!response.ok) {
+    throw new ApiError(
+      data?.message || `Erro ${response.status} ao enviar arquivo.`,
+      response.status
+    )
+  }
+  return data
+}
+
 export async function adminDownload(path, { params, fallbackFilename = 'exportacao.xlsx' } = {}) {
   const token = localStorage.getItem('token')
   const headers = {}

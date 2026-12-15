@@ -4,11 +4,20 @@ import guinacar.guinacarautomotive.dto.common.PageResponse;
 import guinacar.guinacarautomotive.dto.produto.CategoriaResumoDTO;
 import guinacar.guinacarautomotive.dto.produto.MontadoraComModelosDTO;
 import guinacar.guinacarautomotive.dto.produto.OpcoesAplicacaoDTO;
+import guinacar.guinacarautomotive.dto.produto.ProdutoAssistenteDTOs.AssistenteProdutoRequest;
+import guinacar.guinacarautomotive.dto.produto.ProdutoAssistenteDTOs.AssistenteProdutoResponse;
+import guinacar.guinacarautomotive.dto.produto.ProdutoAssistenteDTOs.AssistenteStatusResponse;
+import guinacar.guinacarautomotive.dto.produto.ProdutoAssistenteDTOs.NfeConfirmarRequest;
+import guinacar.guinacarautomotive.dto.produto.ProdutoAssistenteDTOs.NfeImportacaoResultadoResponse;
+import guinacar.guinacarautomotive.dto.produto.ProdutoAssistenteDTOs.NfePreviewResponse;
 import guinacar.guinacarautomotive.dto.produto.ProdutoDTO;
 import guinacar.guinacarautomotive.dto.produto.ProdutoRequest;
+import guinacar.guinacarautomotive.service.NfeImportService;
+import guinacar.guinacarautomotive.service.ProdutoAssistenteService;
 import guinacar.guinacarautomotive.service.ProdutoService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -21,7 +30,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -31,9 +42,42 @@ import java.util.Map;
 public class AdminProdutoController {
 
     private final ProdutoService produtoService;
+    private final ProdutoAssistenteService assistenteService;
+    private final NfeImportService nfeImportService;
 
-    public AdminProdutoController(ProdutoService produtoService) {
+    public AdminProdutoController(ProdutoService produtoService,
+                                  ProdutoAssistenteService assistenteService,
+                                  NfeImportService nfeImportService) {
         this.produtoService = produtoService;
+        this.assistenteService = assistenteService;
+        this.nfeImportService = nfeImportService;
+    }
+
+    // ---- Assistente IA & Importador XML de NF-e ----
+
+    @GetMapping("/produtos/assistente-ia/status")
+    public ResponseEntity<AssistenteStatusResponse> statusAssistenteIa() {
+        return ResponseEntity.ok(assistenteService.obterStatus());
+    }
+
+    @PostMapping("/produtos/assistente-ia")
+    public ResponseEntity<AssistenteProdutoResponse> preencherComIa(@RequestBody AssistenteProdutoRequest request) {
+        return ResponseEntity.ok(assistenteService.sugerirPreenchimento(request));
+    }
+
+    @PostMapping(value = "/produtos/importar-nfe/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<NfePreviewResponse> previewImportarNfe(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "markup", required = false, defaultValue = "60") BigDecimal markup
+    ) {
+        return ResponseEntity.ok(nfeImportService.lerXmlNfe(file, markup));
+    }
+
+    @PostMapping("/produtos/importar-nfe/confirmar")
+    public ResponseEntity<NfeImportacaoResultadoResponse> confirmarImportarNfe(
+            @RequestBody NfeConfirmarRequest request
+    ) {
+        return ResponseEntity.ok(nfeImportService.confirmarImportacao(request));
     }
 
     @GetMapping("/produtos")

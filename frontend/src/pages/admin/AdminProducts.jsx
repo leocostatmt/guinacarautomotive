@@ -18,11 +18,15 @@ import {
   FaChevronLeft,
   FaChevronRight,
   FaGripVertical,
+  FaMagic,
+  FaFileCode,
+  FaCheckCircle,
+  FaRobot,
 } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import AdminExportButtons from '../../components/AdminExportButtons'
 import { useAuth } from '../../context/AuthContext'
-import { adminFetch, adminUpload } from '../../services/adminApi'
+import { adminFetch, adminUpload, adminUploadFile } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
 
 const QUICK_SPECS = [
@@ -127,17 +131,36 @@ export default function AdminProducts() {
   const [addingSistema, setAddingSistema] = useState(false)
   const [newSistemaName, setNewSistemaName] = useState('')
 
+  // Assistente Inteligente (IA Gemini + Motor Local)
+  const [aiStatus, setAiStatus] = useState({ geminiConfigurado: false, modeloIa: 'Motor Local Autopeças', descricaoModo: '' })
+  const [aiQuery, setAiQuery] = useState('')
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiNotice, setAiNotice] = useState(null)
+
+  // Importador de XML NF-e de Compra
+  const xmlInputRef = useRef(null)
+  const [nfeModalOpen, setNfeModalOpen] = useState(false)
+  const [nfeMarkup, setNfeMarkup] = useState('60')
+  const [nfeLoadingXml, setNfeLoadingXml] = useState(false)
+  const [nfePreview, setNfePreview] = useState(null)
+  const [nfeItems, setNfeItems] = useState([])
+  const [nfeCriarFornecedor, setNfeCriarFornecedor] = useState(true)
+  const [nfeEnriquecerNovos, setNfeEnriquecerNovos] = useState(true)
+  const [nfeConfirming, setNfeConfirming] = useState(false)
+
   const loadAuxData = useCallback(async () => {
     try {
-      const [cats, monts, opcoes, forns] = await Promise.all([
+      const [cats, monts, opcoes, forns, iaSt] = await Promise.all([
         adminFetch('/api/admin/categorias'),
         adminFetch('/api/admin/montadoras'),
         adminFetch('/api/admin/aplicacoes/opcoes'),
         adminFetch('/api/admin/fornecedores/resumo').catch(() => []),
+        adminFetch('/api/admin/produtos/assistente-ia/status').catch(() => null),
       ])
       setCategories(Array.isArray(cats) ? cats : [])
       setMontadoras(Array.isArray(monts) ? monts : [])
       setSuppliers(Array.isArray(forns) ? forns : [])
+      if (iaSt) setAiStatus(iaSt)
       if (opcoes && typeof opcoes === 'object') {
         setAppOptions({
           motorizacoes: Array.isArray(opcoes.motorizacoes) ? opcoes.motorizacoes : [],
@@ -578,6 +601,206 @@ export default function AdminProducts() {
     }
   }
 
+  const handleAiAutofill = async () => {
+    const termo = aiQuery.trim() || form.name.trim() || form.sku.trim() || form.codigoBarras.trim()
+    if (!termo) {
+      toast.error('Digite o nome da peça, código OEM ou código de barras para preencher com IA.')
+      return
+    }
+    setAiLoading(true)
+    setAiNotice(null)
+    try {
+      const sug = await adminFetch('/api/admin/produtos/assistente-ia', {
+        method: 'POST',
+        body: {
+          termo,
+          manufacturer: form.manufacturer.trim() || null,
+          sku: form.sku.trim() || null,
+          codigoBarras: form.codigoBarras.trim() || null,
+          ncm: form.ncm.trim() || null,
+          description: form.description.trim() || null,
+        },
+      })
+
+      setForm((prev) => {
+        // Mescla specs sugeridas sem apagar as já preenchidas manualmente
+        const existingSpecs = (prev.specs || []).filter((s) => s.label.trim() && s.value.trim())
+        const existingLabels = new Set(existingSpecs.map((s) => s.label.trim().toLowerCase()))
+        const mergedSpecs = [...existingSpecs]
+        ;(sug.specs || []).forEach((s) => {
+          if (s.label && s.value && !existingLabels.has(s.label.trim().toLowerCase())) {
+            mergedSpecs.push({ label: s.label, value: s.value })
+            existingLabels.add(s.label.trim().toLowerCase())
+          }
+        })
+
+        // Mescla compatibilidades sugeridas sem duplicar
+        const existingComps = [...(prev.compatibilidades || [])]
+        ;(sug.compatibilidades || []).forEach((c) => {
+          if (!c.modeloId) return
+          const dup = existingComps.some(
+            (ec) =>
+              Number(ec.modeloId) === Number(c.modeloId) &&
+              Number(ec.anoInicio) === Number(c.anoInicio) &&
+              String(ec.anoFim || '') === String(c.anoFim || '')
+          )
+          if (!dup) {
+            existingComps.push({
+              modeloId: c.modeloId,
+              montadora: c.montadora,
+              modelo: c.modelo,
+              anoInicio: c.anoInicio,
+              anoFim: c.anoFim,
+              motorizacao: c.motorizacao || '',
+              versao: c.versao || '',
+              observacoesTecnicas: c.observacoesTecnicas || '',
+            })
+          }
+        })
+
+        return {
+          ...prev,
+          name: prev.name.trim() ? prev.name : sug.name || prev.name,
+          manufacturer: prev.manufacturer.trim() ? prev.manufacturer : sug.manufacturer || prev.manufacturer,
+          categoryId: prev.categoryId ? prev.categoryId : sug.categoryId ? String(sug.categoryId) : prev.categoryId,
+          description: prev.description.trim() ? prev.description : sug.description || prev.description,
+          ncm: prev.ncm.trim() ? prev.ncm : sug.ncm || prev.ncm,
+          cest: prev.cest.trim() ? prev.cest : sug.cest || prev.cest,
+          cfop: sug.cfop || prev.cfop,
+          csosn: sug.csosn || prev.csosn,
+          origem: sug.origem || prev.origem,
+          unidadeComercial: sug.unidadeComercial || prev.unidadeComercial,
+          pesoKg: sug.pesoKg != null ? String(sug.pesoKg) : prev.pesoKg,
+          alturaCm: sug.alturaCm != null ? sug.alturaCm : prev.alturaCm,
+          larguraCm: sug.larguraCm != null ? sug.larguraCm : prev.larguraCm,
+          comprimentoCm: sug.comprimentoCm != null ? sug.comprimentoCm : prev.comprimentoCm,
+          specs: mergedSpecs.length > 0 ? mergedSpecs : [{ label: '', value: '' }],
+          compatibilidades: existingComps,
+        }
+      })
+
+      setAiNotice({ fonte: sug.fonte, modeloIa: sug.modeloIa, aviso: sug.aviso })
+      toast.success(
+        sug.fonte === 'GEMINI_AI'
+          ? `Campos preenchidos com ${sug.modeloIa}! Revise antes de salvar.`
+          : 'Campos preenchidos com o Motor Inteligente Local! Revise antes de salvar.'
+      )
+    } catch (err) {
+      toast.error(err.message || 'Erro ao executar preenchimento inteligente')
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
+  // ---- Handlers Importador XML NF-e ----
+  const openNfeModal = () => {
+    setNfePreview(null)
+    setNfeItems([])
+    setNfeCriarFornecedor(true)
+    setNfeEnriquecerNovos(true)
+    setNfeModalOpen(true)
+  }
+
+  const handleUploadNfeXml = async (file) => {
+    if (!file) return
+    setNfeLoadingXml(true)
+    try {
+      const data = await adminUploadFile('/api/admin/produtos/importar-nfe/preview', file, {
+        markup: Number(nfeMarkup) || 60,
+      })
+      setNfePreview(data)
+      setNfeItems(
+        (data.itens || []).map((it) => ({
+          ...it,
+          selecionado: true,
+          acao: it.acaoSugerida,
+          cfop: it.cfopSaidaSugerido || '5102',
+          csosn: it.csosnSugerido || '102',
+          localizacaoEstoque: '',
+          quantidadeEntrada: it.quantidadeComprada || 1,
+          precoVenda: it.precoVendaSugerido != null ? Number(it.precoVendaSugerido).toFixed(2) : '',
+          atualizarDadosFiscaisECusto: true,
+        }))
+      )
+      toast.success(`NF-e Nº ${data.numeroNota || '—'} lida com ${data.itens?.length || 0} item(ns)!`)
+    } catch (err) {
+      toast.error(err.message || 'Erro ao ler o arquivo XML da NF-e')
+    } finally {
+      setNfeLoadingXml(false)
+    }
+  }
+
+  const applyMarkupToAllNewNfeItems = (pct) => {
+    setNfeMarkup(String(pct))
+    const fator = 1 + Number(pct) / 100
+    setNfeItems((prev) =>
+      prev.map((it) => {
+        if (it.acao !== 'CRIAR_NOVO') return it
+        const custo = Number(it.precoCusto) || 0
+        return {
+          ...it,
+          precoVenda: custo > 0 ? (custo * fator).toFixed(2) : it.precoVenda,
+        }
+      })
+    )
+    toast.success(`Markup de +${pct}% aplicado aos produtos novos!`)
+  }
+
+  const updateNfeItem = (idx, patch) => {
+    setNfeItems((prev) => prev.map((it, i) => (i === idx ? { ...it, ...patch } : it)))
+  }
+
+  const handleConfirmNfeImport = async () => {
+    const selecionados = nfeItems.filter((it) => it.selecionado)
+    if (selecionados.length === 0) {
+      toast.error('Selecione ao menos 1 item da nota fiscal para importar.')
+      return
+    }
+    setNfeConfirming(true)
+    try {
+      const payload = {
+        criarFornecedorSeNaoExistir: nfeCriarFornecedor,
+        enriquecerNovosComAssistente: nfeEnriquecerNovos,
+        fornecedor: nfePreview?.fornecedor || null,
+        itens: nfeItems.map((it) => ({
+          selecionado: Boolean(it.selecionado),
+          acao: it.acao,
+          produtoExistenteId: it.produtoExistenteId || null,
+          sku: it.sku || null,
+          codigoBarras: it.codigoBarras || null,
+          name: it.name,
+          manufacturer: it.manufacturer || 'Original',
+          categoryId: it.categoryId ? Number(it.categoryId) : null,
+          ncm: it.ncm || null,
+          cest: it.cest || null,
+          cfop: it.cfop || '5102',
+          csosn: it.csosn || '102',
+          origem: it.origem || '0',
+          unidadeComercial: it.unidadeComercial || 'UN',
+          localizacaoEstoque: it.localizacaoEstoque || null,
+          quantidadeEntrada: Number(it.quantidadeEntrada) || 0,
+          precoCusto: it.precoCusto != null && it.precoCusto !== '' ? Number(it.precoCusto) : null,
+          precoVenda: it.precoVenda != null && it.precoVenda !== '' ? Number(it.precoVenda) : null,
+          atualizarDadosFiscaisECusto: Boolean(it.atualizarDadosFiscaisECusto),
+        })),
+      }
+      const res = await adminFetch('/api/admin/produtos/importar-nfe/confirmar', {
+        method: 'POST',
+        body: payload,
+      })
+      toast.success(res?.mensagem || 'Importação concluída!')
+      setNfeModalOpen(false)
+      setNfePreview(null)
+      setNfeItems([])
+      loadProducts()
+      loadAuxData()
+    } catch (err) {
+      toast.error(err.message || 'Erro ao confirmar importação da NF-e')
+    } finally {
+      setNfeConfirming(false)
+    }
+  }
+
   const handleToggleActive = async (prod) => {
     try {
       await adminFetch(`/api/admin/produtos/${prod.id}/status`, {
@@ -612,7 +835,24 @@ export default function AdminProducts() {
       actions={
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {isAdmin && <AdminExportButtons modulo="produtos" />}
-          <button type="button" className="btn btn-primary" onClick={openCreateModal}>
+          <button
+            type="button"
+            className="btn btn-outline"
+            style={{ borderColor: '#3b82f6', color: '#93c5fd' }}
+            onClick={openNfeModal}
+            title="Importar produtos, NCM, CEST, EAN, custo e estoque direto do XML da NF-e do fornecedor"
+          >
+            <FaFileCode /> Importar XML NF-e
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              setAiQuery('')
+              setAiNotice(null)
+              openCreateModal()
+            }}
+          >
             <FaPlus /> Novo Produto
           </button>
         </div>
@@ -828,6 +1068,87 @@ export default function AdminProducts() {
               >
                 <FaTimes />
               </button>
+            </div>
+
+            {/* Assistente de Preenchimento Inteligente (IA Gemini + Motor Local) */}
+            <div
+              style={{
+                padding: '12px 14px',
+                marginBottom: 14,
+                borderRadius: 8,
+                border: '1px solid rgba(59, 130, 246, 0.45)',
+                background: 'linear-gradient(90deg, rgba(37, 99, 235, 0.14) 0%, rgba(18, 18, 22, 0.96) 75%)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: '0.86rem', color: '#dbeafe' }}>
+                  <FaRobot style={{ color: '#60a5fa' }} /> Preenchimento Inteligente (Tributação, Specs, Descrição &amp; Aplicações)
+                </strong>
+                <span
+                  className="mono"
+                  style={{
+                    fontSize: '0.68rem',
+                    padding: '2px 8px',
+                    borderRadius: 999,
+                    border: `1px solid ${aiStatus.geminiConfigurado ? 'rgba(34, 197, 94, 0.5)' : 'rgba(96, 165, 250, 0.45)'}`,
+                    background: aiStatus.geminiConfigurado ? 'rgba(34, 197, 94, 0.12)' : 'rgba(37, 99, 235, 0.14)',
+                    color: aiStatus.geminiConfigurado ? '#4ade80' : '#93c5fd',
+                  }}
+                >
+                  {aiStatus.geminiConfigurado ? `● Gemini IA (${aiStatus.modeloIa})` : '● Motor Inteligente Local (R$ 0,00)'}
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <input
+                  type="text"
+                  value={aiQuery}
+                  onChange={(e) => setAiQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      handleAiAutofill()
+                    }
+                  }}
+                  placeholder="Digite nome/código da peça (ex: Pastilha Freio Dianteira Bosch Civic 2006-2011) ou use os campos abaixo..."
+                  style={{
+                    flex: 1,
+                    minWidth: 220,
+                    background: 'var(--bg)',
+                    border: '1px solid var(--line)',
+                    borderRadius: 6,
+                    color: '#fff',
+                    padding: '8px 10px',
+                    fontSize: '0.82rem',
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ background: '#2563eb', borderColor: '#3b82f6', padding: '8px 16px', fontSize: '0.8rem' }}
+                  disabled={aiLoading}
+                  onClick={handleAiAutofill}
+                >
+                  <FaMagic /> {aiLoading ? 'Analisando peça...' : 'Preencher com IA'}
+                </button>
+              </div>
+              {aiNotice && (
+                <div
+                  className="mono"
+                  style={{
+                    fontSize: '0.72rem',
+                    color: '#fde68a',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  <FaCheckCircle style={{ color: '#4ade80', flexShrink: 0 }} />
+                  <span>{aiNotice.aviso}</span>
+                </div>
+              )}
             </div>
 
             {/* Navegação de Abas */}
@@ -1867,6 +2188,357 @@ export default function AdminProducts() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL IMPORTADOR DE XML NF-e DE COMPRA ==================== */}
+      {nfeModalOpen && (
+        <div className="admin-modal-backdrop" onClick={() => setNfeModalOpen(false)}>
+          <div
+            className="admin-modal admin-modal-xl panel"
+            style={{ maxWidth: 1120 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="admin-modal-head">
+              <div>
+                <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <FaFileCode style={{ color: '#60a5fa' }} /> Importar Produtos via XML da NF-e do Fornecedor
+                </h2>
+                <span className="admin-subtext mono">
+                  Custo R$ 0,00 · Lê automaticamente NCM, CEST, CFOP, CSOSN, Origem, EAN, SKU, Preço de Custo, Quantidade e Fornecedor em lote.
+                </span>
+              </div>
+              <button
+                type="button"
+                className="admin-modal-close"
+                onClick={() => setNfeModalOpen(false)}
+              >
+                <FaTimes />
+              </button>
+            </div>
+
+            {!nfePreview ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <label className="mono" style={{ fontSize: '0.78rem', color: 'var(--gray)' }}>
+                    Markup padrão para sugerir Preço de Venda em peças novas (%):
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="500"
+                    className="admin-select mono"
+                    style={{ width: 90 }}
+                    value={nfeMarkup}
+                    onChange={(e) => setNfeMarkup(e.target.value)}
+                  />
+                  {[40, 60, 80, 100].map((pct) => (
+                    <button
+                      key={pct}
+                      type="button"
+                      className={`admin-icon-btn ${String(nfeMarkup) === String(pct) ? 'is-primary' : ''}`}
+                      onClick={() => setNfeMarkup(String(pct))}
+                    >
+                      +{pct}%
+                    </button>
+                  ))}
+                </div>
+
+                <div
+                  onClick={() => xmlInputRef.current?.click()}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    const f = e.dataTransfer.files?.[0]
+                    if (f) handleUploadNfeXml(f)
+                  }}
+                  style={{
+                    border: '2px dashed rgba(96, 165, 250, 0.5)',
+                    borderRadius: 10,
+                    background: 'rgba(37, 99, 235, 0.06)',
+                    padding: '38px 20px',
+                    textAlign: 'center',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <FaUpload size={34} style={{ color: '#60a5fa', marginBottom: 10 }} />
+                  <h3 style={{ margin: '0 0 6px' }}>
+                    {nfeLoadingXml ? 'Lendo XML da NF-e...' : 'Clique ou arraste o arquivo .xml da Nota Fiscal aqui'}
+                  </h3>
+                  <p className="admin-subtext" style={{ maxWidth: 520, margin: '0 auto' }}>
+                    Envie o XML oficial da NF-e enviado pela sua distribuidora/fornecedor. Produtos que já existem pelo EAN ou SKU terão o estoque somado; peças novas serão cadastradas já com tributação oficial e enriquecidas automaticamente.
+                  </p>
+                  <input
+                    ref={xmlInputRef}
+                    type="file"
+                    accept=".xml,text/xml,application/xml"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0]
+                      if (f) handleUploadNfeXml(f)
+                      e.target.value = ''
+                    }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                {/* Cabeçalho da NF-e Lida */}
+                <div
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 8,
+                    border: '1px solid var(--line)',
+                    background: 'var(--surface-2)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: 12,
+                  }}
+                >
+                  <div>
+                    <strong style={{ color: '#fff', fontSize: '0.92rem' }}>
+                      NF-e Nº {nfePreview.numeroNota || '—'} · Série {nfePreview.serieNota || '1'}
+                    </strong>
+                    <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)', marginTop: 2 }}>
+                      Fornecedor: <strong style={{ color: '#e4e4e7' }}>{nfePreview.fornecedor?.razaoSocial || '—'}</strong>
+                      {nfePreview.fornecedor?.cnpj ? ` · CNPJ: ${nfePreview.fornecedor.cnpj}` : ''}{' '}
+                      {nfePreview.fornecedor?.fornecedorExistenteId ? (
+                        <span className="admin-badge admin-badge-green" style={{ marginLeft: 4 }}>Já cadastrado</span>
+                      ) : (
+                        <span className="admin-badge admin-badge-blue" style={{ marginLeft: 4 }}>Novo fornecedor</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="mono" style={{ textAlign: 'right' }}>
+                    <strong style={{ color: '#4ade80', fontSize: '0.98rem' }}>
+                      Total NF-e: {formatCurrency(Number(nfePreview.valorTotalNota || 0))}
+                    </strong>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--gray)' }}>
+                      {nfeItems.filter((i) => i.selecionado).length} de {nfeItems.length} item(ns) selecionado(s)
+                    </div>
+                  </div>
+                </div>
+
+                {/* Opções da Importação + Markup Rápido */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                  <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: '0.8rem' }}>
+                    {!nfePreview.fornecedor?.fornecedorExistenteId && (
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={nfeCriarFornecedor}
+                          onChange={(e) => setNfeCriarFornecedor(e.target.checked)}
+                          style={{ accentColor: 'var(--red)' }}
+                        />
+                        Cadastrar fornecedor automaticamente
+                      </label>
+                    )}
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={nfeEnriquecerNovos}
+                        onChange={(e) => setNfeEnriquecerNovos(e.target.checked)}
+                        style={{ accentColor: '#3b82f6' }}
+                      />
+                      Enriquecer peças novas (descrição, specs, aplicações e medidas)
+                    </label>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)' }}>Aplicar Markup (novos):</span>
+                    {[40, 60, 80, 100].map((pct) => (
+                      <button
+                        key={pct}
+                        type="button"
+                        className="admin-icon-btn"
+                        onClick={() => applyMarkupToAllNewNfeItems(pct)}
+                      >
+                        +{pct}%
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Tabela Editável dos Itens da NF-e */}
+                <div className="admin-table-wrap" style={{ maxHeight: '46vh', overflowY: 'auto' }}>
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th style={{ width: 32 }}>
+                          <input
+                            type="checkbox"
+                            checked={nfeItems.length > 0 && nfeItems.every((i) => i.selecionado)}
+                            onChange={(e) => {
+                              const checked = e.target.checked
+                              setNfeItems((prev) => prev.map((it) => ({ ...it, selecionado: checked })))
+                            }}
+                          />
+                        </th>
+                        <th>Ação</th>
+                        <th>Produto / SKU / EAN</th>
+                        <th>Categoria</th>
+                        <th>Fiscal (NCM / CEST / CFOP / CSOSN)</th>
+                        <th>Qtd</th>
+                        <th>Custo (XML)</th>
+                        <th>Preço Venda (R$)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {nfeItems.map((it, idx) => (
+                        <tr key={idx} style={{ opacity: it.selecionado ? 1 : 0.45 }}>
+                          <td>
+                            <input
+                              type="checkbox"
+                              checked={it.selecionado}
+                              onChange={(e) => updateNfeItem(idx, { selecionado: e.target.checked })}
+                            />
+                          </td>
+                          <td>
+                            {it.acao === 'ATUALIZAR_ESTOQUE' ? (
+                              <div>
+                                <span className="admin-badge admin-badge-blue">+ESTOQUE</span>
+                                <span className="admin-subtext mono">
+                                  Atual: {it.estoqueAtual} → {Number(it.estoqueAtual || 0) + Number(it.quantidadeEntrada || 0)}
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="admin-badge admin-badge-green">NOVO</span>
+                            )}
+                          </td>
+                          <td style={{ minWidth: 230 }}>
+                            <input
+                              value={it.name}
+                              onChange={(e) => updateNfeItem(idx, { name: e.target.value })}
+                              disabled={it.acao === 'ATUALIZAR_ESTOQUE'}
+                              style={{
+                                width: '100%',
+                                background: 'var(--bg)',
+                                border: '1px solid var(--line)',
+                                color: '#fff',
+                                borderRadius: 4,
+                                padding: '5px 7px',
+                                fontSize: '0.78rem',
+                                marginBottom: 3,
+                              }}
+                            />
+                            <div className="mono" style={{ fontSize: '0.68rem', color: 'var(--gray)' }}>
+                              SKU: {it.sku || '—'} · EAN: {it.codigoBarras || 'Sem GTIN'} · {it.manufacturer}
+                            </div>
+                          </td>
+                          <td>
+                            <select
+                              value={it.categoryId || ''}
+                              onChange={(e) => updateNfeItem(idx, { categoryId: e.target.value })}
+                              disabled={it.acao === 'ATUALIZAR_ESTOQUE'}
+                              style={{
+                                background: 'var(--bg)',
+                                border: '1px solid var(--line)',
+                                color: '#fff',
+                                borderRadius: 4,
+                                padding: '5px 6px',
+                                fontSize: '0.75rem',
+                              }}
+                            >
+                              {categories.map((c) => (
+                                <option key={c.id} value={c.id}>{c.name}</option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="mono" style={{ fontSize: '0.7rem', whiteSpace: 'nowrap' }}>
+                            <div>NCM: <strong>{it.ncm || '—'}</strong>{it.cest ? ` · CEST: ${it.cest}` : ''}</div>
+                            <span className="admin-subtext">
+                              CFOP {it.cfop} · CSOSN {it.csosn} · Orig {it.origem} · {it.unidadeComercial}
+                            </span>
+                          </td>
+                          <td>
+                            <input
+                              type="number"
+                              min="1"
+                              className="mono"
+                              value={it.quantidadeEntrada}
+                              onChange={(e) => updateNfeItem(idx, { quantidadeEntrada: Number(e.target.value) })}
+                              style={{
+                                width: 62,
+                                background: 'var(--bg)',
+                                border: '1px solid var(--line)',
+                                color: '#fff',
+                                borderRadius: 4,
+                                padding: '5px 6px',
+                                fontSize: '0.78rem',
+                              }}
+                            />
+                          </td>
+                          <td className="mono" style={{ whiteSpace: 'nowrap' }}>
+                            {formatCurrency(Number(it.precoCusto || 0))}
+                          </td>
+                          <td>
+                            {it.acao === 'ATUALIZAR_ESTOQUE' ? (
+                              <span className="mono" style={{ color: '#4ade80' }}>
+                                {formatCurrency(Number(it.precoVenda || 0))}
+                              </span>
+                            ) : (
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="0.01"
+                                className="mono"
+                                value={it.precoVenda}
+                                onChange={(e) => updateNfeItem(idx, { precoVenda: e.target.value })}
+                                style={{
+                                  width: 92,
+                                  background: 'var(--bg)',
+                                  border: '1px solid rgba(34, 197, 94, 0.45)',
+                                  color: '#4ade80',
+                                  fontWeight: 700,
+                                  borderRadius: 4,
+                                  padding: '5px 7px',
+                                  fontSize: '0.8rem',
+                                }}
+                              />
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="admin-modal-footer" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => {
+                      setNfePreview(null)
+                      setNfeItems([])
+                    }}
+                  >
+                    Carregar Outro XML
+                  </button>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={() => setNfeModalOpen(false)}
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={nfeConfirming}
+                      onClick={handleConfirmNfeImport}
+                    >
+                      <FaCheckCircle />{' '}
+                      {nfeConfirming
+                        ? 'Importando produtos...'
+                        : `Importar ${nfeItems.filter((i) => i.selecionado).length} Item(ns) da NF-e`}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

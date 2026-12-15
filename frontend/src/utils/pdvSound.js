@@ -53,7 +53,55 @@ function playTone(freq, durationMs, delayMs = 0, gainVal = 0.08, type = 'sine') 
 }
 
 export function playBeepSuccess() {
-  playTone(1100, 75, 0, 0.07, 'sine')
+  if (!isPdvSoundEnabled()) return
+  const ctx = getAudioContext()
+  if (!ctx) return
+  try {
+    const now = ctx.currentTime
+    const duration = 0.085 // ~85ms: bip curto, seco e nítido de caixa de grande varejo
+
+    // Fundamental piezo clássica de leitor/PDV de varejo (2650 Hz)
+    const oscMain = ctx.createOscillator()
+    const oscHarm = ctx.createOscillator()
+    const filter = ctx.createBiquadFilter()
+    const gainMain = ctx.createGain()
+    const gainHarm = ctx.createGain()
+
+    oscMain.type = 'sine'
+    oscMain.frequency.setValueAtTime(2650, now)
+
+    // Leve componente square filtrada para dar a textura característica do buzzer piezo
+    oscHarm.type = 'square'
+    oscHarm.frequency.setValueAtTime(2650, now)
+
+    filter.type = 'lowpass'
+    filter.frequency.setValueAtTime(5600, now)
+
+    // Envelope plano (ataque rápido, sustentação firme e corte limpo — típico de PDV de supermercado/varejo)
+    gainMain.gain.setValueAtTime(0.0001, now)
+    gainMain.gain.linearRampToValueAtTime(0.14, now + 0.004)
+    gainMain.gain.setValueAtTime(0.14, now + duration - 0.01)
+    gainMain.gain.linearRampToValueAtTime(0.0001, now + duration)
+
+    gainHarm.gain.setValueAtTime(0.0001, now)
+    gainHarm.gain.linearRampToValueAtTime(0.022, now + 0.004)
+    gainHarm.gain.setValueAtTime(0.022, now + duration - 0.01)
+    gainHarm.gain.linearRampToValueAtTime(0.0001, now + duration)
+
+    oscMain.connect(gainMain)
+    gainMain.connect(ctx.destination)
+
+    oscHarm.connect(filter)
+    filter.connect(gainHarm)
+    gainHarm.connect(ctx.destination)
+
+    oscMain.start(now)
+    oscHarm.start(now)
+    oscMain.stop(now + duration + 0.005)
+    oscHarm.stop(now + duration + 0.005)
+  } catch {
+    // ignore Web Audio failure
+  }
 }
 
 export function playBeepError() {

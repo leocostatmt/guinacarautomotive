@@ -1249,6 +1249,113 @@
   color: var(--red);
 }
 
+/* ---- Seções Organizadas do Cadastro de Produto ---- */
+.prod-section-card {
+  padding: 16px 18px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.prod-section-card.is-pricing {
+  border-color: rgba(34, 197, 94, 0.28);
+  background: rgba(34, 197, 94, 0.04);
+}
+
+.prod-section-card.is-fiscal {
+  border-color: rgba(224, 18, 42, 0.24);
+  background: rgba(224, 18, 42, 0.035);
+}
+
+.prod-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.prod-section-head strong {
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fff;
+}
+
+.prod-section-head span {
+  font-size: 0.74rem;
+  color: var(--gray);
+}
+
+.prod-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.prod-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.prod-grid-3 .form-field,
+.prod-grid-2 .form-field {
+  margin-bottom: 0;
+}
+
+.prod-grid-3 .form-field label,
+.prod-grid-2 .form-field label {
+  white-space: nowrap;
+}
+
+.prod-margin-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.prod-margin-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--gray);
+  font-size: 0.7rem;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.prod-margin-chip:hover {
+  border-color: #4ade80;
+  color: #fff;
+}
+
+.prod-margin-chip.is-active {
+  border-color: #4ade80;
+  background: rgba(34, 197, 94, 0.16);
+  color: #4ade80;
+  font-weight: 700;
+}
+
+.prod-profit-summary {
+  padding-top: 10px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.12);
+  font-size: 0.78rem;
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
 /* ---- Responsivo ---- */
 @media (max-width: 1100px) {
   .admin-kpi-grid {
@@ -1279,6 +1386,13 @@
     width: auto;
     flex: 1 1 auto;
     justify-content: center;
+  }
+}
+
+@media (max-width: 720px) {
+  .prod-grid-3,
+  .prod-grid-2 {
+    grid-template-columns: 1fr;
   }
 }
 

@@ -46,6 +46,44 @@ const YEAR_OPTIONS = Array.from(
   (_, idx) => CURRENT_YEAR + 1 - idx
 )
 
+const MARGIN_PRESETS = [25, 35, 40, 50, 60]
+
+function round2(val) {
+  return Math.round((Number(val) + Number.EPSILON) * 100) / 100
+}
+
+function formatCleanPercent(val) {
+  const n = Number(val)
+  if (!Number.isFinite(n)) return ''
+  return round2(n).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')
+}
+
+function sanitizeMaxTwoDecimals(raw) {
+  if (raw === '' || raw === null || raw === undefined) return ''
+  const str = String(raw).replace(',', '.')
+  if (!/^-?\d*(\.\d*)?$/.test(str)) return str
+  const parts = str.split('.')
+  if (parts.length === 2 && parts[1].length > 2) {
+    return `${parts[0]}.${parts[1].slice(0, 2)}`
+  }
+  return str
+}
+
+function calcMarginFromCostAndPrice(costRaw, priceRaw) {
+  const custo = Number(costRaw)
+  const venda = Number(priceRaw)
+  if (!Number.isFinite(custo) || !Number.isFinite(venda) || custo <= 0 || venda <= 0) return ''
+  const margem = ((venda - custo) / venda) * 100
+  return formatCleanPercent(margem)
+}
+
+function calcPriceFromCostAndMargin(costRaw, marginRaw) {
+  const custo = Number(costRaw)
+  const margem = Number(marginRaw)
+  if (!Number.isFinite(custo) || !Number.isFinite(margem) || custo <= 0 || margem <= 0 || margem >= 99) return ''
+  return round2(custo / (1 - margem / 100)).toFixed(2)
+}
+
 const EMPTY_PRODUCT = {
   name: '',
   slug: '',
@@ -59,6 +97,7 @@ const EMPTY_PRODUCT = {
   origem: '0',
   unidadeComercial: 'UN',
   precoCusto: '',
+  margemLucro: '',
   localizacaoEstoque: '',
   categoryId: '',
   fornecedorId: '',
@@ -256,11 +295,12 @@ export default function AdminProducts() {
       csosn: prod.csosn || '102',
       origem: prod.origem || '0',
       unidadeComercial: prod.unidadeComercial || 'UN',
-      precoCusto: prod.precoCusto != null ? String(prod.precoCusto) : '',
+      precoCusto: prod.precoCusto != null ? round2(prod.precoCusto).toFixed(2) : '',
+      margemLucro: calcMarginFromCostAndPrice(prod.precoCusto, prod.originalPrice ?? prod.price),
       localizacaoEstoque: prod.localizacaoEstoque || '',
       categoryId: prod.category?.id || '',
       fornecedorId: prod.fornecedor?.id ? String(prod.fornecedor.id) : '',
-      price: String(prod.originalPrice ?? prod.price ?? ''),
+      price: (prod.originalPrice ?? prod.price) != null ? round2(prod.originalPrice ?? prod.price).toFixed(2) : '',
       stock: prod.stock ?? 0,
       pesoKg: prod.pesoKg != null ? String(prod.pesoKg) : '1.000',
       alturaCm: prod.alturaCm ?? 15,
@@ -283,6 +323,64 @@ export default function AdminProducts() {
     })
     resetApplicationBuilder()
     setModalOpen(true)
+  }
+
+  const handleCostChange = (rawVal) => {
+    const cleanCost = sanitizeMaxTwoDecimals(rawVal)
+    setForm((prev) => {
+      const next = { ...prev, precoCusto: cleanCost }
+      const custo = Number(cleanCost)
+      if (!Number.isFinite(custo) || custo <= 0) {
+        return next
+      }
+      const margem = Number(prev.margemLucro)
+      const venda = Number(prev.price)
+      if (Number.isFinite(margem) && margem > 0 && margem < 99 && (!Number.isFinite(venda) || venda <= 0)) {
+        next.price = calcPriceFromCostAndMargin(custo, margem)
+      } else if (Number.isFinite(venda) && venda > 0) {
+        next.margemLucro = calcMarginFromCostAndPrice(custo, venda)
+      }
+      return next
+    })
+  }
+
+  const handlePriceChange = (rawVal) => {
+    const cleanPrice = sanitizeMaxTwoDecimals(rawVal)
+    setForm((prev) => {
+      const next = { ...prev, price: cleanPrice }
+      const custo = Number(prev.precoCusto)
+      const venda = Number(cleanPrice)
+      if (Number.isFinite(custo) && custo > 0 && Number.isFinite(venda) && venda > 0) {
+        next.margemLucro = calcMarginFromCostAndPrice(custo, venda)
+      } else if (!cleanPrice) {
+        next.margemLucro = ''
+      }
+      return next
+    })
+  }
+
+  const handleMarginChange = (rawVal) => {
+    const cleanMargin = sanitizeMaxTwoDecimals(rawVal)
+    setForm((prev) => {
+      const next = { ...prev, margemLucro: cleanMargin }
+      const custo = Number(prev.precoCusto)
+      const margem = Number(cleanMargin)
+      if (Number.isFinite(custo) && custo > 0 && Number.isFinite(margem) && margem > 0 && margem < 99) {
+        next.price = calcPriceFromCostAndMargin(custo, margem)
+      }
+      return next
+    })
+  }
+
+  const applyMarginPreset = (pct) => {
+    setForm((prev) => {
+      const next = { ...prev, margemLucro: String(pct) }
+      const custo = Number(prev.precoCusto)
+      if (Number.isFinite(custo) && custo > 0) {
+        next.price = calcPriceFromCostAndMargin(custo, pct)
+      }
+      return next
+    })
   }
 
   // ---- Fotos e Sequência ----
@@ -560,11 +658,11 @@ export default function AdminProducts() {
         csosn: form.csosn.trim() || '102',
         origem: form.origem.trim() || '0',
         unidadeComercial: form.unidadeComercial.trim() || 'UN',
-        precoCusto: form.precoCusto !== '' ? Number(form.precoCusto) : null,
+        precoCusto: form.precoCusto !== '' ? round2(form.precoCusto) : null,
         localizacaoEstoque: form.localizacaoEstoque.trim() || null,
         categoryId: Number(form.categoryId),
         fornecedorId: form.fornecedorId ? Number(form.fornecedorId) : null,
-        price: Number(form.price),
+        price: round2(form.price),
         stock: Number(form.stock),
         pesoKg: form.pesoKg ? Number(form.pesoKg) : 1.0,
         alturaCm: form.alturaCm ? Number(form.alturaCm) : 15,
@@ -1252,70 +1350,143 @@ export default function AdminProducts() {
                     </select>
                   </div>
 
-                  <div className="form-field">
-                    <label htmlFor="p-price">Preço (R$) *</label>
-                    <input
-                      id="p-price"
-                      type="number"
-                      step="0.01"
-                      min="0.01"
-                      className="mono"
-                      value={form.price}
-                      onChange={(e) => setForm((p) => ({ ...p, price: e.target.value }))}
-                      placeholder="189.90"
-                      required
-                    />
-                  </div>
-
-                  <div className="form-field">
-                    <label htmlFor="p-stock">Estoque *</label>
-                    <input
-                      id="p-stock"
-                      type="number"
-                      min="0"
-                      className="mono"
-                      value={form.stock}
-                      onChange={(e) => setForm((p) => ({ ...p, stock: e.target.value }))}
-                      required
-                    />
-                  </div>
-
-                  {/* Códigos para PDV de Balcão & Dados Fiscais */}
-                  <div
-                    className="admin-form-full"
-                    style={{
-                      padding: '14px 16px',
-                      borderRadius: 10,
-                      border: '1px solid rgba(224,18,42,0.22)',
-                      background: 'rgba(224,18,42,0.04)',
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        flexWrap: 'wrap',
-                        gap: 8,
-                        marginBottom: 10,
-                      }}
-                    >
-                      <strong style={{ fontSize: '0.78rem', letterSpacing: '0.08em', textTransform: 'uppercase', color: '#fff' }}>
-                        Identificação PDV (Balcão) &amp; Fiscal
-                      </strong>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--gray)' }}>
-                        Leitor de código de barras USB, código interno SKU e NCM para NFC-e/NF-e
-                      </span>
+                  {/* SEÇÃO 1: PRECIFICAÇÃO, MARGEM AUTOMÁTICA & ESTOQUE */}
+                  <div className="admin-form-full prod-section-card is-pricing">
+                    <div className="prod-section-head">
+                      <strong>Precificação, Margem de Lucro &amp; Estoque</strong>
+                      <span>Preencha Custo + Margem (%) para calcular a Venda, ou Custo + Venda para calcular a Margem</span>
                     </div>
-                    <div
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-                        gap: 12,
-                      }}
-                    >
-                      <div className="form-field" style={{ marginBottom: 0 }}>
-                        <label htmlFor="p-sku">SKU / Cód. Interno</label>
+
+                    <div className="prod-grid-3">
+                      <div className="form-field">
+                        <label htmlFor="p-custo">Preço de Custo (R$)</label>
+                        <input
+                          id="p-custo"
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          className="mono"
+                          value={form.precoCusto}
+                          onChange={(e) => handleCostChange(e.target.value)}
+                          onBlur={() => {
+                            if (form.precoCusto !== '' && Number.isFinite(Number(form.precoCusto))) {
+                              setForm((p) => ({ ...p, precoCusto: round2(p.precoCusto).toFixed(2) }))
+                            }
+                          }}
+                          placeholder="Ex: 110.00"
+                        />
+                      </div>
+
+                      <div className="form-field">
+                        <label htmlFor="p-margem">Margem de Lucro (%)</label>
+                        <input
+                          id="p-margem"
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          max="98.99"
+                          className="mono"
+                          value={form.margemLucro}
+                          onChange={(e) => handleMarginChange(e.target.value)}
+                          onBlur={() => {
+                            if (form.margemLucro !== '' && Number.isFinite(Number(form.margemLucro))) {
+                              const clamped = Math.min(98.99, Math.max(-999, Number(form.margemLucro)))
+                              setForm((p) => ({ ...p, margemLucro: formatCleanPercent(clamped) }))
+                            }
+                          }}
+                          placeholder="Ex: 40"
+                        />
+                        <div className="prod-margin-chips mono">
+                          {MARGIN_PRESETS.map((pct) => (
+                            <button
+                              key={pct}
+                              type="button"
+                              className={`prod-margin-chip ${Number(form.margemLucro) === pct ? 'is-active' : ''}`}
+                              onClick={() => applyMarginPreset(pct)}
+                              title={`Aplicar ${pct}% de margem sobre a venda`}
+                            >
+                              {pct}%
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="form-field">
+                        <label htmlFor="p-price">Preço de Venda (R$) *</label>
+                        <input
+                          id="p-price"
+                          type="number"
+                          step="0.01"
+                          min="0.01"
+                          className="mono"
+                          style={{ borderColor: 'rgba(34, 197, 94, 0.45)', color: '#4ade80', fontWeight: 700 }}
+                          value={form.price}
+                          onChange={(e) => handlePriceChange(e.target.value)}
+                          onBlur={() => {
+                            if (form.price !== '' && Number.isFinite(Number(form.price))) {
+                              setForm((p) => ({ ...p, price: round2(p.price).toFixed(2) }))
+                            }
+                          }}
+                          placeholder="Ex: 189.90"
+                          required
+                        />
+                      </div>
+                    </div>
+
+                    {Number(form.price) > 0 && Number(form.precoCusto) > 0 && (() => {
+                      const venda = round2(form.price)
+                      const custo = round2(form.precoCusto)
+                      const lucro = round2(venda - custo)
+                      const margem = round2((lucro / venda) * 100)
+                      const markup = round2((lucro / custo) * 100)
+                      return (
+                        <div
+                          className="prod-profit-summary mono"
+                          style={{ color: lucro >= 0 ? '#4ade80' : '#f87171' }}
+                        >
+                          <span>Lucro unitário: <strong>{formatCurrency(lucro)}</strong></span>
+                          <span>Margem s/ venda: <strong>{formatCleanPercent(margem)}%</strong></span>
+                          <span>Markup s/ custo: <strong>{formatCleanPercent(markup)}%</strong></span>
+                        </div>
+                      )
+                    })()}
+
+                    <div className="prod-grid-2">
+                      <div className="form-field">
+                        <label htmlFor="p-stock">Estoque Atual *</label>
+                        <input
+                          id="p-stock"
+                          type="number"
+                          min="0"
+                          className="mono"
+                          value={form.stock}
+                          onChange={(e) => setForm((p) => ({ ...p, stock: e.target.value }))}
+                          required
+                        />
+                      </div>
+
+                      <div className="form-field">
+                        <label htmlFor="p-localizacao">Localização no Estoque</label>
+                        <input
+                          id="p-localizacao"
+                          maxLength={80}
+                          value={form.localizacaoEstoque}
+                          onChange={(e) => setForm((p) => ({ ...p, localizacaoEstoque: e.target.value }))}
+                          placeholder="Ex: Corredor A · Prateleira 03 · Gaveta 02"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* SEÇÃO 2: IDENTIFICAÇÃO PDV (BALCÃO) */}
+                  <div className="admin-form-full prod-section-card">
+                    <div className="prod-section-head">
+                      <strong>Identificação PDV (Balcão)</strong>
+                      <span>Código interno SKU e código de barras para o leitor USB</span>
+                    </div>
+                    <div className="prod-grid-2">
+                      <div className="form-field">
+                        <label htmlFor="p-sku">SKU / Código Interno</label>
                         <input
                           id="p-sku"
                           className="mono"
@@ -1324,17 +1495,27 @@ export default function AdminProducts() {
                           placeholder="Ex: GC-FREIO-001"
                         />
                       </div>
-                      <div className="form-field" style={{ marginBottom: 0 }}>
-                        <label htmlFor="p-ean">Código de Barras (EAN)</label>
+                      <div className="form-field">
+                        <label htmlFor="p-ean">Código de Barras (EAN / GTIN)</label>
                         <input
                           id="p-ean"
                           className="mono"
                           value={form.codigoBarras}
                           onChange={(e) => setForm((p) => ({ ...p, codigoBarras: e.target.value }))}
-                          placeholder="Bipe ou digite o EAN-13"
+                          placeholder="Bipe com o leitor ou digite o EAN-13"
                         />
                       </div>
-                      <div className="form-field" style={{ marginBottom: 0 }}>
+                    </div>
+                  </div>
+
+                  {/* SEÇÃO 3: DADOS FISCAIS (NFC-e / NF-e) */}
+                  <div className="admin-form-full prod-section-card is-fiscal">
+                    <div className="prod-section-head">
+                      <strong>Dados Fiscais (NFC-e / NF-e)</strong>
+                      <span>Tributação usada automaticamente nas notas do PDV e E-commerce</span>
+                    </div>
+                    <div className="prod-grid-2">
+                      <div className="form-field">
                         <label htmlFor="p-ncm">NCM (8 dígitos)</label>
                         <input
                           id="p-ncm"
@@ -1345,7 +1526,7 @@ export default function AdminProducts() {
                           placeholder="Ex: 87083019"
                         />
                       </div>
-                      <div className="form-field" style={{ marginBottom: 0 }}>
+                      <div className="form-field">
                         <label htmlFor="p-cest">CEST (ICMS-ST)</label>
                         <input
                           id="p-cest"
@@ -1353,10 +1534,10 @@ export default function AdminProducts() {
                           maxLength={10}
                           value={form.cest}
                           onChange={(e) => setForm((p) => ({ ...p, cest: e.target.value }))}
-                          placeholder="Ex: 0107600"
+                          placeholder="Ex: 0107600 (opcional)"
                         />
                       </div>
-                      <div className="form-field" style={{ marginBottom: 0 }}>
+                      <div className="form-field">
                         <label htmlFor="p-cfop">CFOP Padrão</label>
                         <select
                           id="p-cfop"
@@ -1365,11 +1546,11 @@ export default function AdminProducts() {
                           onChange={(e) => setForm((p) => ({ ...p, cfop: e.target.value }))}
                         >
                           <option value="5102">5102 · Venda Tributada</option>
-                          <option value="5405">5405 · Subst. Tributária (ST)</option>
+                          <option value="5405">5405 · Substituição Tributária (ST)</option>
                           <option value="5101">5101 · Venda Produção Própria</option>
                         </select>
                       </div>
-                      <div className="form-field" style={{ marginBottom: 0 }}>
+                      <div className="form-field">
                         <label htmlFor="p-csosn">CSOSN / CST ICMS</label>
                         <select
                           id="p-csosn"
@@ -1377,17 +1558,17 @@ export default function AdminProducts() {
                           value={form.csosn}
                           onChange={(e) => setForm((p) => ({ ...p, csosn: e.target.value }))}
                         >
-                          <option value="102">102 · Simples Trib. s/ crédito</option>
+                          <option value="102">102 · Simples Tributada s/ crédito</option>
                           <option value="500">500 · Simples ICMS-ST cobrado</option>
                           <option value="101">101 · Simples com crédito</option>
                           <option value="300">300 · Imune</option>
                           <option value="400">400 · Não tributada</option>
-                          <option value="00">00 · Regime Normal Trib.</option>
+                          <option value="00">00 · Regime Normal Tributada</option>
                           <option value="60">60 · Regime Normal ST</option>
                         </select>
                       </div>
-                      <div className="form-field" style={{ marginBottom: 0 }}>
-                        <label htmlFor="p-origem">Origem Mercadoria</label>
+                      <div className="form-field">
+                        <label htmlFor="p-origem">Origem da Mercadoria</label>
                         <select
                           id="p-origem"
                           className="mono"
@@ -1395,14 +1576,14 @@ export default function AdminProducts() {
                           onChange={(e) => setForm((p) => ({ ...p, origem: e.target.value }))}
                         >
                           <option value="0">0 · Nacional</option>
-                          <option value="1">1 · Estrangeira (Imp. Direta)</option>
-                          <option value="2">2 · Estrangeira (Merc. Interno)</option>
-                          <option value="3">3 · Nacional &gt; 40% Imp.</option>
-                          <option value="5">5 · Nacional ≤ 40% Imp.</option>
+                          <option value="1">1 · Estrangeira (Importação Direta)</option>
+                          <option value="2">2 · Estrangeira (Mercado Interno)</option>
+                          <option value="3">3 · Nacional &gt; 40% Importado</option>
+                          <option value="5">5 · Nacional ≤ 40% Importado</option>
                         </select>
                       </div>
-                      <div className="form-field" style={{ marginBottom: 0 }}>
-                        <label htmlFor="p-unidade">Unidade (NFC-e)</label>
+                      <div className="form-field">
+                        <label htmlFor="p-unidade">Unidade Comercial (NFC-e)</label>
                         <select
                           id="p-unidade"
                           className="mono"
@@ -1411,62 +1592,16 @@ export default function AdminProducts() {
                         >
                           <option value="UN">UN (Unidade)</option>
                           <option value="PAR">PAR (Par)</option>
+                          <option value="PR">PR (Par)</option>
                           <option value="JG">JG (Jogo)</option>
                           <option value="KIT">KIT (Kit)</option>
+                          <option value="KT">KT (Kit)</option>
                           <option value="PC">PC (Peça)</option>
+                          <option value="LT">LT (Litro)</option>
                           <option value="L">L (Litro)</option>
                         </select>
                       </div>
-                      <div className="form-field" style={{ marginBottom: 0 }}>
-                        <label htmlFor="p-custo">Preço de Custo (R$)</label>
-                        <input
-                          id="p-custo"
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          className="mono"
-                          value={form.precoCusto}
-                          onChange={(e) => setForm((p) => ({ ...p, precoCusto: e.target.value }))}
-                          placeholder="Opcional (margem)"
-                        />
-                      </div>
-                      <div className="form-field" style={{ marginBottom: 0 }}>
-                        <label htmlFor="p-localizacao">Localização no Estoque</label>
-                        <input
-                          id="p-localizacao"
-                          maxLength={80}
-                          value={form.localizacaoEstoque}
-                          onChange={(e) => setForm((p) => ({ ...p, localizacaoEstoque: e.target.value }))}
-                          placeholder="Ex: Corredor A · Prat. 03 · Gav. 02"
-                        />
-                      </div>
                     </div>
-                    {Number(form.price) > 0 && Number(form.precoCusto) > 0 && (() => {
-                      const venda = Number(form.price)
-                      const custo = Number(form.precoCusto)
-                      const lucro = venda - custo
-                      const margem = (lucro / venda) * 100
-                      const markup = (lucro / custo) * 100
-                      return (
-                        <div
-                          className="mono"
-                          style={{
-                            marginTop: 10,
-                            paddingTop: 8,
-                            borderTop: '1px dashed rgba(255,255,255,0.12)',
-                            fontSize: '0.75rem',
-                            color: lucro >= 0 ? '#4ade80' : '#f87171',
-                            display: 'flex',
-                            gap: 14,
-                            flexWrap: 'wrap',
-                          }}
-                        >
-                          <span>Lucro: <strong>{formatCurrency(lucro)}</strong></span>
-                          <span>Margem: <strong>{margem.toFixed(1)}%</strong></span>
-                          <span>Markup: <strong>{markup.toFixed(1)}%</strong></span>
-                        </div>
-                      )
-                    })()}
                   </div>
 
                   {/* Dimensões & Peso para Melhor Envio */}

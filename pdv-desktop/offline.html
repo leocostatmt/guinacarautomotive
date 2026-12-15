@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>GuinaCar PDV — Sem Conexão</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #0b0b0d;
+      color: #f4f4f5;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+    .card {
+      max-width: 480px;
+      width: 100%;
+      background: #141418;
+      border: 1px solid #27272a;
+      border-top: 3px solid #e0122a;
+      border-radius: 10px;
+      padding: 28px;
+      text-align: center;
+    }
+    h1 { margin: 0 0 8px; font-size: 22px; letter-spacing: 0.5px; }
+    h1 span { color: #e0122a; }
+    p { margin: 0 0 18px; color: #a1a1aa; font-size: 14px; line-height: 1.5; }
+    .url-box {
+      background: #0b0b0d;
+      border: 1px solid #27272a;
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      color: #d4d4d8;
+      margin-bottom: 18px;
+      word-break: break-all;
+    }
+    button {
+      background: #e0122a;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 11px 22px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover { background: #c50f24; }
+    .auto { margin-top: 14px; font-size: 12px; color: #71717a; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>GUINACAR <span>PDV</span></h1>
+    <p>
+      Não foi possível conectar ao servidor do PDV no momento.
+      Verifique a conexão de internet da loja ou aguarde alguns segundos enquanto o servidor responde.
+    </p>
+    <div class="url-box" id="target-url">Carregando endereço...</div>
+    <button type="button" onclick="retryNow()">Tentar Reconectar Agora</button>
+    <div class="auto" id="countdown">Nova tentativa automática em 6s...</div>
+  </div>
+  <script>
+    let sec = 6
+    async function init() {
+      if (window.guinacarDesktop?.getConfig) {
+        const cfg = await window.guinacarDesktop.getConfig()
+        document.getElementById('target-url').textContent = cfg.pdvUrl
+      }
+    }
+    function retryNow() {
+      if (window.guinacarDesktop?.retryConnection) {
+        window.guinacarDesktop.retryConnection()
+      } else {
+        window.location.reload()
+      }
+    }
+    setInterval(() => {
+      sec -= 1
+      if (sec <= 0) {
+        retryNow()
+        sec = 6
+      }
+      document.getElementById('countdown').textContent = `Nova tentativa automática em ${sec}s...`
+    }, 1000)
+    init()
+  </script>
+</body>
+</html>

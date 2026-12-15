@@ -1,0 +1,64 @@
+{
+  "name": "guinacar-pdv-desktop",
+  "productName": "GuinaCar PDV",
+  "version": "1.0.0",
+  "description": "Terminal PDV de Balcao GuinaCar Automotive para Windows (.exe)",
+  "author": "GuinaCar Automotive",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "icon": "node scripts/generate-icon.cjs",
+    "start": "electron .",
+    "dist": "npm run icon && electron-builder --win",
+    "dist:portable": "npm run icon && electron-builder --win portable",
+    "dist:setup": "npm run icon && electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "br.com.guinacar.pdv",
+    "productName": "GuinaCar PDV",
+    "copyright": "Copyright © 2026 GuinaCar Autopeças",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "offline.html",
+      "splash.html",
+      "assets/icon.png",
+      "assets/icon.ico"
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "GuinaCar PDV",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "language": "1046",
+      "artifactName": "GuinaCar-PDV-Setup-${version}.exe"
+    },
+    "portable": {
+      "artifactName": "GuinaCar-PDV-Portatil-${version}.exe"
+    }
+  }
+}

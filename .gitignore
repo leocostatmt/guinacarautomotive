@@ -6,6 +6,10 @@ frontend/node_modules/
 frontend/dist/
 frontend/.vite/
 
+### PDV Desktop (.exe / Electron) ###
+pdv-desktop/node_modules/
+pdv-desktop/dist/
+
 ### Variáveis de ambiente / segredos ###
 .env
 .env.*

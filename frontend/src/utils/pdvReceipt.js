@@ -35,13 +35,35 @@ function fmtCpf(cpf = '') {
   return cpf
 }
 
-export function printPdvReceipt(sale, { isReprint = false, notaFiscal = null } = {}) {
-  if (!sale) return
-  const win = window.open('', '_blank', 'width=380,height=720')
-  if (!win) {
-    toast.error('Permita pop-ups no navegador para imprimir o cupom térmico.')
+function dispatchThermalHtml(html, blockedMsg) {
+  if (typeof window !== 'undefined' && window.guinacarDesktop?.printHtml) {
+    const cleanHtml = html.replace(/<script>[\s\S]*?<\/script>/gi, '')
+    window.guinacarDesktop
+      .printHtml(cleanHtml)
+      .then((res) => {
+        if (res?.ok) {
+          toast.success('Cupom enviado para a impressora térmica!', { duration: 1800 })
+        } else if (res?.error) {
+          toast.error(`Erro na impressão: ${res.error}`)
+        }
+      })
+      .catch(() => {
+        toast.error('Não foi possível imprimir na impressora configurada.')
+      })
     return
   }
+
+  const win = window.open('', '_blank', 'width=380,height=720')
+  if (!win) {
+    if (blockedMsg) toast.error(blockedMsg)
+    return
+  }
+  win.document.write(html)
+  win.document.close()
+}
+
+export function printPdvReceipt(sale, { isReprint = false, notaFiscal = null } = {}) {
+  if (!sale) return
 
   const itemsHtml = (sale.itens || [])
     .map((item, idx) => {
@@ -67,7 +89,7 @@ export function printPdvReceipt(sale, { isReprint = false, notaFiscal = null } =
     })
     .join('')
 
-  win.document.write(`<!doctype html>
+  const html = `<!doctype html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
@@ -151,20 +173,18 @@ export function printPdvReceipt(sale, { isReprint = false, notaFiscal = null } =
   </div>
   <script>window.onload = function(){ window.print(); }</script>
 </body>
-</html>`)
-  win.document.close()
+</html>`
+  dispatchThermalHtml(html, 'Permita pop-ups no navegador para imprimir o cupom térmico.')
 }
 
 export function printCashCloseReport(sessao) {
   if (!sessao) return
-  const win = window.open('', '_blank', 'width=380,height=720')
-  if (!win) return
 
   const dif = Number(sessao.diferencaFechamento || 0)
   const difLabel =
     dif === 0 ? 'BATEU EXATO' : dif > 0 ? `SOBRA (+${formatCurrency(dif)})` : `FALTA (${formatCurrency(dif)})`
 
-  win.document.write(`<!doctype html>
+  const html = `<!doctype html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
@@ -211,17 +231,12 @@ export function printCashCloseReport(sessao) {
   <div class="center" style="margin-top:24px;">_______________________________<br/>Assinatura Operador / Gerente</div>
   <script>window.onload = function(){ window.print(); }</script>
 </body>
-</html>`)
-  win.document.close()
+</html>`
+  dispatchThermalHtml(html, 'Permita pop-ups no navegador para imprimir o resumo do caixa.')
 }
 
 export function printPdvQuote(quote) {
   if (!quote) return
-  const win = window.open('', '_blank', 'width=380,height=720')
-  if (!win) {
-    toast.error('Permita pop-ups no navegador para imprimir o orçamento.')
-    return
-  }
 
   const itemsHtml = (quote.itens || [])
     .map((item, idx) => {
@@ -247,7 +262,7 @@ export function printPdvQuote(quote) {
     })
     .join('')
 
-  win.document.write(`<!doctype html>
+  const html = `<!doctype html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
@@ -305,8 +320,8 @@ export function printPdvQuote(quote) {
   </div>
   <script>window.onload = function(){ window.print(); }</script>
 </body>
-</html>`)
-  win.document.close()
+</html>`
+  dispatchThermalHtml(html, 'Permita pop-ups no navegador para imprimir o orçamento.')
 }
 
 export function buildQuoteWhatsAppUrl(quote) {

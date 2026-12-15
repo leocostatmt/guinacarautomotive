@@ -48,6 +48,18 @@ public class Promocao {
     @Column(nullable = false)
     private boolean ativa = true;
 
+    @Column(name = "exclusiva_clube", nullable = false)
+    private boolean exclusivaClube = false;
+
+    @Column(name = "mensagem_email", length = 1000)
+    private String mensagemEmail;
+
+    @Column(name = "email_enviado_em")
+    private LocalDateTime emailEnviadoEm;
+
+    @Column(name = "total_emails_enviados")
+    private Integer totalEmailsEnviados = 0;
+
     @ManyToMany
     @JoinTable(
             name = "promocao_produtos",
@@ -90,6 +102,14 @@ public class Promocao {
     public void setDataFim(LocalDateTime dataFim) { this.dataFim = dataFim; }
     public boolean isAtiva() { return ativa; }
     public void setAtiva(boolean ativa) { this.ativa = ativa; }
+    public boolean isExclusivaClube() { return exclusivaClube; }
+    public void setExclusivaClube(boolean exclusivaClube) { this.exclusivaClube = exclusivaClube; }
+    public String getMensagemEmail() { return mensagemEmail; }
+    public void setMensagemEmail(String mensagemEmail) { this.mensagemEmail = mensagemEmail; }
+    public LocalDateTime getEmailEnviadoEm() { return emailEnviadoEm; }
+    public void setEmailEnviadoEm(LocalDateTime emailEnviadoEm) { this.emailEnviadoEm = emailEnviadoEm; }
+    public Integer getTotalEmailsEnviados() { return totalEmailsEnviados; }
+    public void setTotalEmailsEnviados(Integer totalEmailsEnviados) { this.totalEmailsEnviados = totalEmailsEnviados; }
     public Set<Produto> getProdutos() { return produtos; }
     public void setProdutos(Set<Produto> produtos) { this.produtos = produtos; }
     public LocalDateTime getCriadoEm() { return criadoEm; }

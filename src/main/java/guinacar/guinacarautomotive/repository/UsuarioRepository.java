@@ -64,4 +64,25 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
             ORDER BY u.nome ASC
             """)
     List<Usuario> buscarClientesPdv(@Param("busca") String busca, Pageable pageable);
+
+    @Query("""
+            SELECT u FROM Usuario u
+            WHERE u.ativo = true
+              AND u.role = guinacar.guinacarautomotive.model.Role.USER
+              AND LOWER(u.email) <> 'consumidor.final@guinacar.com.br'
+              AND u.email IS NOT NULL
+              AND TRIM(u.email) <> ''
+            ORDER BY u.nome ASC
+            """)
+    List<Usuario> findClientesClubeGuinacar();
+
+    @Query("""
+            SELECT COUNT(u) FROM Usuario u
+            WHERE u.ativo = true
+              AND u.role = guinacar.guinacarautomotive.model.Role.USER
+              AND LOWER(u.email) <> 'consumidor.final@guinacar.com.br'
+              AND u.email IS NOT NULL
+              AND TRIM(u.email) <> ''
+            """)
+    long countClientesClubeGuinacar();
 }

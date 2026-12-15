@@ -1,5 +1,7 @@
 package guinacar.guinacarautomotive.service;
 
+import guinacar.guinacarautomotive.dto.pdv.CaixaSessaoResponse;
+import guinacar.guinacarautomotive.dto.pdv.PdvResumoDiarioResponse;
 import guinacar.guinacarautomotive.exception.RegraNegocioException;
 import guinacar.guinacarautomotive.model.CaixaSessao;
 import guinacar.guinacarautomotive.model.CanalVenda;
@@ -65,6 +67,7 @@ public class AdminExportService {
     private final FornecedorRepository fornecedorRepository;
     private final NotaFiscalRepository notaFiscalRepository;
     private final PromocaoService promocaoService;
+    private final PdvService pdvService;
 
     public AdminExportService(PedidoRepository pedidoRepository,
                               ProdutoRepository produtoRepository,
@@ -76,7 +79,8 @@ public class AdminExportService {
                               OrcamentoPdvRepository orcamentoPdvRepository,
                               FornecedorRepository fornecedorRepository,
                               NotaFiscalRepository notaFiscalRepository,
-                              PromocaoService promocaoService) {
+                              PromocaoService promocaoService,
+                              PdvService pdvService) {
         this.pedidoRepository = pedidoRepository;
         this.produtoRepository = produtoRepository;
         this.promocaoRepository = promocaoRepository;
@@ -88,6 +92,7 @@ public class AdminExportService {
         this.fornecedorRepository = fornecedorRepository;
         this.notaFiscalRepository = notaFiscalRepository;
         this.promocaoService = promocaoService;
+        this.pdvService = pdvService;
     }
 
     @Transactional(readOnly = true)
@@ -171,6 +176,18 @@ public class AdminExportService {
             case "notas" -> {
                 baseName = "guinacar-notas-fiscais-" + stamp;
                 sheets = List.of(sheetNotasFiscais());
+            }
+            case "resumo-pdv" -> {
+                PdvResumoDiarioResponse rel = pdvService.obterResumoDiarioPdv(inicio, fim, null, null);
+                baseName = "guinacar-resumo-pdv-" + rel.dataInicio() + "-a-" + rel.dataFim();
+                sheets = isCsv
+                        ? List.of(sheetResumoPdvVendas(rel))
+                        : List.of(
+                                sheetResumoPdvVendas(rel),
+                                sheetResumoPdvOperadores(rel),
+                                sheetResumoPdvCaixas(rel),
+                                sheetResumoPdvHorarios(rel)
+                        );
             }
             default -> throw new RegraNegocioException("Módulo de exportação desconhecido: " + moduloRaw);
         }
@@ -686,6 +703,114 @@ public class AdminExportService {
             ));
         }
         return new SheetData("Notas Fiscais", headers, rows);
+    }
+
+    private SheetData sheetResumoPdvVendas(PdvResumoDiarioResponse rel) {
+        List<String> headers = List.of(
+                "Data/Hora", "Hora", "Caixa PDV", "Nº Cupom", "Modelo NF", "Nº Nota Fiscal",
+                "Status NF", "Chave NF", "Operador", "Cliente", "Qtd Itens",
+                "Pagamento", "Subtotal (R$)", "Desconto (R$)", "Total (R$)", "Status Venda"
+        );
+        List<List<Cell>> rows = new ArrayList<>();
+        for (PdvResumoDiarioResponse.VendaDetalheLinha v : rel.vendas()) {
+            rows.add(List.of(
+                    Cell.text(fmtDate(v.dataHora())),
+                    Cell.text(safe(v.hora())),
+                    v.sessaoCaixaId() != null ? Cell.text("Caixa #" + v.sessaoCaixaId()) : Cell.text("—"),
+                    Cell.text(safe(v.numeroCupom())),
+                    Cell.text(safe(v.notaModelo())),
+                    Cell.text(v.notaNumero() != null ? (v.notaNumero() + (v.notaSerie() != null ? " / S" + v.notaSerie() : "")) : "Sem NF"),
+                    Cell.text(safe(v.notaStatus())),
+                    Cell.text(safe(v.notaChaveAcesso())),
+                    Cell.text(safe(v.operadorNome())),
+                    Cell.text(safe(v.clienteNome())),
+                    Cell.integer(v.quantidadeItens()),
+                    Cell.text(safe(v.detalhesPagamento())),
+                    Cell.currency(v.subtotal()),
+                    Cell.currency(v.desconto()),
+                    Cell.currency(v.total()),
+                    Cell.text(safe(v.status()))
+            ));
+        }
+        return new SheetData("Vendas Cupons e Notas", headers, rows);
+    }
+
+    private SheetData sheetResumoPdvOperadores(PdvResumoDiarioResponse rel) {
+        List<String> headers = List.of(
+                "Operador", "Perfil", "Sessões de Caixa", "Qtd Vendas", "Cancelamentos", "Devoluções",
+                "Notas Emitidas", "Bruto (R$)", "Descontos (R$)", "Líquido (R$)", "Ticket Médio (R$)",
+                "Dinheiro (R$)", "PIX (R$)", "Débito (R$)", "Crédito (R$)", "1ª Venda", "Última Venda"
+        );
+        List<List<Cell>> rows = new ArrayList<>();
+        for (PdvResumoDiarioResponse.RelatorioOperador op : rel.porOperador()) {
+            rows.add(List.of(
+                    Cell.text(safe(op.operadorNome())),
+                    Cell.text(safe(op.operadorRole())),
+                    Cell.integer(op.sessoesCaixa()),
+                    Cell.integer(op.quantidadeVendas()),
+                    Cell.integer(op.quantidadeCancelamentos()),
+                    Cell.integer(op.quantidadeDevolucoes()),
+                    Cell.integer(op.totalNotasEmitidas()),
+                    Cell.currency(op.totalBruto()),
+                    Cell.currency(op.totalDescontos()),
+                    Cell.currency(op.totalLiquido()),
+                    Cell.currency(op.ticketMedio()),
+                    Cell.currency(op.totalDinheiro()),
+                    Cell.currency(op.totalPix()),
+                    Cell.currency(op.totalDebito()),
+                    Cell.currency(op.totalCredito()),
+                    Cell.text(fmtDate(op.primeiraVendaEm())),
+                    Cell.text(fmtDate(op.ultimaVendaEm()))
+            ));
+        }
+        return new SheetData("Relatorio Operadores", headers, rows);
+    }
+
+    private SheetData sheetResumoPdvCaixas(PdvResumoDiarioResponse rel) {
+        List<String> headers = List.of(
+                "Caixa #", "Operador", "Abertura", "Fechamento", "Status",
+                "Qtd Vendas", "Cancelamentos", "Total Vendido (R$)", "Dinheiro (R$)", "PIX (R$)",
+                "Débito (R$)", "Crédito (R$)", "Suprimentos (R$)", "Sangrias (R$)",
+                "Gaveta Esperada (R$)", "Gaveta Conferida (R$)", "Diferença (R$)"
+        );
+        List<List<Cell>> rows = new ArrayList<>();
+        for (CaixaSessaoResponse cx : rel.caixas()) {
+            rows.add(List.of(
+                    Cell.integer(cx.id()),
+                    Cell.text(safe(cx.operadorNome())),
+                    Cell.text(fmtDate(cx.abertoEm())),
+                    Cell.text(fmtDate(cx.fechadoEm())),
+                    Cell.text(safe(cx.status())),
+                    Cell.integer(cx.quantidadeVendas() != null ? cx.quantidadeVendas() : 0),
+                    Cell.integer(cx.quantidadeCancelamentos() != null ? cx.quantidadeCancelamentos() : 0),
+                    Cell.currency(cx.totalVendidoBruto()),
+                    Cell.currency(cx.totalVendasDinheiro()),
+                    Cell.currency(cx.totalVendasPix()),
+                    Cell.currency(cx.totalVendasDebito()),
+                    Cell.currency(cx.totalVendasCredito()),
+                    Cell.currency(cx.totalSuprimentos()),
+                    Cell.currency(cx.totalSangrias()),
+                    Cell.currency(cx.saldoEsperadoDinheiro()),
+                    cx.saldoInformadoFechamento() != null ? Cell.currency(cx.saldoInformadoFechamento()) : Cell.text(""),
+                    cx.diferencaFechamento() != null ? Cell.currency(cx.diferencaFechamento()) : Cell.text("")
+            ));
+        }
+        return new SheetData("Sessoes de Caixa", headers, rows);
+    }
+
+    private SheetData sheetResumoPdvHorarios(PdvResumoDiarioResponse rel) {
+        List<String> headers = List.of("Faixa Horária", "Qtd Vendas", "Total Vendido (R$)", "Ticket Médio (R$)", "% do Período");
+        List<List<Cell>> rows = new ArrayList<>();
+        for (PdvResumoDiarioResponse.FaixaHoraria fh : rel.porHora()) {
+            rows.add(List.of(
+                    Cell.text(safe(fh.faixa())),
+                    Cell.integer(fh.quantidadeVendas()),
+                    Cell.currency(fh.totalVendido()),
+                    Cell.currency(fh.ticketMedio()),
+                    Cell.text(fh.percentualDia() + "%")
+            ));
+        }
+        return new SheetData("Movimento por Horario", headers, rows);
     }
 
     private String fmtDate(LocalDateTime dt) {

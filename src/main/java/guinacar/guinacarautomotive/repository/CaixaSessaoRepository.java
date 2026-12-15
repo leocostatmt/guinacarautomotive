@@ -5,6 +5,7 @@ import guinacar.guinacarautomotive.model.StatusCaixa;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,4 +22,7 @@ public interface CaixaSessaoRepository extends JpaRepository<CaixaSessao, Long> 
 
     @EntityGraph(attributePaths = {"operador", "fechadoPor"})
     List<CaixaSessao> findTop20ByOperadorIdOrderByAbertoEmDesc(Long operadorId);
+
+    @EntityGraph(attributePaths = {"operador", "fechadoPor"})
+    List<CaixaSessao> findByAbertoEmBetweenOrderByAbertoEmDesc(LocalDateTime inicio, LocalDateTime fim);
 }

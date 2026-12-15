@@ -28,13 +28,20 @@ public interface ProdutoRepository extends JpaRepository<Produto, Long>, JpaSpec
     @EntityGraph(attributePaths = {"category"})
     Optional<Produto> findFirstBySkuIgnoreCaseAndActiveTrue(String sku);
 
+    @EntityGraph(attributePaths = {"category"})
+    Optional<Produto> findFirstByCodigoBarrasIgnoreCase(String codigoBarras);
+
+    @EntityGraph(attributePaths = {"category"})
+    Optional<Produto> findFirstBySkuIgnoreCase(String sku);
+
     boolean existsBySkuIgnoreCase(String sku);
 
     boolean existsBySkuIgnoreCaseAndIdNot(String sku, Long id);
 
     @EntityGraph(attributePaths = {"category"})
     @Query("""
-            SELECT p FROM Produto p
+            SELECT DISTINCT p FROM Produto p
+            LEFT JOIN p.specs spec
             WHERE p.active = true
               AND (
                   :termo IS NULL OR :termo = ''
@@ -43,11 +50,37 @@ public interface ProdutoRepository extends JpaRepository<Produto, Long>, JpaSpec
                   OR LOWER(COALESCE(p.sku, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
                   OR LOWER(COALESCE(p.codigoBarras, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
                   OR LOWER(COALESCE(p.localizacaoEstoque, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(COALESCE(spec.value, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
                   OR LOWER(p.slug) LIKE LOWER(CONCAT('%', :termo, '%'))
               )
             ORDER BY p.name ASC
             """)
     List<Produto> buscarPdv(@Param("termo") String termo, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"category"})
+    @Query("""
+            SELECT DISTINCT p FROM Produto p
+            LEFT JOIN p.specs spec
+            LEFT JOIN p.compatibilidades comp
+            LEFT JOIN comp.modelo mod
+            LEFT JOIN mod.montadora mont
+            WHERE (
+                  :termo IS NULL OR :termo = ''
+                  OR LOWER(p.name) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(p.manufacturer) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(COALESCE(p.sku, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(COALESCE(p.codigoBarras, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(COALESCE(p.ncm, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(COALESCE(p.cest, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(COALESCE(p.localizacaoEstoque, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(COALESCE(spec.value, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(p.slug) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(COALESCE(mod.nome, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
+                  OR LOWER(COALESCE(mont.name, '')) LIKE LOWER(CONCAT('%', :termo, '%'))
+            )
+            ORDER BY p.name ASC
+            """)
+    List<Produto> buscarConsultaScannerPdv(@Param("termo") String termo, Pageable pageable);
 
     @EntityGraph(attributePaths = {"category"})
     @Query("""

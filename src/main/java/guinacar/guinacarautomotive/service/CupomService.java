@@ -8,6 +8,9 @@ import guinacar.guinacarautomotive.exception.RegraNegocioException;
 import guinacar.guinacarautomotive.model.Cupom;
 import guinacar.guinacarautomotive.model.TipoDesconto;
 import guinacar.guinacarautomotive.repository.CupomRepository;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -137,6 +140,15 @@ public class CupomService {
             throw new RegraNegocioException("Este cupom está desativado no momento");
         }
 
+        if (cupom.isExclusivoClube()) {
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            boolean logado = auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken);
+            if (!logado) {
+                throw new RegraNegocioException(
+                        "Este cupom é exclusivo para Clientes Clube GuinaCar. Faça login ou cadastre-se para usar.");
+            }
+        }
+
         LocalDateTime agora = LocalDateTime.now();
         if (cupom.getDataInicio() != null && agora.isBefore(cupom.getDataInicio())) {
             throw new RegraNegocioException("Este cupom ainda não entrou em vigência");
@@ -242,6 +254,7 @@ public class CupomService {
         cupom.setDataInicio(request.dataInicio());
         cupom.setDataFim(request.dataFim());
         cupom.setAtivo(request.ativo() == null || request.ativo());
+        cupom.setExclusivoClube(Boolean.TRUE.equals(request.exclusivoClube()));
     }
 
     private TipoDesconto parseTipoDesconto(String raw) {
@@ -278,6 +291,7 @@ public class CupomService {
                 c.getDataInicio(),
                 c.getDataFim(),
                 c.isAtivo(),
+                c.isExclusivoClube(),
                 calcularStatusVigencia(c, agora),
                 c.getCriadoEm()
         );

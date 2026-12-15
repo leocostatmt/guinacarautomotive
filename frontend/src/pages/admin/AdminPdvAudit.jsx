@@ -10,9 +10,16 @@ import {
   FaEye,
   FaTimes,
   FaUser,
+  FaUserTie,
   FaCreditCard,
   FaBoxOpen,
   FaExchangeAlt,
+  FaChartBar,
+  FaClock,
+  FaFileInvoice,
+  FaSyncAlt,
+  FaExternalLinkAlt,
+  FaFilter,
 } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import AdminExportButtons from '../../components/AdminExportButtons'
@@ -48,8 +55,51 @@ function formatDate(iso) {
     : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
+function formatTimeOnly(iso) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime())
+    ? '—'
+    : d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+}
+
+function formatDateOnly(iso) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime())
+    ? iso
+    : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+}
+
+function toIsoDate(d) {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function labelFormaPagamento(code) {
+  switch (code) {
+    case 'DINHEIRO': return 'Dinheiro'
+    case 'PIX': return 'PIX'
+    case 'CARTAO_DEBITO': return 'Cartão Débito'
+    case 'CARTAO_CREDITO': return 'Cartão Crédito'
+    default: return code || '—'
+  }
+}
+
 export default function AdminPdvAudit() {
-  const [tab, setTab] = useState('VENDAS') // VENDAS | CAIXAS | AUDITORIA
+  const hojeIso = toIsoDate(new Date())
+  const [tab, setTab] = useState('RESUMO') // RESUMO | OPERADORES | VENDAS | CAIXAS | AUDITORIA
+
+  // Filtros do Resumo do Dia & Relatórios PDV
+  const [dataInicio, setDataInicio] = useState(hojeIso)
+  const [dataFim, setDataFim] = useState(hojeIso)
+  const [operadorFiltro, setOperadorFiltro] = useState('')
+  const [resumoBusca, setResumoBusca] = useState('')
+  const [resumoDiario, setResumoDiario] = useState(null)
+  const [loadingResumo, setLoadingResumo] = useState(true)
+
   const [caixas, setCaixas] = useState([])
   const [loadingCaixas, setLoadingCaixas] = useState(true)
 
@@ -73,6 +123,49 @@ export default function AdminPdvAudit() {
   const [selectedCaixa, setSelectedCaixa] = useState(null)
   const [caixaVendas, setCaixaVendas] = useState([])
   const [loadingCaixaVendas, setLoadingCaixaVendas] = useState(false)
+
+  const loadResumoDiario = useCallback(async () => {
+    setLoadingResumo(true)
+    try {
+      const res = await adminFetch('/api/pdv/relatorio-diario', {
+        params: {
+          dataInicio,
+          dataFim,
+          operadorId: operadorFiltro || undefined,
+          busca: resumoBusca.trim() || undefined,
+        },
+      })
+      setResumoDiario(res)
+    } catch (err) {
+      toast.error(err.message || 'Erro ao carregar resumo diário dos PDVs')
+    } finally {
+      setLoadingResumo(false)
+    }
+  }, [dataInicio, dataFim, operadorFiltro, resumoBusca])
+
+  const applyDatePreset = (preset) => {
+    const now = new Date()
+    if (preset === 'HOJE') {
+      const d = toIsoDate(now)
+      setDataInicio(d)
+      setDataFim(d)
+    } else if (preset === 'ONTEM') {
+      const y = new Date(now)
+      y.setDate(y.getDate() - 1)
+      const d = toIsoDate(y)
+      setDataInicio(d)
+      setDataFim(d)
+    } else if (preset === '7DIAS') {
+      const start = new Date(now)
+      start.setDate(start.getDate() - 6)
+      setDataInicio(toIsoDate(start))
+      setDataFim(toIsoDate(now))
+    } else if (preset === 'MES') {
+      const start = new Date(now.getFullYear(), now.getMonth(), 1)
+      setDataInicio(toIsoDate(start))
+      setDataFim(toIsoDate(now))
+    }
+  }
 
   const loadCaixas = useCallback(async () => {
     setLoadingCaixas(true)
@@ -113,6 +206,12 @@ export default function AdminPdvAudit() {
       setLoadingVendas(false)
     }
   }, [vendasBusca, vendasStatus, vendasPage])
+
+  useEffect(() => {
+    if (tab !== 'RESUMO' && tab !== 'OPERADORES') return
+    const timer = setTimeout(loadResumoDiario, 180)
+    return () => clearTimeout(timer)
+  }, [tab, loadResumoDiario])
 
   useEffect(() => {
     if (tab !== 'VENDAS') return
@@ -169,11 +268,17 @@ export default function AdminPdvAudit() {
 
   return (
     <AdminLayout
-      eyebrow="Operação Presencial & Compliance"
-      title="Caixas & Auditoria PDV"
-      subtitle="Consulte vendas, cupons, sessões de caixa, sangrias/suprimentos e todos os logs de auditoria do PDV de Balcão."
+      eyebrow="Operação Presencial & Relatórios PDV"
+      title="Resumo & Gestão PDV"
+      subtitle="Central unificada dos PDVs das lojas: resumo do dia, horários das vendas, cupons, notas fiscais, desempenho por operador, sessões de caixa e auditoria."
       actions={
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <AdminExportButtons
+            modulo="resumo-pdv"
+            params={{ inicio: dataInicio, fim: dataFim }}
+            excelLabel="Resumo PDV (.xlsx)"
+            csvLabel="CSV"
+          />
           <AdminExportButtons modulo="orcamentos" excelLabel="Orçamentos (.xlsx)" showCsv={false} />
           <Link to="/pdv" className="btn btn-primary">
             <FaCashRegister /> Abrir PDV de Balcão
@@ -184,10 +289,24 @@ export default function AdminPdvAudit() {
       <div className="admin-tabs">
         <button
           type="button"
+          className={`admin-tab ${tab === 'RESUMO' ? 'is-active' : ''}`}
+          onClick={() => setTab('RESUMO')}
+        >
+          <FaChartBar /> Resumo do Dia &amp; Relatórios
+        </button>
+        <button
+          type="button"
+          className={`admin-tab ${tab === 'OPERADORES' ? 'is-active' : ''}`}
+          onClick={() => setTab('OPERADORES')}
+        >
+          <FaUserTie /> Relatório de Operadores
+        </button>
+        <button
+          type="button"
           className={`admin-tab ${tab === 'VENDAS' ? 'is-active' : ''}`}
           onClick={() => setTab('VENDAS')}
         >
-          <FaReceipt /> Vendas do Balcão (PDV)
+          <FaReceipt /> Histórico de Vendas
         </button>
         <button
           type="button"
@@ -201,9 +320,603 @@ export default function AdminPdvAudit() {
           className={`admin-tab ${tab === 'AUDITORIA' ? 'is-active' : ''}`}
           onClick={() => setTab('AUDITORIA')}
         >
-          <FaClipboardList /> Logs de Auditoria &amp; Eventos
+          <FaClipboardList /> Logs de Auditoria
         </button>
       </div>
+
+      {/* BARRA DE FILTROS DE PERÍODO E OPERADOR (PARA RESUMO E RELATÓRIO DE OPERADORES) */}
+      {(tab === 'RESUMO' || tab === 'OPERADORES') && (
+        <div className="admin-toolbar panel" style={{ flexWrap: 'wrap', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              className={`admin-icon-btn ${dataInicio === hojeIso && dataFim === hojeIso ? 'is-primary' : ''}`}
+              onClick={() => applyDatePreset('HOJE')}
+            >
+              Hoje
+            </button>
+            <button
+              type="button"
+              className="admin-icon-btn"
+              onClick={() => applyDatePreset('ONTEM')}
+            >
+              Ontem
+            </button>
+            <button
+              type="button"
+              className="admin-icon-btn"
+              onClick={() => applyDatePreset('7DIAS')}
+            >
+              7 dias
+            </button>
+            <button
+              type="button"
+              className="admin-icon-btn"
+              onClick={() => applyDatePreset('MES')}
+            >
+              Este Mês
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <label className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)' }}>De:</label>
+            <input
+              type="date"
+              className="admin-select"
+              value={dataInicio}
+              onChange={(e) => setDataInicio(e.target.value)}
+            />
+            <label className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)' }}>Até:</label>
+            <input
+              type="date"
+              className="admin-select"
+              value={dataFim}
+              onChange={(e) => setDataFim(e.target.value)}
+            />
+          </div>
+
+          <select
+            className="admin-select"
+            value={operadorFiltro}
+            onChange={(e) => setOperadorFiltro(e.target.value)}
+          >
+            <option value="">Todos os operadores</option>
+            {(resumoDiario?.operadoresFiltro || []).map((op) => (
+              <option key={op.id} value={op.id}>
+                {op.nome} ({op.role})
+              </option>
+            ))}
+          </select>
+
+          <input
+            className="admin-search-input"
+            style={{ minWidth: 220 }}
+            placeholder="Filtrar cupom, nº nota fiscal, cliente ou operador..."
+            value={resumoBusca}
+            onChange={(e) => setResumoBusca(e.target.value)}
+          />
+
+          <button
+            type="button"
+            className="admin-icon-btn"
+            onClick={loadResumoDiario}
+            title="Atualizar dados agora"
+          >
+            <FaSyncAlt /> Atualizar
+          </button>
+        </div>
+      )}
+
+      {/* ==================== ABA 1: RESUMO DO DIA & RELATÓRIOS CONSOLIDADOS ==================== */}
+      {tab === 'RESUMO' && (
+        loadingResumo && !resumoDiario ? (
+          <div className="skeleton" style={{ height: 340 }} />
+        ) : resumoDiario ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            {/* KPIs Consolidados do Período */}
+            <div className="admin-kpi-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+              <div className="admin-kpi-card panel">
+                <div className="admin-kpi-top">
+                  <span className="admin-kpi-label">Faturamento Líquido PDV</span>
+                  <span className="admin-kpi-icon is-green"><FaCashRegister /></span>
+                </div>
+                <strong className="admin-kpi-value" style={{ color: '#4ade80' }}>
+                  {formatCurrency(Number(resumoDiario.resumo?.totalVendasLiquido || 0))}
+                </strong>
+                <span className="admin-kpi-foot mono">
+                  {resumoDiario.resumo?.quantidadeVendas || 0} venda(s) · Ticket: {formatCurrency(Number(resumoDiario.resumo?.ticketMedio || 0))}
+                </span>
+              </div>
+
+              <div className="admin-kpi-card panel">
+                <div className="admin-kpi-top">
+                  <span className="admin-kpi-label">Pagamentos no Período</span>
+                  <span className="admin-kpi-icon is-blue"><FaCreditCard /></span>
+                </div>
+                <div className="mono" style={{ fontSize: '0.78rem', lineHeight: 1.55 }}>
+                  Din: <strong style={{ color: '#fff' }}>{formatCurrency(Number(resumoDiario.resumo?.totalDinheiro || 0))}</strong> · PIX: <strong style={{ color: '#fff' }}>{formatCurrency(Number(resumoDiario.resumo?.totalPix || 0))}</strong><br />
+                  Déb: <strong style={{ color: '#fff' }}>{formatCurrency(Number(resumoDiario.resumo?.totalDebito || 0))}</strong> · Créd: <strong style={{ color: '#fff' }}>{formatCurrency(Number(resumoDiario.resumo?.totalCredito || 0))}</strong>
+                </div>
+              </div>
+
+              <div className="admin-kpi-card panel">
+                <div className="admin-kpi-top">
+                  <span className="admin-kpi-label">Notas Fiscais Emitidas</span>
+                  <span className="admin-kpi-icon is-amber"><FaFileInvoice /></span>
+                </div>
+                <strong className="admin-kpi-value">
+                  {resumoDiario.resumo?.totalNotasEmitidas || 0}
+                </strong>
+                <span className="admin-kpi-foot mono">
+                  NFC-e / NF-e vinculadas às vendas PDV
+                </span>
+              </div>
+
+              <div className="admin-kpi-card panel">
+                <div className="admin-kpi-top">
+                  <span className="admin-kpi-label">PDVs / Caixas no Período</span>
+                  <span className="admin-kpi-icon"><FaHistory /></span>
+                </div>
+                <strong className="admin-kpi-value">
+                  {resumoDiario.resumo?.totalCaixas || 0}
+                </strong>
+                <span className="admin-kpi-foot mono">
+                  {resumoDiario.resumo?.caixasAbertos || 0} aberto(s) · {resumoDiario.resumo?.caixasFechados || 0} fechado(s)
+                </span>
+              </div>
+
+              <div className="admin-kpi-card panel">
+                <div className="admin-kpi-top">
+                  <span className="admin-kpi-label">Descontos &amp; Cancelamentos</span>
+                  <span className="admin-kpi-icon"><FaReceipt /></span>
+                </div>
+                <strong className="admin-kpi-value" style={{ fontSize: '1.25rem', color: '#fbbf24' }}>
+                  -{formatCurrency(Number(resumoDiario.resumo?.totalDescontos || 0))}
+                </strong>
+                <span className="admin-kpi-foot mono">
+                  {resumoDiario.resumo?.quantidadeCancelamentos || 0} canc. ({formatCurrency(Number(resumoDiario.resumo?.totalCancelado || 0))}) · {resumoDiario.resumo?.quantidadeDevolucoes || 0} dev.
+                </span>
+              </div>
+            </div>
+
+            {/* TABELA 1: VENDAS DETALHADAS — HORÁRIOS, CUPONS E NOTAS FISCAIS */}
+            <div className="admin-card panel">
+              <div className="admin-card-head">
+                <h2>
+                  <FaReceipt /> Vendas dos PDVs — Horários, Cupons &amp; Notas Fiscais ({resumoDiario.vendas?.length || 0})
+                </h2>
+                <span className="admin-subtext mono">
+                  Período: {resumoDiario.dataInicio} até {resumoDiario.dataFim}
+                </span>
+              </div>
+
+              {!resumoDiario.vendas || resumoDiario.vendas.length === 0 ? (
+                <p className="admin-subtext">Nenhuma venda registrada nos PDVs para o período/filtro selecionado.</p>
+              ) : (
+                <div className="admin-table-wrap">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>Horário / Data</th>
+                        <th>PDV / Caixa</th>
+                        <th>Nº Cupom</th>
+                        <th>Nota Fiscal (Nº / Status)</th>
+                        <th>Operador</th>
+                        <th>Cliente</th>
+                        <th>Pagamento</th>
+                        <th>Total</th>
+                        <th>Status</th>
+                        <th>Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {resumoDiario.vendas.map((v) => (
+                        <tr key={v.pedidoId}>
+                          <td className="mono" style={{ whiteSpace: 'nowrap' }}>
+                            <strong style={{ color: '#fff' }}>{formatTimeOnly(v.dataHora)}</strong>
+                            <span className="admin-subtext">{formatDateOnly(v.dataHora)}</span>
+                          </td>
+                          <td className="mono">
+                            {v.sessaoCaixaId ? `Caixa #${v.sessaoCaixaId}` : '—'}
+                          </td>
+                          <td className="mono">
+                            <strong>{v.numeroCupom}</strong>
+                            <span className="admin-subtext">#{v.pedidoId} · {v.quantidadeItens} it.</span>
+                          </td>
+                          <td className="mono">
+                            {v.notaNumero ? (
+                              <>
+                                <strong>{v.notaModelo} Nº {v.notaNumero}</strong>
+                                <span className="admin-subtext">
+                                  Série {v.notaSerie || '1'} · {v.notaStatus}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="admin-badge admin-badge-gray">Sem NF emitida</span>
+                            )}
+                          </td>
+                          <td><strong>{v.operadorNome}</strong></td>
+                          <td>{v.clienteNome}</td>
+                          <td className="mono" style={{ fontSize: '0.74rem', maxWidth: 180, whiteSpace: 'normal' }}>
+                            {v.detalhesPagamento}
+                          </td>
+                          <td className="mono">
+                            <strong style={{ color: v.status === 'CANCELADO' ? '#f87171' : '#4ade80' }}>
+                              {formatCurrency(Number(v.total))}
+                            </strong>
+                            {Number(v.desconto) > 0 && (
+                              <span className="admin-subtext">Desc: -{formatCurrency(Number(v.desconto))}</span>
+                            )}
+                          </td>
+                          <td>
+                            <span
+                              className={`admin-badge ${
+                                v.status === 'CANCELADO'
+                                  ? 'admin-badge-red'
+                                  : v.status === 'DEVOLVIDO'
+                                    ? 'admin-badge-blue'
+                                    : 'admin-badge-green'
+                              }`}
+                            >
+                              {v.status}
+                            </span>
+                          </td>
+                          <td>
+                            <div className="admin-row-actions">
+                              <button
+                                type="button"
+                                className="admin-icon-btn is-primary"
+                                onClick={() => openSaleDetail(v.pedidoId)}
+                                title="Ver detalhes e espelho do cupom"
+                              >
+                                <FaEye />
+                              </button>
+                              <button
+                                type="button"
+                                className="admin-icon-btn"
+                                onClick={() => handlePrintCupomById(v.pedidoId)}
+                                title="Imprimir 2ª via do cupom"
+                              >
+                                <FaPrint />
+                              </button>
+                              {v.notaDanfeUrl && (
+                                <a
+                                  href={v.notaDanfeUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="admin-icon-btn"
+                                  title="Abrir DANFE da Nota Fiscal"
+                                >
+                                  <FaExternalLinkAlt />
+                                </a>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* TABELA 2: RESUMO DE VENDAS POR OPERADOR */}
+            <div className="admin-card panel">
+              <div className="admin-card-head">
+                <h2>
+                  <FaUserTie /> Vendas por Operador no Período ({resumoDiario.porOperador?.length || 0})
+                </h2>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => setTab('OPERADORES')}
+                >
+                  Ver Relatório Completo de Operadores
+                </button>
+              </div>
+              {!resumoDiario.porOperador || resumoDiario.porOperador.length === 0 ? (
+                <p className="admin-subtext">Nenhum operador com movimentação no período selecionado.</p>
+              ) : (
+                <div className="admin-table-wrap">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>Operador</th>
+                        <th>Caixas</th>
+                        <th>Vendas</th>
+                        <th>Canc. / Dev.</th>
+                        <th>Notas NF</th>
+                        <th>Descontos</th>
+                        <th>Líquido Vendido</th>
+                        <th>Ticket Médio</th>
+                        <th>Horário Atuação</th>
+                        <th>Ação</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {resumoDiario.porOperador.map((op) => (
+                        <tr key={op.operadorId}>
+                          <td>
+                            <strong>{op.operadorNome}</strong>
+                            <span className="admin-subtext mono">{op.operadorRole}</span>
+                          </td>
+                          <td className="mono">{op.sessoesCaixa}</td>
+                          <td className="mono"><strong>{op.quantidadeVendas}</strong></td>
+                          <td className="mono" style={{ color: op.quantidadeCancelamentos > 0 ? '#f87171' : 'var(--gray)' }}>
+                            {op.quantidadeCancelamentos} / {op.quantidadeDevolucoes}
+                          </td>
+                          <td className="mono">{op.totalNotasEmitidas}</td>
+                          <td className="mono" style={{ color: Number(op.totalDescontos) > 0 ? '#fbbf24' : 'var(--gray)' }}>
+                            -{formatCurrency(Number(op.totalDescontos))}
+                          </td>
+                          <td className="mono">
+                            <strong style={{ color: '#4ade80' }}>{formatCurrency(Number(op.totalLiquido))}</strong>
+                          </td>
+                          <td className="mono">{formatCurrency(Number(op.ticketMedio))}</td>
+                          <td className="mono" style={{ fontSize: '0.74rem' }}>
+                            {op.primeiraVendaEm ? `${formatTimeOnly(op.primeiraVendaEm)} – ${formatTimeOnly(op.ultimaVendaEm)}` : 'Sem vendas'}
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="admin-icon-btn"
+                              onClick={() => setOperadorFiltro(String(op.operadorId))}
+                              title="Filtrar todas as tabelas por este operador"
+                            >
+                              <FaFilter /> Filtrar
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* TABELA 3: PDVs / SESSÕES DE CAIXA DO PERÍODO */}
+            <div className="admin-card panel">
+              <div className="admin-card-head">
+                <h2>
+                  <FaCashRegister /> Sessões de Caixa (PDVs das Lojas) no Período ({resumoDiario.caixas?.length || 0})
+                </h2>
+              </div>
+              {!resumoDiario.caixas || resumoDiario.caixas.length === 0 ? (
+                <p className="admin-subtext">Nenhuma sessão de caixa aberta neste período.</p>
+              ) : (
+                <div className="admin-table-wrap">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>PDV / Caixa</th>
+                        <th>Operador</th>
+                        <th>Abertura / Fechamento</th>
+                        <th>Vendas</th>
+                        <th>Vendido Bruto</th>
+                        <th>Sangrias / Supr.</th>
+                        <th>Gaveta (Esp. / Conf.)</th>
+                        <th>Status</th>
+                        <th>Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {resumoDiario.caixas.map((cx) => (
+                        <tr key={cx.id}>
+                          <td className="mono"><strong>Caixa #{cx.id}</strong></td>
+                          <td><strong>{cx.operadorNome}</strong></td>
+                          <td className="mono" style={{ fontSize: '0.74rem' }}>
+                            <div>Abr: {formatDate(cx.abertoEm)}</div>
+                            <span className="admin-subtext">
+                              {cx.fechadoEm ? `Fec: ${formatDate(cx.fechadoEm)}` : 'Em andamento'}
+                            </span>
+                          </td>
+                          <td className="mono">{cx.quantidadeVendas} venda(s)</td>
+                          <td className="mono">
+                            <strong style={{ color: '#4ade80' }}>{formatCurrency(Number(cx.totalVendidoBruto))}</strong>
+                          </td>
+                          <td className="mono" style={{ fontSize: '0.74rem' }}>
+                            <span style={{ color: '#f87171' }}>-{formatCurrency(Number(cx.totalSangrias || 0))}</span>
+                            {' / '}
+                            <span style={{ color: '#4ade80' }}>+{formatCurrency(Number(cx.totalSuprimentos || 0))}</span>
+                          </td>
+                          <td className="mono" style={{ fontSize: '0.74rem' }}>
+                            Esp: {formatCurrency(Number(cx.saldoEsperadoDinheiro))}
+                            <span className="admin-subtext">
+                              Conf: {cx.saldoInformadoFechamento != null ? formatCurrency(Number(cx.saldoInformadoFechamento)) : '—'}
+                            </span>
+                          </td>
+                          <td>
+                            <span className={`admin-badge ${cx.status === 'ABERTO' ? 'admin-badge-green' : 'admin-badge-blue'}`}>
+                              {cx.status}
+                            </span>
+                          </td>
+                          <td>
+                            <div className="admin-row-actions">
+                              <button type="button" className="admin-icon-btn is-primary" onClick={() => openCaixaVendasModal(cx)}>
+                                <FaEye /> Vendas
+                              </button>
+                              <button type="button" className="admin-icon-btn" onClick={() => printCashCloseReport(cx)}>
+                                <FaPrint />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* TABELAS 4 & 5: MOVIMENTO POR HORÁRIO + FORMAS DE PAGAMENTO */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
+              <div className="admin-card panel">
+                <div className="admin-card-head">
+                  <h2><FaClock /> Horários de Pico (Vendas por Hora)</h2>
+                </div>
+                {!resumoDiario.porHora || resumoDiario.porHora.length === 0 ? (
+                  <p className="admin-subtext">Sem vendas concluídas neste período.</p>
+                ) : (
+                  <div className="admin-table-wrap">
+                    <table className="admin-table">
+                      <thead>
+                        <tr>
+                          <th>Faixa Horária</th>
+                          <th>Vendas</th>
+                          <th>Total</th>
+                          <th>% Período</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {resumoDiario.porHora.map((fh) => (
+                          <tr key={fh.horaInt}>
+                            <td className="mono"><strong>{fh.faixa}</strong></td>
+                            <td className="mono">{fh.quantidadeVendas}</td>
+                            <td className="mono" style={{ color: '#4ade80' }}>
+                              <strong>{formatCurrency(Number(fh.totalVendido))}</strong>
+                            </td>
+                            <td className="mono">
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <div style={{ flex: 1, height: 6, background: 'var(--surface-2)', borderRadius: 99, overflow: 'hidden', minWidth: 50 }}>
+                                  <div style={{ width: `${Math.min(100, Number(fh.percentualDia))}%`, height: '100%', background: 'var(--red)' }} />
+                                </div>
+                                <span>{Number(fh.percentualDia).toFixed(1)}%</span>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              <div className="admin-card panel">
+                <div className="admin-card-head">
+                  <h2><FaCreditCard /> Relatório por Forma de Pagamento</h2>
+                </div>
+                {!resumoDiario.porFormaPagamento || resumoDiario.porFormaPagamento.length === 0 ? (
+                  <p className="admin-subtext">Sem pagamentos registrados neste período.</p>
+                ) : (
+                  <div className="admin-table-wrap">
+                    <table className="admin-table">
+                      <thead>
+                        <tr>
+                          <th>Forma de Pagamento</th>
+                          <th>Transações</th>
+                          <th>Total</th>
+                          <th>Participação</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {resumoDiario.porFormaPagamento.map((fp) => (
+                          <tr key={fp.forma}>
+                            <td><strong>{labelFormaPagamento(fp.forma)}</strong></td>
+                            <td className="mono">{fp.quantidadeVendas}</td>
+                            <td className="mono" style={{ color: '#4ade80' }}>
+                              <strong>{formatCurrency(Number(fp.totalVendido))}</strong>
+                            </td>
+                            <td className="mono">
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <div style={{ flex: 1, height: 6, background: 'var(--surface-2)', borderRadius: 99, overflow: 'hidden', minWidth: 50 }}>
+                                  <div style={{ width: `${Math.min(100, Number(fp.percentual))}%`, height: '100%', background: '#4ade80' }} />
+                                </div>
+                                <span>{Number(fp.percentual).toFixed(1)}%</span>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : null
+      )}
+
+      {/* ==================== ABA 2: RELATÓRIO DETALHADO DE OPERADORES ==================== */}
+      {tab === 'OPERADORES' && (
+        <div className="admin-card panel">
+          <div className="admin-card-head">
+            <h2>
+              <FaUserTie /> Relatório Detalhado de Desempenho por Operador
+            </h2>
+            <span className="admin-subtext mono">
+              Período: {dataInicio} até {dataFim}
+            </span>
+          </div>
+          {loadingResumo && !resumoDiario ? (
+            <div className="skeleton" style={{ height: 240 }} />
+          ) : !resumoDiario?.porOperador || resumoDiario.porOperador.length === 0 ? (
+            <p className="admin-subtext">Nenhum operador com vendas ou caixas abertos no período selecionado.</p>
+          ) : (
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th>Operador</th>
+                    <th>Caixas</th>
+                    <th>Vendas</th>
+                    <th>Canc./Dev.</th>
+                    <th>Notas NF</th>
+                    <th>Bruto</th>
+                    <th>Descontos</th>
+                    <th>Líquido</th>
+                    <th>Ticket Médio</th>
+                    <th>Dinheiro</th>
+                    <th>PIX</th>
+                    <th>Débito</th>
+                    <th>Crédito</th>
+                    <th>Ação</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {resumoDiario.porOperador.map((op) => (
+                    <tr key={op.operadorId}>
+                      <td>
+                        <strong>{op.operadorNome}</strong>
+                        <span className="admin-subtext mono">{op.operadorRole}</span>
+                      </td>
+                      <td className="mono">{op.sessoesCaixa}</td>
+                      <td className="mono"><strong>{op.quantidadeVendas}</strong></td>
+                      <td className="mono" style={{ color: op.quantidadeCancelamentos > 0 ? '#f87171' : 'var(--gray)' }}>
+                        {op.quantidadeCancelamentos} / {op.quantidadeDevolucoes}
+                      </td>
+                      <td className="mono">{op.totalNotasEmitidas}</td>
+                      <td className="mono">{formatCurrency(Number(op.totalBruto))}</td>
+                      <td className="mono" style={{ color: '#fbbf24' }}>
+                        -{formatCurrency(Number(op.totalDescontos))}
+                      </td>
+                      <td className="mono">
+                        <strong style={{ color: '#4ade80' }}>{formatCurrency(Number(op.totalLiquido))}</strong>
+                      </td>
+                      <td className="mono">{formatCurrency(Number(op.ticketMedio))}</td>
+                      <td className="mono">{formatCurrency(Number(op.totalDinheiro))}</td>
+                      <td className="mono">{formatCurrency(Number(op.totalPix))}</td>
+                      <td className="mono">{formatCurrency(Number(op.totalDebito))}</td>
+                      <td className="mono">{formatCurrency(Number(op.totalCredito))}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="admin-icon-btn is-primary"
+                          onClick={() => {
+                            setOperadorFiltro(String(op.operadorId))
+                            setTab('RESUMO')
+                          }}
+                        >
+                          <FaEye /> Ver Vendas
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {tab === 'VENDAS' && (
         <>

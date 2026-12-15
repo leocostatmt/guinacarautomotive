@@ -21,6 +21,9 @@ public record PromocaoRequest(
         LocalDateTime dataInicio,
         LocalDateTime dataFim,
         Boolean ativa,
+        Boolean exclusivaClube,
+        String mensagemEmail,
+        Boolean enviarEmailAoSalvar,
 
         @NotEmpty(message = "Selecione ao menos um produto para a promoção")
         List<Long> produtoIds

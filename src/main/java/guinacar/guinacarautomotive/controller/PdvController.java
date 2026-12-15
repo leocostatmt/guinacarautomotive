@@ -7,6 +7,7 @@ import guinacar.guinacarautomotive.dto.pdv.PdvAuditLogResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvClienteResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvEstoqueDetalheResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvProdutoResponse;
+import guinacar.guinacarautomotive.dto.pdv.PdvResumoDiarioResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AbrirCaixaRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AjustarEstoquePdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AlterarStatusProdutoPdvRequest;
@@ -23,6 +24,7 @@ import guinacar.guinacarautomotive.dto.pdv.PdvVendaResponse;
 import guinacar.guinacarautomotive.dto.pdv.RetiradaOnlineResponse;
 import guinacar.guinacarautomotive.security.UserDetailsImpl;
 import guinacar.guinacarautomotive.service.PdvService;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -36,6 +38,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -105,6 +108,13 @@ public class PdvController {
             @RequestParam(required = false, defaultValue = "") String q
     ) {
         return ResponseEntity.ok(pdvService.buscarProdutos(q));
+    }
+
+    @GetMapping("/produtos/consultar")
+    public ResponseEntity<List<PdvEstoqueDetalheResponse>> consultarProdutosScanner(
+            @RequestParam(required = false, defaultValue = "") String q
+    ) {
+        return ResponseEntity.ok(pdvService.consultarProdutosScanner(q));
     }
 
     @GetMapping("/produtos/{produtoId}")
@@ -278,6 +288,19 @@ public class PdvController {
     @GetMapping("/pix/{paymentId}/status")
     public ResponseEntity<Map<String, Object>> consultarStatusPixPdv(@PathVariable("paymentId") String paymentId) {
         return ResponseEntity.ok(pdvService.consultarStatusPixPdv(paymentId));
+    }
+
+    // ---- Resumo Diário & Relatórios Consolidados PDV (Admin) ----
+
+    @GetMapping("/relatorio-diario")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<PdvResumoDiarioResponse> obterResumoDiario(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim,
+            @RequestParam(required = false) Long operadorId,
+            @RequestParam(required = false) String busca
+    ) {
+        return ResponseEntity.ok(pdvService.obterResumoDiarioPdv(dataInicio, dataFim, operadorId, busca));
     }
 
     // ---- Logs de Auditoria ----

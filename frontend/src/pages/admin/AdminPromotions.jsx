@@ -16,6 +16,10 @@ import {
   FaRegSquare,
   FaFire,
   FaPercent,
+  FaCrown,
+  FaEnvelope,
+  FaPaperPlane,
+  FaEye,
 } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import AdminExportButtons from '../../components/AdminExportButtons'
@@ -23,6 +27,7 @@ import { adminFetch } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
 
 const BADGE_PRESETS = [
+  'CLUBE GUINACAR',
   'OFERTA DO DIA',
   'SUPER OFERTA',
   'QUEIMA DE ESTOQUE',
@@ -39,6 +44,9 @@ const EMPTY_PROMO = {
   dataInicio: '',
   dataFim: '',
   ativa: true,
+  exclusivaClube: false,
+  mensagemEmail: '',
+  enviarEmailAoSalvar: false,
   produtoIds: [],
 }
 
@@ -53,6 +61,7 @@ const EMPTY_COUPON = {
   dataInicio: '',
   dataFim: '',
   ativo: true,
+  exclusivoClube: false,
 }
 
 function toDatetimeLocal(iso) {
@@ -111,7 +120,13 @@ export default function AdminPromotions() {
   const [promocoes, setPromocoes] = useState([])
   const [cupons, setCupons] = useState([])
   const [allProducts, setAllProducts] = useState([])
+  const [clubeResumo, setClubeResumo] = useState({ totalClientesClube: 0, totalPromocoesClube: 0, smtpConfigurado: false })
   const [loading, setLoading] = useState(true)
+
+  // Modal Prévia / Envio de E-mail Clube GuinaCar
+  const [emailPreviewModal, setEmailPreviewModal] = useState(null)
+  const [loadingEmailPreview, setLoadingEmailPreview] = useState(false)
+  const [sendingEmailId, setSendingEmailId] = useState(null)
 
   // Modal Promoção
   const [promoModalOpen, setPromoModalOpen] = useState(false)
@@ -129,14 +144,16 @@ export default function AdminPromotions() {
   const loadData = useCallback(async () => {
     setLoading(true)
     try {
-      const [promosData, cuponsData, productsPage] = await Promise.all([
+      const [promosData, cuponsData, productsPage, resumoClubeData] = await Promise.all([
         adminFetch('/api/admin/promocoes'),
         adminFetch('/api/admin/cupons'),
         adminFetch('/api/admin/produtos', { params: { page: 0, size: 100 } }),
+        adminFetch('/api/admin/promocoes/clube/resumo').catch(() => ({ totalClientesClube: 0, totalPromocoesClube: 0, smtpConfigurado: false })),
       ])
       setPromocoes(Array.isArray(promosData) ? promosData : [])
       setCupons(Array.isArray(cuponsData) ? cuponsData : [])
       setAllProducts(productsPage?.content || [])
+      if (resumoClubeData) setClubeResumo(resumoClubeData)
     } catch (err) {
       toast.error(err.message || 'Erro ao carregar promoções e cupons')
     } finally {
@@ -177,9 +194,14 @@ export default function AdminPromotions() {
   }, [allProducts, productSearch])
 
   // ---- Handlers Promoções ----
-  const openCreatePromo = () => {
+  const openCreatePromo = (clubeDefault = false) => {
     setEditingPromoId(null)
-    setPromoForm(EMPTY_PROMO)
+    setPromoForm({
+      ...EMPTY_PROMO,
+      exclusivaClube: Boolean(clubeDefault),
+      badge: clubeDefault ? 'CLUBE GUINACAR' : 'OFERTA DO DIA',
+      enviarEmailAoSalvar: Boolean(clubeDefault),
+    })
     setProductSearch('')
     setPromoModalOpen(true)
   }
@@ -194,10 +216,53 @@ export default function AdminPromotions() {
       dataInicio: toDatetimeLocal(promo.dataInicio),
       dataFim: toDatetimeLocal(promo.dataFim),
       ativa: Boolean(promo.ativa),
+      exclusivaClube: Boolean(promo.exclusivaClube),
+      mensagemEmail: promo.mensagemEmail || '',
+      enviarEmailAoSalvar: false,
       produtoIds: (promo.produtos || []).map((p) => p.id),
     })
     setProductSearch('')
     setPromoModalOpen(true)
+  }
+
+  const handleOpenEmailPreview = async (promo) => {
+    setLoadingEmailPreview(true)
+    setEmailPreviewModal({ promo, data: null })
+    try {
+      const data = await adminFetch(`/api/admin/promocoes/${promo.id}/preview-email`)
+      setEmailPreviewModal({ promo, data })
+    } catch (err) {
+      toast.error(err.message || 'Erro ao gerar prévia do e-mail')
+      setEmailPreviewModal(null)
+    } finally {
+      setLoadingEmailPreview(false)
+    }
+  }
+
+  const handleSendPromoEmail = async (promo) => {
+    const qtd = clubeResumo.totalClientesClube || 0
+    if (
+      !window.confirm(
+        `Enviar e-mail promocional da campanha "${promo.nome}" para ${qtd} cliente(s) cadastrado(s) no Clube GuinaCar?`
+      )
+    ) {
+      return
+    }
+    setSendingEmailId(promo.id)
+    try {
+      const res = await adminFetch(`/api/admin/promocoes/${promo.id}/enviar-email`, { method: 'POST' })
+      if (res?.enviado) {
+        toast.success(res.mensagem || 'E-mails enviados aos clientes Clube GuinaCar!')
+        setEmailPreviewModal(null)
+        loadData()
+      } else {
+        toast(res?.mensagem || 'SMTP ainda não configurado no servidor.', { icon: '⚠️', duration: 6000 })
+      }
+    } catch (err) {
+      toast.error(err.message || 'Erro ao disparar e-mails promocionais')
+    } finally {
+      setSendingEmailId(null)
+    }
   }
 
   const toggleProductSelection = (prodId) => {
@@ -238,20 +303,31 @@ export default function AdminPromotions() {
     try {
       const payload = {
         nome: promoForm.nome.trim(),
-        badge: promoForm.badge.trim().toUpperCase() || 'OFERTA',
+        badge: promoForm.badge.trim().toUpperCase() || (promoForm.exclusivaClube ? 'CLUBE GUINACAR' : 'OFERTA'),
         tipoDesconto: promoForm.tipoDesconto,
         valorDesconto: Number(promoForm.valorDesconto),
         dataInicio: fromDatetimeLocal(promoForm.dataInicio),
         dataFim: fromDatetimeLocal(promoForm.dataFim),
         ativa: Boolean(promoForm.ativa),
+        exclusivaClube: Boolean(promoForm.exclusivaClube),
+        mensagemEmail: promoForm.mensagemEmail?.trim() || null,
+        enviarEmailAoSalvar: Boolean(promoForm.enviarEmailAoSalvar),
         produtoIds: promoForm.produtoIds,
       }
       if (editingPromoId) {
         await adminFetch(`/api/admin/promocoes/${editingPromoId}`, { method: 'PUT', body: payload })
-        toast.success('Promoção atualizada com sucesso!')
+        toast.success(
+          promoForm.enviarEmailAoSalvar
+            ? 'Promoção atualizada e disparo ao Clube GuinaCar processado!'
+            : 'Promoção atualizada com sucesso!'
+        )
       } else {
         await adminFetch('/api/admin/promocoes', { method: 'POST', body: payload })
-        toast.success('Promoção criada e aplicada aos produtos!')
+        toast.success(
+          promoForm.enviarEmailAoSalvar
+            ? 'Promoção Clube GuinaCar criada e e-mail disparado!'
+            : 'Promoção criada e aplicada aos produtos!'
+        )
       }
       setPromoModalOpen(false)
       loadData()
@@ -312,6 +388,7 @@ export default function AdminPromotions() {
       dataInicio: toDatetimeLocal(cupom.dataInicio),
       dataFim: toDatetimeLocal(cupom.dataFim),
       ativo: Boolean(cupom.ativo),
+      exclusivoClube: Boolean(cupom.exclusivoClube),
     })
     setCouponModalOpen(true)
   }
@@ -354,6 +431,7 @@ export default function AdminPromotions() {
         dataInicio: fromDatetimeLocal(couponForm.dataInicio),
         dataFim: fromDatetimeLocal(couponForm.dataFim),
         ativo: Boolean(couponForm.ativo),
+        exclusivoClube: Boolean(couponForm.exclusivoClube),
       }
       if (editingCouponId) {
         await adminFetch(`/api/admin/cupons/${editingCouponId}`, { method: 'PUT', body: payload })
@@ -399,14 +477,24 @@ export default function AdminPromotions() {
     <AdminLayout
       eyebrow="Marketing & Conversão"
       title="Promoções & Cupons"
-      subtitle="Crie campanhas de desconto direto nos anúncios dos produtos e gerencie cupons promocionais para o checkout."
+      subtitle="Crie campanhas de desconto na vitrine, ofertas exclusivas para Clientes Clube GuinaCar com disparo por e-mail e cupons promocionais."
       actions={
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <AdminExportButtons modulo={activeTab === 'CUPONS' ? 'cupons' : 'promocoes'} />
           {activeTab === 'PROMOCOES' ? (
-            <button type="button" className="btn btn-primary" onClick={openCreatePromo}>
-              <FaPlus /> Nova Promoção
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn btn-outline"
+                style={{ borderColor: '#f59e0b', color: '#fcd34d' }}
+                onClick={() => openCreatePromo(true)}
+              >
+                <FaCrown /> Promoção Clube GuinaCar
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => openCreatePromo(false)}>
+                <FaPlus /> Nova Promoção
+              </button>
+            </>
           ) : (
             <button type="button" className="btn btn-primary" onClick={openCreateCoupon}>
               <FaPlus /> Novo Cupom
@@ -415,6 +503,63 @@ export default function AdminPromotions() {
         </div>
       }
     >
+      {/* Banner Clube GuinaCar — Disparo de Ofertas por E-mail */}
+      <div
+        className="panel"
+        style={{
+          padding: '14px 18px',
+          marginBottom: 16,
+          border: '1px solid rgba(245, 158, 11, 0.42)',
+          background: 'linear-gradient(90deg, rgba(245, 158, 11, 0.12) 0%, rgba(18, 18, 22, 0.96) 65%)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 12,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 8,
+              background: 'rgba(245, 158, 11, 0.18)',
+              border: '1px solid rgba(245, 158, 11, 0.45)',
+              color: '#fcd34d',
+              display: 'grid',
+              placeItems: 'center',
+              fontSize: '1.15rem',
+              flexShrink: 0,
+            }}
+          >
+            <FaCrown />
+          </div>
+          <div>
+            <strong style={{ color: '#fef3c7', fontSize: '0.94rem' }}>
+              Clube GuinaCar · Clientes Cadastrados ({clubeResumo.totalClientesClube} ativo(s))
+            </strong>
+            <div className="mono" style={{ fontSize: '0.74rem', color: 'var(--gray)', marginTop: 2 }}>
+              {clubeResumo.totalPromocoesClube} campanha(s) exclusiva(s) do clube ·{' '}
+              {clubeResumo.smtpConfigurado ? (
+                <span style={{ color: '#4ade80' }}>● E-mail SMTP ativo (pronto para disparar ofertas)</span>
+              ) : (
+                <span style={{ color: '#fbbf24' }}>
+                  ● SMTP não configurado (configure MAIL_USERNAME e MAIL_PASSWORD no backend para envio real)
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="btn btn-outline btn-sm"
+          style={{ borderColor: '#f59e0b', color: '#fcd34d' }}
+          onClick={() => openCreatePromo(true)}
+        >
+          <FaEnvelope /> Criar Oferta Clube + E-mail
+        </button>
+      </div>
       {/* KPIs de Marketing */}
       <div className="admin-kpi-grid">
         <div className="admin-kpi-card panel">
@@ -492,7 +637,7 @@ export default function AdminPromotions() {
             <h2>
               <FaTags /> Campanhas de Desconto em Anúncios
             </h2>
-            <button type="button" className="btn btn-outline btn-sm" onClick={openCreatePromo}>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => openCreatePromo(false)}>
               <FaPlus /> Criar Campanha
             </button>
           </div>
@@ -507,7 +652,7 @@ export default function AdminPromotions() {
                 Crie campanhas estilo Mercado Livre (ex: <strong>OFERTA DO DIA</strong> com 15% OFF)
                 e selecione exatamente quais produtos terão preço riscado na loja.
               </p>
-              <button type="button" className="btn btn-primary" onClick={openCreatePromo}>
+              <button type="button" className="btn btn-primary" onClick={() => openCreatePromo(false)}>
                 <FaPlus /> Cadastrar Primeira Promoção
               </button>
             </div>
@@ -517,6 +662,7 @@ export default function AdminPromotions() {
                 <thead>
                   <tr>
                     <th>Campanha / Selo</th>
+                    <th>Público / E-mail</th>
                     <th>Desconto</th>
                     <th>Produtos</th>
                     <th>Vigência</th>
@@ -533,7 +679,42 @@ export default function AdminPromotions() {
                         <td>
                           <div className="promo-name-cell">
                             <strong>{promo.nome}</strong>
-                            <span className="promo-tag-pill mono">{promo.badge || 'OFERTA'}</span>
+                            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                              <span className="promo-tag-pill mono">{promo.badge || 'OFERTA'}</span>
+                              {promo.exclusivaClube && (
+                                <span
+                                  className="mono"
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 4,
+                                    padding: '2px 7px',
+                                    borderRadius: 4,
+                                    fontSize: '0.66rem',
+                                    fontWeight: 700,
+                                    background: 'rgba(245, 158, 11, 0.16)',
+                                    border: '1px solid rgba(245, 158, 11, 0.5)',
+                                    color: '#fcd34d',
+                                  }}
+                                >
+                                  <FaCrown size={9} /> CLUBE GUINACAR
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <div className="admin-subtext mono">
+                            <strong style={{ color: promo.exclusivaClube ? '#fcd34d' : '#e4e4e7' }}>
+                              {promo.exclusivaClube ? 'Clientes Cadastrados' : 'Todos os visitantes'}
+                            </strong>
+                            {promo.emailEnviadoEm ? (
+                              <div style={{ color: '#4ade80' }}>
+                                ✓ E-mail: {promo.totalEmailsEnviados || 0} env. ({formatDateBr(promo.emailEnviadoEm)})
+                              </div>
+                            ) : (
+                              <div>E-mail ainda não enviado</div>
+                            )}
                           </div>
                         </td>
                         <td className="mono">
@@ -583,10 +764,27 @@ export default function AdminPromotions() {
                             <button
                               type="button"
                               className="admin-icon-btn"
+                              onClick={() => handleOpenEmailPreview(promo)}
+                              title="Ver prévia do e-mail promocional para o Clube GuinaCar"
+                            >
+                              <FaEye /> E-mail
+                            </button>
+                            <button
+                              type="button"
+                              className="admin-icon-btn is-primary"
+                              disabled={sendingEmailId === promo.id}
+                              onClick={() => handleSendPromoEmail(promo)}
+                              title="Disparar oferta por e-mail para todos os clientes Clube GuinaCar"
+                            >
+                              <FaPaperPlane /> {sendingEmailId === promo.id ? '...' : 'Enviar'}
+                            </button>
+                            <button
+                              type="button"
+                              className="admin-icon-btn"
                               onClick={() => openEditPromo(promo)}
                               title="Editar promoção"
                             >
-                              <FaEdit /> Editar
+                              <FaEdit />
                             </button>
                             <button
                               type="button"
@@ -670,6 +868,25 @@ export default function AdminPromotions() {
                           <div className="promo-name-cell">
                             <div className="coupon-code-chip-row">
                               <span className="coupon-code-chip mono">{cupom.codigo}</span>
+                              {cupom.exclusivoClube && (
+                                <span
+                                  className="mono"
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 4,
+                                    padding: '2px 6px',
+                                    borderRadius: 4,
+                                    fontSize: '0.64rem',
+                                    fontWeight: 700,
+                                    background: 'rgba(245, 158, 11, 0.16)',
+                                    border: '1px solid rgba(245, 158, 11, 0.45)',
+                                    color: '#fcd34d',
+                                  }}
+                                >
+                                  <FaCrown size={9} /> CLUBE
+                                </span>
+                              )}
                               <button
                                 type="button"
                                 className="coupon-copy-btn"
@@ -885,6 +1102,96 @@ export default function AdminPromotions() {
                     value={promoForm.dataFim}
                     onChange={(e) => setPromoForm((p) => ({ ...p, dataFim: e.target.value }))}
                   />
+                </div>
+
+                <div className="form-field admin-form-full">
+                  <div
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 8,
+                      border: `1px solid ${promoForm.exclusivaClube ? 'rgba(245, 158, 11, 0.6)' : 'var(--line)'}`,
+                      background: promoForm.exclusivaClube ? 'rgba(245, 158, 11, 0.08)' : 'var(--surface-2)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10,
+                    }}
+                  >
+                    <label
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 8,
+                        cursor: 'pointer',
+                        color: promoForm.exclusivaClube ? '#fcd34d' : 'var(--white)',
+                        textTransform: 'none',
+                        fontWeight: 700,
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={promoForm.exclusivaClube}
+                        onChange={(e) => {
+                          const checked = e.target.checked
+                          setPromoForm((p) => ({
+                            ...p,
+                            exclusivaClube: checked,
+                            badge: checked && (p.badge === 'OFERTA DO DIA' || !p.badge) ? 'CLUBE GUINACAR' : p.badge,
+                          }))
+                        }}
+                        style={{ accentColor: '#f59e0b', width: 16, height: 16 }}
+                      />
+                      <FaCrown style={{ color: '#f59e0b' }} />
+                      Promoção Exclusiva para Clientes Cadastrados (Cliente Clube GuinaCar)
+                    </label>
+                    <span className="admin-subtext" style={{ marginTop: -4 }}>
+                      Visitantes verão o selo Clube GuinaCar com convite para cadastro/login; clientes cadastrados logados recebem o desconto automaticamente na vitrine, carrinho e checkout.
+                    </span>
+
+                    <div className="form-field" style={{ marginBottom: 0 }}>
+                      <label htmlFor="promo-msg-email">Mensagem do E-mail Promocional (opcional)</label>
+                      <textarea
+                        id="promo-msg-email"
+                        rows={2}
+                        maxLength={1000}
+                        value={promoForm.mensagemEmail}
+                        onChange={(e) => setPromoForm((p) => ({ ...p, mensagemEmail: e.target.value }))}
+                        placeholder="Ex: Aproveite ofertas exclusivas desta semana para clientes Clube GuinaCar com descontos especiais em freios, filtros e suspensão!"
+                        style={{
+                          width: '100%',
+                          background: 'var(--bg)',
+                          border: '1px solid var(--line)',
+                          color: 'var(--white)',
+                          borderRadius: 6,
+                          padding: '8px 10px',
+                          fontSize: '0.84rem',
+                          resize: 'vertical',
+                        }}
+                      />
+                    </div>
+
+                    <label
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 8,
+                        cursor: 'pointer',
+                        color: '#93c5fd',
+                        textTransform: 'none',
+                        fontSize: '0.82rem',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={promoForm.enviarEmailAoSalvar}
+                        onChange={(e) => setPromoForm((p) => ({ ...p, enviarEmailAoSalvar: e.target.checked }))}
+                        style={{ accentColor: '#3b82f6', width: 16, height: 16 }}
+                      />
+                      <FaEnvelope />
+                      Disparar e-mail com estas ofertas para os {clubeResumo.totalClientesClube} cliente(s) Clube GuinaCar ao salvar
+                    </label>
+                  </div>
                 </div>
 
                 <div className="form-field admin-form-full">
@@ -1210,7 +1517,27 @@ export default function AdminPromotions() {
                   />
                 </div>
 
-                <div className="form-field admin-form-full">
+                <div className="form-field admin-form-full" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <label
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 8,
+                      cursor: 'pointer',
+                      color: '#fcd34d',
+                      textTransform: 'none',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={couponForm.exclusivoClube}
+                      onChange={(e) => setCouponForm((p) => ({ ...p, exclusivoClube: e.target.checked }))}
+                      style={{ accentColor: '#f59e0b', width: 16, height: 16 }}
+                    />
+                    <FaCrown style={{ color: '#f59e0b' }} />
+                    Cupom exclusivo para Clientes Clube GuinaCar (exige login no site)
+                  </label>
                   <label
                     style={{
                       display: 'flex',
@@ -1250,6 +1577,90 @@ export default function AdminPromotions() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* MODAL PRÉVIA E DISPARO DE E-MAIL CLUBE GUINACAR */}
+      {emailPreviewModal && (
+        <div className="admin-modal-backdrop" onClick={() => setEmailPreviewModal(null)}>
+          <div className="admin-modal admin-modal-xl panel" onClick={(e) => e.stopPropagation()}>
+            <div className="admin-modal-head">
+              <div>
+                <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <FaEnvelope style={{ color: '#f59e0b' }} /> Prévia do E-mail · Clube GuinaCar
+                </h2>
+                {emailPreviewModal.data && (
+                  <span className="admin-subtext mono">
+                    Assunto: <strong style={{ color: '#fff' }}>{emailPreviewModal.data.assunto}</strong> ·{' '}
+                    Destinatários: <strong style={{ color: '#4ade80' }}>{emailPreviewModal.data.totalClientesClube} cliente(s) cadastrado(s)</strong>
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                className="admin-modal-close"
+                onClick={() => setEmailPreviewModal(null)}
+              >
+                <FaTimes />
+              </button>
+            </div>
+
+            {loadingEmailPreview || !emailPreviewModal.data ? (
+              <div className="skeleton" style={{ height: 420 }} />
+            ) : (
+              <>
+                {!emailPreviewModal.data.smtpConfigurado && (
+                  <div
+                    className="mono"
+                    style={{
+                      padding: '10px 12px',
+                      marginBottom: 12,
+                      borderRadius: 6,
+                      border: '1px solid rgba(245, 158, 11, 0.45)',
+                      background: 'rgba(245, 158, 11, 0.1)',
+                      color: '#fde68a',
+                      fontSize: '0.76rem',
+                    }}
+                  >
+                    Atenção: o envio real requer as variáveis de ambiente <strong>MAIL_USERNAME</strong> e{' '}
+                    <strong>MAIL_PASSWORD</strong> configuradas no backend (Render). Abaixo você vê exatamente o layout HTML que será entregue aos clientes Clube GuinaCar.
+                  </div>
+                )}
+
+                <iframe
+                  title="Prévia do e-mail Clube GuinaCar"
+                  srcDoc={emailPreviewModal.data.html}
+                  style={{
+                    width: '100%',
+                    height: 460,
+                    border: '1px solid var(--line)',
+                    borderRadius: 8,
+                    background: '#09090b',
+                  }}
+                />
+
+                <div className="admin-modal-footer">
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => setEmailPreviewModal(null)}
+                  >
+                    Fechar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={sendingEmailId === emailPreviewModal.promo.id}
+                    onClick={() => handleSendPromoEmail(emailPreviewModal.promo)}
+                  >
+                    <FaPaperPlane />{' '}
+                    {sendingEmailId === emailPreviewModal.promo.id
+                      ? 'Disparando e-mails...'
+                      : `Disparar E-mail para ${emailPreviewModal.data.totalClientesClube} Cliente(s)`}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

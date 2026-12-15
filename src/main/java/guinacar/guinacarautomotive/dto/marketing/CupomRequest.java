@@ -21,6 +21,7 @@ public record CupomRequest(
         Integer limiteUso,
         LocalDateTime dataInicio,
         LocalDateTime dataFim,
-        Boolean ativo
+        Boolean ativo,
+        Boolean exclusivoClube
 ) {
 }

@@ -3,6 +3,11 @@ import { API_BASE_URL } from './api'
 
 const API_BASE = API_BASE_URL
 
+function optionalAuthHeaders(extra = {}) {
+  const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null
+  return token ? { ...extra, Authorization: `Bearer ${token}` } : { ...extra }
+}
+
 function slugifyBrand(name = '') {
   return name
     .normalize('NFD')
@@ -41,6 +46,9 @@ export function normalizeProduct(dto) {
     promoBadge: dto.promoBadge || null,
     promoName: dto.promoName || null,
     promoEndsAt: dto.promoEndsAt || null,
+    promoClubeExclusiva: Boolean(dto.promoClubeExclusiva),
+    clubePrice: dto.clubePrice != null ? Number(dto.clubePrice) : null,
+    clubeDiscountPercent: dto.clubeDiscountPercent != null ? Number(dto.clubeDiscountPercent) : null,
     stock: dto.stock ?? 0,
     pesoKg: dto.pesoKg != null ? Number(dto.pesoKg) : 1.0,
     alturaCm: dto.alturaCm ?? 15,
@@ -61,7 +69,7 @@ export function normalizeProduct(dto) {
 export async function validateCoupon(codigo, subtotal) {
   const res = await fetch(`${API_BASE}/api/cupons/validar`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: optionalAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ codigo, subtotal }),
   })
   const data = await res.json().catch(() => ({}))
@@ -115,7 +123,9 @@ export async function fetchPublicVehicles() {
 
 export async function fetchCatalogProducts() {
   try {
-    const res = await fetch(`${API_BASE}/api/produtos?page=0&size=100`)
+    const res = await fetch(`${API_BASE}/api/produtos?page=0&size=100`, {
+      headers: optionalAuthHeaders(),
+    })
     if (!res.ok) throw new Error('Falha ao buscar catálogo')
     const data = await res.json()
     const items = Array.isArray(data?.content) ? data.content.map(normalizeProduct) : []
@@ -128,7 +138,9 @@ export async function fetchCatalogProducts() {
 
 export async function fetchProductBySlug(slug) {
   try {
-    const res = await fetch(`${API_BASE}/api/produtos/${encodeURIComponent(slug)}`)
+    const res = await fetch(`${API_BASE}/api/produtos/${encodeURIComponent(slug)}`, {
+      headers: optionalAuthHeaders(),
+    })
     if (res.ok) {
       const dto = await res.json()
       return normalizeProduct(dto)

@@ -538,6 +538,7 @@ public class HistoricoService {
         String promoBadge = promo != null ? promo.badge() : null;
         String promoName = promo != null ? promo.nome() : null;
         LocalDateTime promoEndsAt = promo != null ? promo.terminaEm() : null;
+        boolean promoClubeExclusiva = promo != null && promo.exclusivaClube();
 
         FornecedorResumoDTO fornecedorDTO = p.getFornecedor() != null
                 ? new FornecedorResumoDTO(
@@ -558,6 +559,7 @@ public class HistoricoService {
                 p.getPrecoCusto(), p.getLocalizacaoEstoque(),
                 p.getDescription(),
                 precoFinal, precoOriginal, descontoPercentual, promoBadge, promoName, promoEndsAt,
+                promoClubeExclusiva, null, null,
                 p.getStock(),
                 p.getPesoKg() != null ? p.getPesoKg() : new BigDecimal("1.000"),
                 p.getAlturaCm() != null ? p.getAlturaCm() : 15,

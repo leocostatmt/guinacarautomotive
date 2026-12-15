@@ -184,12 +184,20 @@ public class NotificacaoService {
 
             for (Usuario usuario : usuarios) {
                 boolean personalizado = usuariosAfinidade.contains(usuario.getId());
-                String titulo = personalizado
-                        ? "Oferta no que você procurou: " + promocao.getNome()
-                        : "Nova promoção: " + promocao.getNome();
-                String mensagem = personalizado && produtoDestaque != null
-                        ? "Peças relacionadas às suas visitas estão com " + descDesconto + " (ex.: " + produtoDestaque.getName() + "). Aproveite enquanto durar!"
-                        : "Aproveite " + descDesconto + " em peças selecionadas na campanha " + promocao.getNome() + "!";
+                String titulo;
+                if (promocao.isExclusivaClube()) {
+                    titulo = "★ Clube GuinaCar: " + promocao.getNome();
+                } else {
+                    titulo = personalizado
+                            ? "Oferta no que você procurou: " + promocao.getNome()
+                            : "Nova promoção: " + promocao.getNome();
+                }
+                String mensagem = promocao.isExclusivaClube()
+                        ? "Benefício exclusivo para clientes cadastrados no Clube GuinaCar: " + descDesconto
+                          + (produtoDestaque != null ? " (ex.: " + produtoDestaque.getName() + ")." : " em peças selecionadas!")
+                        : (personalizado && produtoDestaque != null
+                                ? "Peças relacionadas às suas visitas estão com " + descDesconto + " (ex.: " + produtoDestaque.getName() + "). Aproveite enquanto durar!"
+                                : "Aproveite " + descDesconto + " em peças selecionadas na campanha " + promocao.getNome() + "!");
 
                 criarSeNaoDuplicada(
                         usuario,

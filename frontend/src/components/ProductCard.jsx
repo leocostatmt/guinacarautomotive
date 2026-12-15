@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { FaShoppingCart, FaHeart, FaRegHeart, FaTag } from 'react-icons/fa'
+import { FaShoppingCart, FaHeart, FaRegHeart, FaTag, FaCrown } from 'react-icons/fa'
 import toast from 'react-hot-toast'
 import { useCart } from '../context/CartContext'
 import { useFavorites } from '../context/FavoritesContext'
@@ -15,6 +15,8 @@ export default function ProductCard({ product }) {
   const favorited = isFavorite(product.id)
   const hasPromo =
     Number(product.discountPercent) > 0 && Number(product.originalPrice) > Number(product.price)
+  const hasClubeTeaser =
+    Number(product.clubePrice) > 0 && Number(product.clubePrice) < Number(product.price)
   const stockCount = typeof product.stock === 'number' ? product.stock : 99
   const isOutOfStock = stockCount <= 0
   const isLowStock = stockCount > 0 && stockCount <= 5
@@ -49,8 +51,8 @@ export default function ProductCard({ product }) {
             <span className="product-card-soldout-tag mono">Esgotado</span>
           ) : hasPromo ? (
             <>
-              <span className="product-card-promo-tag mono">
-                <FaTag /> {product.promoBadge || 'OFERTA'}
+              <span className={`product-card-promo-tag mono ${product.promoClubeExclusiva ? 'is-clube' : ''}`}>
+                {product.promoClubeExclusiva ? <FaCrown /> : <FaTag />} {product.promoBadge || 'OFERTA'}
               </span>
               {categoryLabel && (
                 <span className="product-card-cat-pill mono">{categoryLabel}</span>
@@ -87,6 +89,12 @@ export default function ProductCard({ product }) {
               </span>
             )}
           </div>
+          {hasClubeTeaser && (
+            <Link to="/login" className="product-card-clube-teaser mono" title="Faça login ou cadastre-se para pagar com preço Clube GuinaCar">
+              <FaCrown /> Clube GuinaCar: <strong>{formatCurrency(product.clubePrice)}</strong>
+              {product.clubeDiscountPercent ? ` (-${product.clubeDiscountPercent}%)` : ''}
+            </Link>
+          )}
           {isLowStock && (
             <span className="product-card-lowstock mono">
               Últimas {stockCount} {stockCount === 1 ? 'unidade' : 'unidades'}

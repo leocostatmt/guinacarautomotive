@@ -29,7 +29,7 @@ const NAV_ITEMS = [
   { to: '/admin/promocoes', label: 'Promoções & Cupons', icon: FaTags, roles: ['ADMIN'] },
   { to: '/admin/clientes', label: 'Clientes', icon: FaUsers, roles: ['ADMIN'] },
   { to: '/admin/funcionarios', label: 'Funcionários', icon: FaUserTie, roles: ['ADMIN'] },
-  { to: '/admin/pdv-auditoria', label: 'Caixas & Auditoria PDV', icon: FaClipboardList, roles: ['ADMIN'] },
+  { to: '/admin/pdv-auditoria', label: 'Resumo & Gestão PDV', icon: FaClipboardList, roles: ['ADMIN'] },
   { to: '/admin/notas-fiscais', label: 'Notas Fiscais', icon: FaFileInvoice, roles: ['ADMIN', 'FUNCIONARIO'] },
   { to: '/admin/relatorios', label: 'Relatórios', icon: FaFileInvoiceDollar, roles: ['ADMIN'] },
 ]

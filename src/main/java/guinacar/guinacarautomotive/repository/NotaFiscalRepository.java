@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,6 +19,8 @@ public interface NotaFiscalRepository extends JpaRepository<NotaFiscal, Long> {
 
     @EntityGraph(attributePaths = {"pedido", "pedido.usuario"})
     Optional<NotaFiscal> findFirstByPedidoIdOrderByCriadoEmDesc(Long pedidoId);
+
+    List<NotaFiscal> findByPedidoIdInOrderByCriadoEmDesc(Collection<Long> pedidoIds);
 
     @EntityGraph(attributePaths = {"pedido", "pedido.usuario"})
     @Query("""

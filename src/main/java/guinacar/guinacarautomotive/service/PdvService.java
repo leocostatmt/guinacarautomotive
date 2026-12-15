@@ -7,6 +7,7 @@ import guinacar.guinacarautomotive.dto.pdv.PdvAuditLogResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvClienteResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvEstoqueDetalheResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvProdutoResponse;
+import guinacar.guinacarautomotive.dto.pdv.PdvResumoDiarioResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AbrirCaixaRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AjustarEstoquePdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.ClienteRapidoRequest;
@@ -33,6 +34,7 @@ import guinacar.guinacarautomotive.model.CanalVenda;
 import guinacar.guinacarautomotive.model.FormaPagamento;
 import guinacar.guinacarautomotive.model.ItemOrcamentoPdv;
 import guinacar.guinacarautomotive.model.ItemPedido;
+import guinacar.guinacarautomotive.model.NotaFiscal;
 import guinacar.guinacarautomotive.model.OrcamentoPdv;
 import guinacar.guinacarautomotive.model.PdvAuditLog;
 import guinacar.guinacarautomotive.model.Pedido;
@@ -46,6 +48,7 @@ import guinacar.guinacarautomotive.model.TipoMovimentacaoCaixa;
 import guinacar.guinacarautomotive.model.Usuario;
 import guinacar.guinacarautomotive.repository.CaixaMovimentacaoRepository;
 import guinacar.guinacarautomotive.repository.CaixaSessaoRepository;
+import guinacar.guinacarautomotive.repository.NotaFiscalRepository;
 import guinacar.guinacarautomotive.repository.OrcamentoPdvRepository;
 import guinacar.guinacarautomotive.repository.PdvAuditLogRepository;
 import guinacar.guinacarautomotive.repository.PedidoRepository;
@@ -63,13 +66,21 @@ import java.math.RoundingMode;
 import java.text.NumberFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class PdvService {
@@ -94,6 +105,7 @@ public class PdvService {
     private final OrcamentoPdvRepository orcamentoPdvRepository;
     private final MercadoPagoService mercadoPagoService;
     private final EmailService emailService;
+    private final NotaFiscalRepository notaFiscalRepository;
 
     public PdvService(CaixaSessaoRepository caixaSessaoRepository,
                       CaixaMovimentacaoRepository caixaMovimentacaoRepository,
@@ -108,7 +120,8 @@ public class PdvService {
                       CpfValidator cpfValidator,
                       OrcamentoPdvRepository orcamentoPdvRepository,
                       MercadoPagoService mercadoPagoService,
-                      EmailService emailService) {
+                      EmailService emailService,
+                      NotaFiscalRepository notaFiscalRepository) {
         this.caixaSessaoRepository = caixaSessaoRepository;
         this.caixaMovimentacaoRepository = caixaMovimentacaoRepository;
         this.pdvAuditLogRepository = pdvAuditLogRepository;
@@ -123,6 +136,7 @@ public class PdvService {
         this.orcamentoPdvRepository = orcamentoPdvRepository;
         this.mercadoPagoService = mercadoPagoService;
         this.emailService = emailService;
+        this.notaFiscalRepository = notaFiscalRepository;
     }
 
     // ==================== GESTÃO DE CAIXA ====================
@@ -293,6 +307,28 @@ public class PdvService {
         Produto produto = produtoRepository.findById(produtoId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Produto não encontrado."));
         return toEstoqueDetalhe(produto, promocaoService.resolverPromocoesAtivas());
+    }
+
+    @Transactional(readOnly = true)
+    public List<PdvEstoqueDetalheResponse> consultarProdutosScanner(String query) {
+        String termo = query != null ? query.trim() : "";
+        Map<Long, PromocaoService.PromocaoAplicada> promos = promocaoService.resolverPromocoesAtivas();
+
+        if (!termo.isEmpty()) {
+            Optional<Produto> porBarras = produtoRepository.findFirstByCodigoBarrasIgnoreCase(termo);
+            if (porBarras.isPresent()) {
+                return List.of(toEstoqueDetalhe(porBarras.get(), promos));
+            }
+            Optional<Produto> porSku = produtoRepository.findFirstBySkuIgnoreCase(termo);
+            if (porSku.isPresent()) {
+                return List.of(toEstoqueDetalhe(porSku.get(), promos));
+            }
+        }
+
+        List<Produto> encontrados = produtoRepository.buscarConsultaScannerPdv(termo, PageRequest.of(0, 15));
+        return encontrados.stream()
+                .map(p -> toEstoqueDetalhe(p, promos))
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -1488,5 +1524,444 @@ public class PdvService {
         if (s == null || s.trim().isEmpty()) return null;
         String t = s.trim();
         return t.length() > max ? t.substring(0, max) : t;
+    }
+
+    // ==================== RESUMO DIÁRIO & RELATÓRIOS CONSOLIDADOS PDV (ADMIN) ====================
+
+    @Transactional(readOnly = true)
+    public PdvResumoDiarioResponse obterResumoDiarioPdv(LocalDate dataInicio,
+                                                        LocalDate dataFim,
+                                                        Long operadorId,
+                                                        String busca) {
+        LocalDate ini = dataInicio != null ? dataInicio : LocalDate.now();
+        LocalDate fim = dataFim != null ? dataFim : ini;
+        if (fim.isBefore(ini)) {
+            LocalDate tmp = ini;
+            ini = fim;
+            fim = tmp;
+        }
+        LocalDateTime dtInicio = ini.atStartOfDay();
+        LocalDateTime dtFim = fim.atTime(LocalTime.MAX);
+
+        List<Pedido> vendasPeriodo = pedidoRepository.findVendasBalcaoNoPeriodo(dtInicio, dtFim);
+        List<CaixaSessao> caixasPeriodo = caixaSessaoRepository.findByAbertoEmBetweenOrderByAbertoEmDesc(dtInicio, dtFim);
+
+        // Lista de operadores disponíveis para filtro (todos funcionários/admins ativos + operadores presentes no período)
+        Map<Long, PdvResumoDiarioResponse.OperadorOpcao> operadoresMap = new LinkedHashMap<>();
+        List<Usuario> equipe = usuarioRepository.buscarAdmin(
+                List.of(Role.ADMIN, Role.FUNCIONARIO), null, null, PageRequest.of(0, 100)
+        ).getContent();
+        for (Usuario u : equipe) {
+            operadoresMap.put(u.getId(), new PdvResumoDiarioResponse.OperadorOpcao(u.getId(), u.getNome(), u.getRole().name()));
+        }
+        for (CaixaSessao cx : caixasPeriodo) {
+            if (cx.getOperador() != null) {
+                operadoresMap.putIfAbsent(cx.getOperador().getId(),
+                        new PdvResumoDiarioResponse.OperadorOpcao(cx.getOperador().getId(), cx.getOperador().getNome(), cx.getOperador().getRole().name()));
+            }
+        }
+
+        // Busca notas fiscais vinculadas às vendas PDV do período (em 1 consulta só)
+        List<Long> pedidoIds = vendasPeriodo.stream().map(Pedido::getId).toList();
+        Map<Long, NotaFiscal> notaPorPedido = new HashMap<>();
+        if (!pedidoIds.isEmpty()) {
+            List<NotaFiscal> notas = notaFiscalRepository.findByPedidoIdInOrderByCriadoEmDesc(pedidoIds);
+            for (NotaFiscal nf : notas) {
+                if (nf.getPedido() != null) {
+                    notaPorPedido.putIfAbsent(nf.getPedido().getId(), nf);
+                }
+            }
+        }
+
+        // Filtra caixas por operador se solicitado
+        List<CaixaSessao> caixasFiltrados = caixasPeriodo.stream()
+                .filter(cx -> operadorId == null || (cx.getOperador() != null && operadorId.equals(cx.getOperador().getId())))
+                .toList();
+
+        // Filtra vendas por operador e termo de busca (cupom, número da nota, cliente, operador)
+        String q = busca != null ? busca.trim().toLowerCase(Locale.ROOT) : "";
+        List<Pedido> vendasFiltradas = vendasPeriodo.stream()
+                .filter(p -> {
+                    Long opId = resolverOperadorId(p);
+                    if (operadorId != null && !operadorId.equals(opId)) return false;
+                    if (q.isEmpty()) return true;
+                    NotaFiscal nf = notaPorPedido.get(p.getId());
+                    String cupom = p.getNumeroCupomFiscal() != null ? p.getNumeroCupomFiscal().toLowerCase(Locale.ROOT) : "";
+                    String cliente = resolverClienteNome(p).toLowerCase(Locale.ROOT);
+                    String opNome = resolverOperadorNome(p).toLowerCase(Locale.ROOT);
+                    String nfNum = nf != null && nf.getNumero() != null ? nf.getNumero().toLowerCase(Locale.ROOT) : "";
+                    String nfChave = nf != null && nf.getChaveAcesso() != null ? nf.getChaveAcesso().toLowerCase(Locale.ROOT) : "";
+                    String pag = p.getDetalhesPagamentoPdv() != null ? p.getDetalhesPagamentoPdv().toLowerCase(Locale.ROOT) : "";
+                    return cupom.contains(q)
+                            || String.valueOf(p.getId()).contains(q)
+                            || cliente.contains(q)
+                            || opNome.contains(q)
+                            || nfNum.contains(q)
+                            || nfChave.contains(q)
+                            || pag.contains(q);
+                })
+                .toList();
+
+        // Contagem de sessões por operador
+        Map<Long, Set<Long>> sessoesPorOperador = new HashMap<>();
+        for (CaixaSessao cx : caixasFiltrados) {
+            if (cx.getOperador() != null) {
+                sessoesPorOperador.computeIfAbsent(cx.getOperador().getId(), k -> new HashSet<>()).add(cx.getId());
+            }
+        }
+
+        // Acumuladores gerais, por operador, por hora e por forma de pagamento
+        long qtdVendas = 0;
+        long qtdCancelamentos = 0;
+        long qtdDevolucoes = 0;
+        BigDecimal totalBruto = BigDecimal.ZERO;
+        BigDecimal totalDescontos = BigDecimal.ZERO;
+        BigDecimal totalLiquido = BigDecimal.ZERO;
+        BigDecimal totalCancelado = BigDecimal.ZERO;
+        BigDecimal totalDevolvido = BigDecimal.ZERO;
+        BigDecimal totalDinheiro = BigDecimal.ZERO;
+        BigDecimal totalPix = BigDecimal.ZERO;
+        BigDecimal totalDebito = BigDecimal.ZERO;
+        BigDecimal totalCredito = BigDecimal.ZERO;
+        long totalNotasEmitidas = 0;
+
+        class OpAcc {
+            Long id;
+            String nome;
+            String email;
+            String role;
+            long qtdVendas;
+            long qtdCancelamentos;
+            long qtdDevolucoes;
+            BigDecimal bruto = BigDecimal.ZERO;
+            BigDecimal descontos = BigDecimal.ZERO;
+            BigDecimal liquido = BigDecimal.ZERO;
+            BigDecimal dinheiro = BigDecimal.ZERO;
+            BigDecimal pix = BigDecimal.ZERO;
+            BigDecimal debito = BigDecimal.ZERO;
+            BigDecimal credito = BigDecimal.ZERO;
+            long notasEmitidas;
+            LocalDateTime primeiraVenda;
+            LocalDateTime ultimaVenda;
+        }
+        Map<Long, OpAcc> opAccMap = new LinkedHashMap<>();
+
+        // Garante que operadores que abriram caixa no período apareçam no relatório mesmo se 0 vendas
+        for (CaixaSessao cx : caixasFiltrados) {
+            if (cx.getOperador() != null) {
+                Usuario op = cx.getOperador();
+                opAccMap.computeIfAbsent(op.getId(), k -> {
+                    OpAcc a = new OpAcc();
+                    a.id = op.getId();
+                    a.nome = op.getNome();
+                    a.email = op.getEmail();
+                    a.role = op.getRole().name();
+                    return a;
+                });
+            }
+        }
+
+        Map<Integer, long[]> horaQtdMap = new HashMap<>();
+        Map<Integer, BigDecimal> horaValMap = new HashMap<>();
+        Map<String, long[]> formaQtdMap = new LinkedHashMap<>();
+        Map<String, BigDecimal> formaValMap = new LinkedHashMap<>();
+        DateTimeFormatter horaFmt = DateTimeFormatter.ofPattern("HH:mm");
+
+        List<PdvResumoDiarioResponse.VendaDetalheLinha> vendasLinhas = new ArrayList<>();
+
+        for (Pedido p : vendasFiltradas) {
+            NotaFiscal nf = notaPorPedido.get(p.getId());
+            boolean notaValida = nf != null && ("AUTORIZADA".equalsIgnoreCase(nf.getStatus()) || "PROCESSANDO".equalsIgnoreCase(nf.getStatus()));
+            if (notaValida) totalNotasEmitidas++;
+
+            Usuario opObj = p.getVendedor() != null ? p.getVendedor()
+                    : (p.getSessaoCaixa() != null ? p.getSessaoCaixa().getOperador() : null);
+            Long opId = opObj != null ? opObj.getId() : 0L;
+            String opNome = opObj != null ? opObj.getNome() : "Operador Balcão";
+            String opEmail = opObj != null ? opObj.getEmail() : "";
+            String opRole = opObj != null && opObj.getRole() != null ? opObj.getRole().name() : "FUNCIONARIO";
+
+            OpAcc opAcc = opAccMap.computeIfAbsent(opId, k -> {
+                OpAcc a = new OpAcc();
+                a.id = opId;
+                a.nome = opNome;
+                a.email = opEmail;
+                a.role = opRole;
+                return a;
+            });
+            if (notaValida) opAcc.notasEmitidas++;
+
+            BigDecimal pSub = p.getSubtotal() != null ? p.getSubtotal() : BigDecimal.ZERO;
+            BigDecimal pDesc = p.getDesconto() != null ? p.getDesconto() : BigDecimal.ZERO;
+            BigDecimal pTot = p.getTotal() != null ? p.getTotal() : BigDecimal.ZERO;
+
+            if (p.getStatus() == StatusPedido.CANCELADO) {
+                qtdCancelamentos++;
+                totalCancelado = totalCancelado.add(pTot);
+                opAcc.qtdCancelamentos++;
+            } else if (p.getStatus() == StatusPedido.DEVOLVIDO) {
+                qtdDevolucoes++;
+                totalDevolvido = totalDevolvido.add(pTot);
+                opAcc.qtdDevolucoes++;
+            } else {
+                qtdVendas++;
+                totalBruto = totalBruto.add(pSub);
+                totalDescontos = totalDescontos.add(pDesc);
+                totalLiquido = totalLiquido.add(pTot);
+
+                opAcc.qtdVendas++;
+                opAcc.bruto = opAcc.bruto.add(pSub);
+                opAcc.descontos = opAcc.descontos.add(pDesc);
+                opAcc.liquido = opAcc.liquido.add(pTot);
+
+                if (p.getCriadoEm() != null) {
+                    if (opAcc.primeiraVenda == null || p.getCriadoEm().isBefore(opAcc.primeiraVenda)) {
+                        opAcc.primeiraVenda = p.getCriadoEm();
+                    }
+                    if (opAcc.ultimaVenda == null || p.getCriadoEm().isAfter(opAcc.ultimaVenda)) {
+                        opAcc.ultimaVenda = p.getCriadoEm();
+                    }
+                    int h = p.getCriadoEm().getHour();
+                    horaQtdMap.computeIfAbsent(h, k -> new long[1])[0]++;
+                    horaValMap.merge(h, pTot, BigDecimal::add);
+                }
+
+                // Distribuição por forma de pagamento (suporta pagamento simples e misto)
+                Map<String, BigDecimal> partesPag = extrairPagamentosVenda(p);
+                for (Map.Entry<String, BigDecimal> entry : partesPag.entrySet()) {
+                    String kForma = entry.getKey();
+                    BigDecimal vForma = entry.getValue();
+                    formaQtdMap.computeIfAbsent(kForma, k -> new long[1])[0]++;
+                    formaValMap.merge(kForma, vForma, BigDecimal::add);
+                    switch (kForma) {
+                        case "DINHEIRO" -> {
+                            totalDinheiro = totalDinheiro.add(vForma);
+                            opAcc.dinheiro = opAcc.dinheiro.add(vForma);
+                        }
+                        case "PIX" -> {
+                            totalPix = totalPix.add(vForma);
+                            opAcc.pix = opAcc.pix.add(vForma);
+                        }
+                        case "CARTAO_DEBITO" -> {
+                            totalDebito = totalDebito.add(vForma);
+                            opAcc.debito = opAcc.debito.add(vForma);
+                        }
+                        case "CARTAO_CREDITO" -> {
+                            totalCredito = totalCredito.add(vForma);
+                            opAcc.credito = opAcc.credito.add(vForma);
+                        }
+                        default -> {}
+                    }
+                }
+            }
+
+            int qtdItens = p.getItens() != null
+                    ? p.getItens().stream().mapToInt(i -> i.getQuantidade() != null ? i.getQuantidade() : 0).sum()
+                    : 0;
+
+            vendasLinhas.add(new PdvResumoDiarioResponse.VendaDetalheLinha(
+                    p.getId(),
+                    p.getCriadoEm(),
+                    p.getCriadoEm() != null ? p.getCriadoEm().format(horaFmt) : "—",
+                    p.getSessaoCaixa() != null ? p.getSessaoCaixa().getId() : null,
+                    p.getNumeroCupomFiscal() != null ? p.getNumeroCupomFiscal() : String.format("#%04d", p.getId()),
+                    nf != null ? nf.getId() : null,
+                    nf != null ? nf.getModelo() : null,
+                    nf != null ? nf.getNumero() : null,
+                    nf != null ? nf.getSerie() : null,
+                    nf != null ? nf.getStatus() : null,
+                    nf != null ? nf.getChaveAcesso() : null,
+                    nf != null ? nf.getDanfeUrl() : null,
+                    opId,
+                    opNome,
+                    resolverClienteNome(p),
+                    qtdItens,
+                    p.getFormaPagamento() != null ? p.getFormaPagamento().name() : "—",
+                    p.getDetalhesPagamentoPdv() != null ? p.getDetalhesPagamentoPdv()
+                            : (p.getFormaPagamento() != null ? p.getFormaPagamento().name() : "—"),
+                    pSub.setScale(2, RoundingMode.HALF_UP),
+                    pDesc.setScale(2, RoundingMode.HALF_UP),
+                    pTot.setScale(2, RoundingMode.HALF_UP),
+                    p.getStatus() != null ? p.getStatus().name() : "—"
+            ));
+        }
+
+        BigDecimal totalSangrias = caixasFiltrados.stream()
+                .map(c -> c.getTotalSangrias() != null ? c.getTotalSangrias() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal totalSuprimentos = caixasFiltrados.stream()
+                .map(c -> c.getTotalSuprimentos() != null ? c.getTotalSuprimentos() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        long caixasAbertos = caixasFiltrados.stream().filter(c -> c.getStatus() == StatusCaixa.ABERTO).count();
+        long caixasFechados = caixasFiltrados.stream().filter(c -> c.getStatus() == StatusCaixa.FECHADO).count();
+
+        BigDecimal ticketMedio = qtdVendas > 0
+                ? totalLiquido.divide(BigDecimal.valueOf(qtdVendas), 2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+
+        PdvResumoDiarioResponse.ResumoGeral resumoGeral = new PdvResumoDiarioResponse.ResumoGeral(
+                qtdVendas,
+                qtdCancelamentos,
+                qtdDevolucoes,
+                totalBruto.setScale(2, RoundingMode.HALF_UP),
+                totalDescontos.setScale(2, RoundingMode.HALF_UP),
+                totalLiquido.setScale(2, RoundingMode.HALF_UP),
+                totalCancelado.setScale(2, RoundingMode.HALF_UP),
+                totalDevolvido.setScale(2, RoundingMode.HALF_UP),
+                ticketMedio,
+                totalDinheiro.setScale(2, RoundingMode.HALF_UP),
+                totalPix.setScale(2, RoundingMode.HALF_UP),
+                totalDebito.setScale(2, RoundingMode.HALF_UP),
+                totalCredito.setScale(2, RoundingMode.HALF_UP),
+                totalSangrias.setScale(2, RoundingMode.HALF_UP),
+                totalSuprimentos.setScale(2, RoundingMode.HALF_UP),
+                caixasAbertos,
+                caixasFechados,
+                caixasFiltrados.size(),
+                totalNotasEmitidas
+        );
+
+        List<PdvResumoDiarioResponse.RelatorioOperador> porOperador = opAccMap.values().stream()
+                .map(a -> {
+                    BigDecimal tm = a.qtdVendas > 0
+                            ? a.liquido.divide(BigDecimal.valueOf(a.qtdVendas), 2, RoundingMode.HALF_UP)
+                            : BigDecimal.ZERO;
+                    int sessoes = sessoesPorOperador.getOrDefault(a.id, Set.of()).size();
+                    return new PdvResumoDiarioResponse.RelatorioOperador(
+                            a.id,
+                            a.nome,
+                            a.email,
+                            a.role,
+                            sessoes,
+                            a.qtdVendas,
+                            a.qtdCancelamentos,
+                            a.qtdDevolucoes,
+                            a.bruto.setScale(2, RoundingMode.HALF_UP),
+                            a.descontos.setScale(2, RoundingMode.HALF_UP),
+                            a.liquido.setScale(2, RoundingMode.HALF_UP),
+                            tm,
+                            a.dinheiro.setScale(2, RoundingMode.HALF_UP),
+                            a.pix.setScale(2, RoundingMode.HALF_UP),
+                            a.debito.setScale(2, RoundingMode.HALF_UP),
+                            a.credito.setScale(2, RoundingMode.HALF_UP),
+                            a.notasEmitidas,
+                            a.primeiraVenda,
+                            a.ultimaVenda
+                    );
+                })
+                .sorted(Comparator.comparing(PdvResumoDiarioResponse.RelatorioOperador::totalLiquido).reversed())
+                .toList();
+
+        final BigDecimal totalLiquidoFinal = totalLiquido;
+
+        List<PdvResumoDiarioResponse.FaixaHoraria> porHora = horaQtdMap.keySet().stream()
+                .sorted()
+                .map(h -> {
+                    long qh = horaQtdMap.get(h)[0];
+                    BigDecimal vh = horaValMap.getOrDefault(h, BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+                    BigDecimal tmh = qh > 0 ? vh.divide(BigDecimal.valueOf(qh), 2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
+                    BigDecimal pct = totalLiquidoFinal.compareTo(BigDecimal.ZERO) > 0
+                            ? vh.multiply(CEM).divide(totalLiquidoFinal, 1, RoundingMode.HALF_UP)
+                            : BigDecimal.ZERO;
+                    return new PdvResumoDiarioResponse.FaixaHoraria(
+                            String.format("%02d:00 - %02d:59", h, h),
+                            h,
+                            qh,
+                            vh,
+                            tmh,
+                            pct
+                    );
+                })
+                .toList();
+
+        List<PdvResumoDiarioResponse.FormaPagamentoResumo> porForma = formaQtdMap.keySet().stream()
+                .map(f -> {
+                    long qf = formaQtdMap.get(f)[0];
+                    BigDecimal vf = formaValMap.getOrDefault(f, BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+                    BigDecimal pct = totalLiquidoFinal.compareTo(BigDecimal.ZERO) > 0
+                            ? vf.multiply(CEM).divide(totalLiquidoFinal, 1, RoundingMode.HALF_UP)
+                            : BigDecimal.ZERO;
+                    return new PdvResumoDiarioResponse.FormaPagamentoResumo(f, qf, vf, pct);
+                })
+                .sorted(Comparator.comparing(PdvResumoDiarioResponse.FormaPagamentoResumo::totalVendido).reversed())
+                .toList();
+
+        List<CaixaSessaoResponse> caixasResp = caixasFiltrados.stream()
+                .map(this::toCaixaResponse)
+                .toList();
+
+        return new PdvResumoDiarioResponse(
+                ini,
+                fim,
+                resumoGeral,
+                new ArrayList<>(operadoresMap.values()),
+                porOperador,
+                vendasLinhas,
+                caixasResp,
+                porHora,
+                porForma
+        );
+    }
+
+    private Long resolverOperadorId(Pedido p) {
+        if (p.getVendedor() != null) return p.getVendedor().getId();
+        if (p.getSessaoCaixa() != null && p.getSessaoCaixa().getOperador() != null) {
+            return p.getSessaoCaixa().getOperador().getId();
+        }
+        return null;
+    }
+
+    private String resolverOperadorNome(Pedido p) {
+        if (p.getVendedor() != null) return p.getVendedor().getNome();
+        if (p.getSessaoCaixa() != null && p.getSessaoCaixa().getOperador() != null) {
+            return p.getSessaoCaixa().getOperador().getNome();
+        }
+        return "Operador Balcão";
+    }
+
+    private String resolverClienteNome(Pedido p) {
+        if (!isBlank(p.getClienteNomeAvulso())) return p.getClienteNomeAvulso();
+        if (p.getUsuario() != null && !CONSUMIDOR_FINAL_EMAIL.equalsIgnoreCase(p.getUsuario().getEmail())) {
+            return p.getUsuario().getNome();
+        }
+        return "Consumidor Final";
+    }
+
+    private static final Pattern PAG_PARTE_PATTERN = Pattern.compile("(DINHEIRO|PIX|CARTAO_DEBITO|CARTAO_CREDITO|DEBITO|CREDITO)[^R]*R\\$\\s*([0-9.,]+)");
+
+    private Map<String, BigDecimal> extrairPagamentosVenda(Pedido p) {
+        Map<String, BigDecimal> res = new LinkedHashMap<>();
+        BigDecimal total = p.getTotal() != null ? p.getTotal() : BigDecimal.ZERO;
+        String det = p.getDetalhesPagamentoPdv();
+        if (det != null && det.contains("+")) {
+            Matcher m = PAG_PARTE_PATTERN.matcher(det.toUpperCase(Locale.ROOT));
+            BigDecimal soma = BigDecimal.ZERO;
+            while (m.find()) {
+                String rawForma = m.group(1);
+                String forma = switch (rawForma) {
+                    case "DEBITO" -> "CARTAO_DEBITO";
+                    case "CREDITO" -> "CARTAO_CREDITO";
+                    default -> rawForma;
+                };
+                String numStr = m.group(2).replace(".", "").replace(",", ".");
+                try {
+                    BigDecimal v = new BigDecimal(numStr);
+                    res.merge(forma, v, BigDecimal::add);
+                    soma = soma.add(v);
+                } catch (NumberFormatException ignored) {}
+            }
+            if (!res.isEmpty()) {
+                // Ajusta eventual troco em dinheiro para não inflar total recebido
+                if (soma.compareTo(total) > 0 && res.containsKey("DINHEIRO")) {
+                    BigDecimal excesso = soma.subtract(total);
+                    BigDecimal novoDin = res.get("DINHEIRO").subtract(excesso).max(BigDecimal.ZERO);
+                    res.put("DINHEIRO", novoDin);
+                }
+                return res;
+            }
+        }
+        String forma = p.getFormaPagamento() != null ? p.getFormaPagamento().name() : "DINHEIRO";
+        res.put(forma, total);
+        return res;
     }
 }

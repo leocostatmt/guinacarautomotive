@@ -43,6 +43,8 @@ import {
   FaClipboardList,
   FaExclamationTriangle,
   FaFileInvoice,
+  FaEyeSlash,
+  FaShoppingCart,
 } from 'react-icons/fa'
 import { useAuth } from '../../context/AuthContext'
 import { adminFetch } from '../../services/adminApi'
@@ -170,6 +172,7 @@ export default function PdvTerminal() {
   const isAdmin = user?.role === 'ADMIN'
   const searchInputRef = useRef(null)
   const discountInputRef = useRef(null)
+  const consultInputRef = useRef(null)
 
   const [loadingCaixa, setLoadingCaixa] = useState(true)
   const [sessao, setSessao] = useState(null)
@@ -181,6 +184,7 @@ export default function PdvTerminal() {
   const [abrindoCaixa, setAbrindoCaixa] = useState(false)
 
   // Busca de produtos e carrinho do caixa
+  const [scannerMode, setScannerMode] = useState('VENDA') // VENDA | CONSULTA
   const [searchTerm, setSearchTerm] = useState('')
   const [products, setProducts] = useState([])
   const [searching, setSearching] = useState(false)
@@ -282,12 +286,23 @@ export default function PdvTerminal() {
   const [pdvPix, setPdvPix] = useState(null) // { paymentId, qrCode, qrCodeBase64, status, approved, simulado }
   const [generatingPix, setGeneratingPix] = useState(false)
 
-  // Desconto por item + Pop-up de Prévia Completa (somente leitura)
+  // Desconto por item + Pop-up de Consulta por Leitor / Prévia Completa (somente leitura)
   const [expandedDiscItemId, setExpandedDiscItemId] = useState(null)
+  const [previewModalOpen, setPreviewModalOpen] = useState(false)
   const [previewProduct, setPreviewProduct] = useState(null)
   const [previewLoading, setPreviewLoading] = useState(false)
-  const [previewTab, setPreviewTab] = useState('GERAL') // GERAL | FOTOS | SPECS | APLICACOES
+  const [previewTab, setPreviewTab] = useState('RESUMO') // RESUMO | FOTOS | APLICACOES | SPECS | GERAL
   const [previewActivePhoto, setPreviewActivePhoto] = useState(0)
+  const [previewAddQty, setPreviewAddQty] = useState(1)
+  const [consultScanInput, setConsultScanInput] = useState('')
+  const [consultCandidates, setConsultCandidates] = useState([])
+  const [showCostInPreview, setShowCostInPreview] = useState(() => {
+    try {
+      return localStorage.getItem('guinacar_pdv_show_cost') === '1'
+    } catch {
+      return false
+    }
+  })
   const [lastSaleNota, setLastSaleNota] = useState(null)
   const [emittingNota, setEmittingNota] = useState(false)
 
@@ -447,16 +462,58 @@ export default function PdvTerminal() {
     searchInputRef.current?.focus()
   }
 
+  const closeProductPreview = useCallback(() => {
+    setPreviewModalOpen(false)
+    setPreviewProduct(null)
+    setPreviewLoading(false)
+    setConsultCandidates([])
+    setConsultScanInput('')
+    setTimeout(() => {
+      if (sessao) searchInputRef.current?.focus()
+    }, 60)
+  }, [sessao])
+
+  const openEmptyScannerConsult = useCallback(() => {
+    setPreviewModalOpen(true)
+    setPreviewProduct(null)
+    setPreviewLoading(false)
+    setConsultCandidates([])
+    setConsultScanInput('')
+    setPreviewTab('RESUMO')
+    setPreviewActivePhoto(0)
+    setPreviewAddQty(1)
+    setTimeout(() => {
+      consultInputRef.current?.focus()
+      consultInputRef.current?.select()
+    }, 60)
+  }, [])
+
+  const toggleShowCostInPreview = () => {
+    setShowCostInPreview((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem('guinacar_pdv_show_cost', next ? '1' : '0')
+      } catch {
+        // ignore
+      }
+      return next
+    })
+  }
+
   const openProductPreview = useCallback(async (productOrId) => {
     const id = typeof productOrId === 'object' ? productOrId?.id : productOrId
     if (!id) return
-    setPreviewTab('GERAL')
+    setPreviewModalOpen(true)
+    setPreviewTab('RESUMO')
     setPreviewActivePhoto(0)
+    setPreviewAddQty(1)
+    setConsultCandidates([])
     setPreviewLoading(true)
     setPreviewProduct(null)
     try {
       const detail = await adminFetch(`/api/pdv/produtos/${id}`)
       setPreviewProduct(detail)
+      setTimeout(() => consultInputRef.current?.focus(), 80)
     } catch (err) {
       toast.error(err.message || 'Erro ao carregar prévia da peça')
     } finally {
@@ -464,11 +521,57 @@ export default function PdvTerminal() {
     }
   }, [])
 
-  // Enter no campo de busca: suporta atalho "qtd*codigo" (ex.: 3*789123456) ou match exato de EAN/SKU!
+  const consultByBarcodeOrTerm = useCallback(async (rawTerm) => {
+    const clean = String(rawTerm || '').trim()
+    if (!clean) return
+    setPreviewModalOpen(true)
+    setPreviewLoading(true)
+    setConsultCandidates([])
+    try {
+      const list = await adminFetch('/api/pdv/produtos/consultar', { params: { q: clean } })
+      const arr = Array.isArray(list) ? list : []
+      if (arr.length === 1) {
+        playBeepSuccess()
+        setPreviewProduct(arr[0])
+        setPreviewTab('RESUMO')
+        setPreviewActivePhoto(0)
+        setPreviewAddQty(1)
+        setConsultScanInput('')
+      } else if (arr.length > 1) {
+        playBeepSuccess()
+        setPreviewProduct(null)
+        setConsultCandidates(arr)
+        setConsultScanInput('')
+      } else {
+        playBeepError()
+        toast.error(`Nenhuma peça encontrada para "${clean}".`)
+        setConsultScanInput('')
+      }
+    } catch (err) {
+      playBeepError()
+      toast.error(err.message || 'Erro ao consultar peça pelo código')
+    } finally {
+      setPreviewLoading(false)
+      setTimeout(() => consultInputRef.current?.focus(), 70)
+    }
+  }, [])
+
+  const handleConsultScanSubmit = async (e) => {
+    e.preventDefault()
+    await consultByBarcodeOrTerm(consultScanInput)
+  }
+
+  // Enter no campo de busca: em MODO CONSULTA abre a ficha da peça; em MODO VENDA suporta "qtd*codigo" ou EAN/SKU!
   const handleSearchSubmit = async (e) => {
     e.preventDefault()
     const clean = searchTerm.trim()
     if (!clean) return
+
+    if (scannerMode === 'CONSULTA') {
+      await consultByBarcodeOrTerm(clean)
+      setSearchTerm('')
+      return
+    }
 
     let qtyToAdd = 1
     let codeTerm = clean
@@ -611,9 +714,14 @@ export default function PdvTerminal() {
     }
   }, [cart, selectedCustomer, cpfAvulso, couponDiscountValue, saleObs])
 
-  // Atalhos de teclado profissionais do PDV (F2, F4, F5, F6, F7, F8, F9, F10, F12, ESC)
+  // Atalhos de teclado profissionais do PDV (F2, F3, F4, F5, F6, F7, F8, F9, F10, F12, ESC)
   useEffect(() => {
     const onKeyDown = (e) => {
+      if (e.key === 'F3') {
+        e.preventDefault()
+        openEmptyScannerConsult()
+        return
+      }
       if (e.key === 'F9') {
         e.preventDefault()
         setStockModalOpen(true)
@@ -626,9 +734,8 @@ export default function PdvTerminal() {
         return
       }
       if (e.key === 'Escape') {
-        if (previewProduct || previewLoading) {
-          setPreviewProduct(null)
-          setPreviewLoading(false)
+        if (previewModalOpen || previewProduct || previewLoading) {
+          closeProductPreview()
           return
         }
         setPayModalOpen(false)
@@ -679,7 +786,7 @@ export default function PdvTerminal() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [sessao, cart, openPaymentModal, handleHoldCurrentSale, loadPickups, pickupsSearch, previewProduct, previewLoading])
+  }, [sessao, cart, openPaymentModal, handleHoldCurrentSale, loadPickups, pickupsSearch, previewModalOpen, previewProduct, previewLoading, openEmptyScannerConsult, closeProductPreview])
 
   // Consulta de estoque detalhada dentro do PDV (funciona com caixa aberto ou fechado)
   const loadStockConsult = useCallback(async () => {
@@ -1263,6 +1370,14 @@ export default function PdvTerminal() {
           >
             {soundEnabled ? <FaVolumeUp style={{ color: '#4ade80' }} /> : <FaVolumeMute />}
           </button>
+          <button
+            type="button"
+            className="pdv-top-btn is-consult"
+            onClick={openEmptyScannerConsult}
+            title="Consultar preço, estoque, fotos, localização e aplicações bipando com o leitor [F3]"
+          >
+            <FaBarcode /> Consultar Peça [F3]
+          </button>
           <button type="button" className="pdv-top-btn" onClick={() => setStockModalOpen(true)}>
             <FaBoxes /> Estoque [F9]
           </button>
@@ -1398,15 +1513,46 @@ export default function PdvTerminal() {
           <main className="pdv-main">
             {/* COLUNA ESQUERDA: BUSCA + CATÁLOGO RÁPIDO */}
             <section className="pdv-left">
-              <div className="pdv-search-box panel">
+              <div className={`pdv-search-box panel ${scannerMode === 'CONSULTA' ? 'is-consult-mode' : ''}`}>
+                <div className="pdv-mode-switch" role="tablist" aria-label="Modo do leitor de código de barras">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={scannerMode === 'VENDA'}
+                    className={`pdv-mode-btn ${scannerMode === 'VENDA' ? 'is-sale-active' : ''}`}
+                    onClick={() => {
+                      setScannerMode('VENDA')
+                      searchInputRef.current?.focus()
+                    }}
+                  >
+                    <FaShoppingCart /> Passar na Venda
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={scannerMode === 'CONSULTA'}
+                    className={`pdv-mode-btn ${scannerMode === 'CONSULTA' ? 'is-consult-active' : ''}`}
+                    onClick={() => {
+                      setScannerMode('CONSULTA')
+                      searchInputRef.current?.focus()
+                    }}
+                  >
+                    <FaSearch /> Só Consultar Peça (Leitor)
+                  </button>
+                </div>
+
                 <form className="pdv-search-form" onSubmit={handleSearchSubmit}>
-                  <FaBarcode style={{ color: 'var(--red)', fontSize: '1.25rem' }} />
+                  <FaBarcode style={{ color: scannerMode === 'CONSULTA' ? '#60a5fa' : 'var(--red)', fontSize: '1.25rem' }} />
                   <input
                     ref={searchInputRef}
                     type="text"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Bipe EAN, digite SKU, nome ou QTD*CODIGO (ex: 3*789...) [F2]"
+                    placeholder={
+                      scannerMode === 'CONSULTA'
+                        ? 'MODO CONSULTA: Bipe o código de barras ou digite SKU / Cód. OEM / Nome para ver ficha...'
+                        : 'Bipe EAN, digite SKU, Cód. OEM, nome ou QTD*CODIGO (ex: 3*789...) [F2]'
+                    }
                     autoFocus
                   />
                   {searchTerm && (
@@ -1418,12 +1564,24 @@ export default function PdvTerminal() {
                       <FaTimes />
                     </button>
                   )}
-                  <button type="submit" className="btn btn-primary" style={{ padding: '8px 16px', fontSize: '0.8rem' }}>
-                    <FaSearch /> Buscar
+                  <button
+                    type="submit"
+                    className={`btn ${scannerMode === 'CONSULTA' ? 'pdv-btn-consult' : 'btn-primary'}`}
+                    style={{ padding: '8px 16px', fontSize: '0.8rem' }}
+                  >
+                    <FaSearch /> {scannerMode === 'CONSULTA' ? 'Consultar' : 'Buscar'}
                   </button>
                 </form>
                 <div className="pdv-search-hint mono">
-                  <span>Dica: digite <strong style={{ color: '#fff' }}>3*CODIGO</strong> + Enter para lançar 3 unidades de uma vez</span>
+                  {scannerMode === 'CONSULTA' ? (
+                    <span style={{ color: '#93c5fd' }}>
+                      ● MODO CONSULTA ATIVO: bipe ou clique em qualquer peça para ver preço, estoque, aplicações e localização (não adiciona na venda)
+                    </span>
+                  ) : (
+                    <span>
+                      Dica: digite <strong style={{ color: '#fff' }}>3*CODIGO</strong> + Enter para lançar 3 un. · ou aperte <strong style={{ color: '#60a5fa' }}>F3</strong> só para consultar bipando
+                    </span>
+                  )}
                   <span>{searching ? 'Buscando...' : `${products.length} peça(s) exibida(s)`}</span>
                 </div>
               </div>
@@ -1432,17 +1590,25 @@ export default function PdvTerminal() {
                 {products.map((prod) => {
                   const stock = prod.stock ?? 0
                   const stockCls = stock <= 0 ? 'is-out' : stock <= 5 ? 'is-low' : 'is-ok'
+                  const canClickCard = scannerMode === 'CONSULTA' || stock > 0
                   return (
                     <div
                       key={prod.id}
                       role="button"
                       tabIndex={0}
-                      className={`pdv-prod-card ${stock <= 0 ? 'is-out' : ''}`}
-                      onClick={() => stock > 0 && addProductToCart(prod)}
-                      onKeyDown={(e) => {
-                        if ((e.key === 'Enter' || e.key === ' ') && stock > 0) {
-                          e.preventDefault()
+                      className={`pdv-prod-card ${stock <= 0 && scannerMode !== 'CONSULTA' ? 'is-out' : ''} ${scannerMode === 'CONSULTA' ? 'is-consult-card' : ''}`}
+                      onClick={() => {
+                        if (scannerMode === 'CONSULTA') {
+                          openProductPreview(prod.id)
+                        } else if (stock > 0) {
                           addProductToCart(prod)
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if ((e.key === 'Enter' || e.key === ' ') && canClickCard) {
+                          e.preventDefault()
+                          if (scannerMode === 'CONSULTA') openProductPreview(prod.id)
+                          else if (stock > 0) addProductToCart(prod)
                         }
                       }}
                     >
@@ -1807,7 +1973,8 @@ export default function PdvTerminal() {
           {/* Barra Fixa de Atalhos */}
           <footer className="pdv-shortcuts-bar mono">
             <div className="pdv-shortcut-keys">
-              <span><kbd>F2</kbd> Buscar / Qtd*EAN</span>
+              <span><kbd>F2</kbd> Vender / EAN</span>
+              <span><kbd>F3</kbd> Consultar Peça</span>
               <span><kbd>F4</kbd> +1 Item</span>
               <span><kbd>F5</kbd> Em Espera</span>
               <span><kbd>F6</kbd> Cliente</span>
@@ -2666,10 +2833,19 @@ export default function PdvTerminal() {
               </button>
             </div>
 
-            <div className="admin-toolbar panel" style={{ marginBottom: 14 }}>
+            <form
+              className="admin-toolbar panel"
+              style={{ marginBottom: 14 }}
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (stockQuery.trim()) {
+                  consultByBarcodeOrTerm(stockQuery.trim())
+                }
+              }}
+            >
               <input
                 className="admin-search-input"
-                placeholder="Buscar por peça, fabricante, SKU, código de barras, NCM ou carro (ex: Civic, Onix)..."
+                placeholder="Bipe o código de barras + Enter para abrir ficha, ou digite peça, SKU, OEM ou carro..."
                 value={stockQuery}
                 onChange={(e) => setStockQuery(e.target.value)}
                 autoFocus
@@ -2685,7 +2861,7 @@ export default function PdvTerminal() {
                 <option value="ESGOTADOS">Esgotados (0 un.)</option>
                 <option value="INATIVOS">Inativos no catálogo</option>
               </select>
-            </div>
+            </form>
 
             {loadingStock ? (
               <div className="skeleton" style={{ height: 240 }} />
@@ -3258,21 +3434,21 @@ export default function PdvTerminal() {
         </div>
       )}
 
-      {/* ==================== MODAL PRÉVIA COMPLETA DO PRODUTO (SOMENTE LEITURA) ==================== */}
-      {(previewLoading || previewProduct) && (
+      {/* ==================== MODAL CONSULTA POR LEITOR & PRÉVIA COMPLETA DA PEÇA [F3] ==================== */}
+      {(previewModalOpen || previewLoading || previewProduct) && (
         <div
           className="admin-modal-backdrop"
           style={{ zIndex: 975 }}
-          onClick={() => {
-            setPreviewProduct(null)
-            setPreviewLoading(false)
-          }}
+          onClick={closeProductPreview}
         >
-          <div className="admin-modal admin-modal-xl panel" onClick={(e) => e.stopPropagation()}>
-            <div className="admin-modal-head">
+          <div className="admin-modal admin-modal-xl panel pdv-consult-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="admin-modal-head" style={{ marginBottom: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0 }}>
-                <h2 style={{ margin: 0 }}>{previewProduct?.name || 'Carregando prévia da peça...'}</h2>
-                <span className="admin-badge admin-badge-gray">SOMENTE LEITURA</span>
+                <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <FaBarcode style={{ color: '#60a5fa' }} />
+                  {previewProduct ? previewProduct.name : 'Consulta Rápida de Peça (Leitor) [F3]'}
+                </h2>
+                <span className="admin-badge admin-badge-blue">SOMENTE CONSULTA</span>
                 {previewProduct && (
                   <span
                     className={`admin-badge ${
@@ -3298,105 +3474,284 @@ export default function PdvTerminal() {
               <button
                 type="button"
                 className="admin-modal-close"
-                onClick={() => {
-                  setPreviewProduct(null)
-                  setPreviewLoading(false)
-                }}
+                onClick={closeProductPreview}
               >
                 <FaTimes />
               </button>
             </div>
 
+            {/* Barra do Leitor sempre ativa no topo para bipar peça atrás de peça sem fechar */}
+            <form className="pdv-consult-scan-bar" onSubmit={handleConsultScanSubmit}>
+              <FaBarcode style={{ color: '#60a5fa', fontSize: '1.25rem', flexShrink: 0 }} />
+              <input
+                ref={consultInputRef}
+                type="text"
+                value={consultScanInput}
+                onChange={(e) => setConsultScanInput(e.target.value)}
+                placeholder="Bipe o código de barras com o leitor ou digite SKU, Cód. OEM, nome ou carro + Enter..."
+                autoFocus
+              />
+              {consultScanInput && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConsultScanInput('')
+                    consultInputRef.current?.focus()
+                  }}
+                  style={{ background: 'none', border: 'none', color: 'var(--gray)', cursor: 'pointer' }}
+                >
+                  <FaTimes />
+                </button>
+              )}
+              <button type="submit" className="btn pdv-btn-consult" style={{ padding: '7px 14px', fontSize: '0.78rem' }}>
+                <FaSearch /> Consultar
+              </button>
+            </form>
+
             {previewLoading ? (
               <div className="skeleton" style={{ height: 320 }} />
-            ) : previewProduct ? (
-              <>
-                {/* Faixa de Resumo Financeiro, Estoque & Localização */}
-                <div className="pdv-preview-kpis">
-                  <div className="pdv-preview-kpi">
-                    <span className="mono">PREÇO DE COMPRA (CUSTO)</span>
-                    <strong className="mono">
-                      {previewProduct.precoCusto != null
-                        ? formatCurrency(Number(previewProduct.precoCusto))
-                        : 'Não informado'}
-                    </strong>
-                  </div>
-                  <div className="pdv-preview-kpi">
-                    <span className="mono">PREÇO DE VENDA</span>
-                    <strong className="mono" style={{ color: '#4ade80' }}>
-                      {formatCurrency(Number(previewProduct.price))}
-                    </strong>
-                    {previewProduct.discountPercent > 0 && (
-                      <small className="mono">
-                        De {formatCurrency(Number(previewProduct.originalPrice))} (-{previewProduct.discountPercent}%)
-                      </small>
-                    )}
-                  </div>
-                  <div className="pdv-preview-kpi">
-                    <span className="mono">MARGEM DE LUCRO</span>
-                    {previewProduct.lucroUnitario != null ? (
-                      <>
-                        <strong
-                          className="mono"
-                          style={{ color: Number(previewProduct.lucroUnitario) >= 0 ? '#4ade80' : '#f87171' }}
-                        >
-                          {Number(previewProduct.margemLucroPercentual || 0).toFixed(1)}% ({formatCurrency(Number(previewProduct.lucroUnitario))})
-                        </strong>
-                        <small className="mono">
-                          Markup: {Number(previewProduct.markupPercentual || 0).toFixed(1)}%
-                        </small>
-                      </>
-                    ) : (
-                      <strong className="mono" style={{ color: 'var(--gray)' }}>—</strong>
-                    )}
-                  </div>
-                  <div className="pdv-preview-kpi">
-                    <span className="mono">ESTOQUE UNIFICADO</span>
-                    <strong
-                      className="mono"
-                      style={{
-                        color:
-                          previewProduct.stock <= 0
-                            ? '#f87171'
-                            : previewProduct.stock <= 5
-                              ? '#fbbf24'
-                              : '#4ade80',
+            ) : consultCandidates.length > 0 && !previewProduct ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div className="mono" style={{ fontSize: '0.76rem', color: '#93c5fd' }}>
+                  Encontramos {consultCandidates.length} peça(s). Clique na peça desejada para ver a ficha completa:
+                </div>
+                <div style={{ maxHeight: '55vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {consultCandidates.map((cand) => (
+                    <button
+                      key={cand.id}
+                      type="button"
+                      className="pdv-consult-candidate"
+                      onClick={() => {
+                        setPreviewProduct(cand)
+                        setConsultCandidates([])
+                        setPreviewTab('RESUMO')
+                        setPreviewActivePhoto(0)
+                        setPreviewAddQty(1)
+                        setTimeout(() => consultInputRef.current?.focus(), 60)
                       }}
                     >
-                      {previewProduct.stock} un.
-                    </strong>
-                    <small className="mono">{previewProduct.active ? 'Ativo no catálogo' : 'Inativo'}</small>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                        {cand.image && (
+                          <img src={cand.image} alt="" style={{ width: 46, height: 46, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--line)', flexShrink: 0 }} />
+                        )}
+                        <div style={{ textAlign: 'left', minWidth: 0 }}>
+                          <strong style={{ display: 'block', fontSize: '0.88rem', color: '#fff' }}>{cand.name}</strong>
+                          <span className="mono" style={{ fontSize: '0.7rem', color: 'var(--gray)' }}>
+                            {cand.manufacturer} · {cand.categoryName}
+                            {cand.sku ? ` · SKU: ${cand.sku}` : ''}
+                            {cand.codigoBarras ? ` · EAN: ${cand.codigoBarras}` : ''}
+                            {cand.localizacaoEstoque ? ` · Loc: ${cand.localizacaoEstoque}` : ''}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="mono" style={{ textAlign: 'right', flexShrink: 0 }}>
+                        <strong style={{ display: 'block', fontSize: '0.92rem', color: '#4ade80' }}>
+                          {formatCurrency(Number(cand.price))}
+                        </strong>
+                        <span style={{ fontSize: '0.7rem', color: cand.stock <= 0 ? '#f87171' : cand.stock <= 5 ? '#fbbf24' : '#4ade80' }}>
+                          {cand.stock <= 0 ? 'ESGOTADO' : `${cand.stock} un.`}
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : !previewProduct ? (
+              <div className="pdv-consult-empty">
+                <FaBarcode size={48} style={{ color: '#60a5fa', marginBottom: 12 }} />
+                <h3>Pronto para bipar com o leitor!</h3>
+                <p>
+                  Aponte o leitor de código de barras para a etiqueta ou embalagem da peça e aperte o gatilho.
+                  Você também pode digitar o <strong>SKU</strong>, <strong>Código OEM / Referência</strong>, <strong>nome da peça</strong> ou <strong>modelo do carro</strong> (ex.: Civic, Onix) acima e apertar <strong>Enter</strong>.
+                </p>
+                <div className="pdv-consult-tips mono">
+                  <span>✓ Mostra Preço e Estoque na hora</span>
+                  <span>✓ Mostra Localização na Prateleira</span>
+                  <span>✓ Mostra Fotos, Aplicações e Referências</span>
+                  <span>✓ Não lança nada na venda por acidente</span>
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* Cartão Hero: Foto + Preço Gigante + Estoque Gigante + Localização + Códigos */}
+                <div className="pdv-consult-hero">
+                  <div className="pdv-consult-photo-col">
+                    <div className="pdv-consult-photo-box">
+                      {previewProduct.images?.length > 0 ? (
+                        <img
+                          src={previewProduct.images[previewActivePhoto] || previewProduct.images[0]}
+                          alt={previewProduct.name}
+                        />
+                      ) : (
+                        <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)' }}>Sem foto</span>
+                      )}
+                    </div>
+                    {previewProduct.images?.length > 1 && (
+                      <div className="pdv-consult-mini-thumbs">
+                        {previewProduct.images.slice(0, 5).map((url, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            className={idx === previewActivePhoto ? 'is-active' : ''}
+                            onClick={() => setPreviewActivePhoto(idx)}
+                          >
+                            <img src={url} alt={`Foto ${idx + 1}`} />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="pdv-consult-main-col">
+                    <div className="pdv-consult-big-cards">
+                      <div className="pdv-consult-price-card">
+                        <span className="mono">PREÇO DE VENDA</span>
+                        <strong className="mono">{formatCurrency(Number(previewProduct.price))}</strong>
+                        {previewProduct.discountPercent > 0 ? (
+                          <small className="mono">
+                            De {formatCurrency(Number(previewProduct.originalPrice))} (-{previewProduct.discountPercent}%)
+                          </small>
+                        ) : (
+                          <small className="mono">Unidade: {previewProduct.unidadeComercial || 'UN'}</small>
+                        )}
+                      </div>
+
+                      <div
+                        className={`pdv-consult-stock-card ${
+                          !previewProduct.active
+                            ? 'is-inactive'
+                            : previewProduct.stock <= 0
+                              ? 'is-out'
+                              : previewProduct.stock <= 5
+                                ? 'is-low'
+                                : 'is-ok'
+                        }`}
+                      >
+                        <span className="mono">DISPONIBILIDADE</span>
+                        <strong className="mono">
+                          {!previewProduct.active
+                            ? 'INATIVO'
+                            : previewProduct.stock <= 0
+                              ? 'ESGOTADO'
+                              : `${previewProduct.stock} un.`}
+                        </strong>
+                        <small className="mono">
+                          {!previewProduct.active
+                            ? 'Fora de venda no catálogo'
+                            : previewProduct.stock <= 0
+                              ? 'Sem unidades disponíveis'
+                              : previewProduct.stock <= 5
+                                ? 'Últimas unidades!'
+                                : 'Pronta entrega (Site + Loja)'}
+                        </small>
+                      </div>
+                    </div>
+
+                    <div className="pdv-preview-loc-banner mono" style={{ marginBottom: 8 }}>
+                      <FaMapMarkerAlt style={{ color: 'var(--red)', flexShrink: 0, fontSize: '1rem' }} />
+                      <span style={{ fontSize: '0.82rem' }}>
+                        LOCALIZAÇÃO NO ESTOQUE:{' '}
+                        <strong style={{ color: previewProduct.localizacaoEstoque ? '#fff' : 'var(--gray)', fontSize: '0.9rem' }}>
+                          {previewProduct.localizacaoEstoque || 'Não informada (cadastre em Admin > Produtos)'}
+                        </strong>
+                      </span>
+                    </div>
+
+                    {/* Códigos de Referência clicáveis para copiar */}
+                    <div className="pdv-consult-codes mono">
+                      <span><strong>Marca:</strong> {previewProduct.manufacturer || '—'}</span>
+                      <span><strong>Categoria:</strong> {previewProduct.categoryName || '—'}</span>
+                      {previewProduct.fornecedorNome && (
+                        <span><strong>Fornecedor:</strong> {previewProduct.fornecedorNome}</span>
+                      )}
+                      {previewProduct.codigoBarras && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(previewProduct.codigoBarras)
+                            toast.success('EAN copiado!')
+                          }}
+                          title="Clique para copiar EAN"
+                        >
+                          <strong>EAN:</strong> {previewProduct.codigoBarras} <FaCopy size={9} />
+                        </button>
+                      )}
+                      {previewProduct.sku && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(previewProduct.sku)
+                            toast.success('SKU copiado!')
+                          }}
+                          title="Clique para copiar SKU"
+                        >
+                          <strong>SKU:</strong> {previewProduct.sku} <FaCopy size={9} />
+                        </button>
+                      )}
+                      {(previewProduct.specs || [])
+                        .filter((s) => /oem|ref|c[oó]d|original|equival/i.test(s.label || ''))
+                        .map((s, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(s.value)
+                              toast.success(`${s.label} copiado!`)
+                            }}
+                            title={`Clique para copiar ${s.label}`}
+                          >
+                            <strong>{s.label}:</strong> {s.value} <FaCopy size={9} />
+                          </button>
+                        ))}
+                    </div>
+
+                    {/* Botão discreto para mostrar/ocultar Preço de Compra e Margem (protege contra cliente olhando a tela) */}
+                    <div className="pdv-consult-cost-row mono">
+                      <button type="button" className="pdv-top-btn" onClick={toggleShowCostInPreview}>
+                        {showCostInPreview ? <FaEyeSlash /> : <FaEye />}{' '}
+                        {showCostInPreview ? 'Ocultar Custo e Margem' : 'Ver Custo e Margem'}
+                      </button>
+                      {showCostInPreview && (
+                        <div className="pdv-consult-cost-values">
+                          <span>
+                            Compra:{' '}
+                            <strong>
+                              {previewProduct.precoCusto != null
+                                ? formatCurrency(Number(previewProduct.precoCusto))
+                                : 'Não informado'}
+                            </strong>
+                          </span>
+                          {previewProduct.lucroUnitario != null && (
+                            <span style={{ color: Number(previewProduct.lucroUnitario) >= 0 ? '#4ade80' : '#f87171' }}>
+                              Lucro: <strong>{formatCurrency(Number(previewProduct.lucroUnitario))}</strong> (Margem{' '}
+                              {Number(previewProduct.margemLucroPercentual || 0).toFixed(1)}% · Markup{' '}
+                              {Number(previewProduct.markupPercentual || 0).toFixed(1)}%)
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
 
-                <div className="pdv-preview-loc-banner mono">
-                  <FaMapMarkerAlt style={{ color: 'var(--red)', flexShrink: 0 }} />
-                  <span>
-                    Localização no Estoque:{' '}
-                    <strong style={{ color: previewProduct.localizacaoEstoque ? '#fff' : 'var(--gray)' }}>
-                      {previewProduct.localizacaoEstoque || 'Não informada (cadastre em Admin > Produtos)'}
-                    </strong>
-                  </span>
-                </div>
-
-                {/* Abas igual ao Cadastro do Produto */}
-                <div className="product-modal-tabs" role="tablist" style={{ marginBottom: 14 }}>
+                {/* Abas de Detalhes */}
+                <div className="product-modal-tabs" role="tablist" style={{ marginBottom: 12 }}>
                   <button
                     type="button"
                     role="tab"
-                    className={`product-modal-tab ${previewTab === 'GERAL' ? 'is-active' : ''}`}
-                    onClick={() => setPreviewTab('GERAL')}
+                    className={`product-modal-tab ${previewTab === 'RESUMO' ? 'is-active' : ''}`}
+                    onClick={() => setPreviewTab('RESUMO')}
                   >
-                    <FaBoxOpen /> Dados Gerais
+                    <FaBoxOpen /> Visão Completa
                   </button>
                   <button
                     type="button"
                     role="tab"
-                    className={`product-modal-tab ${previewTab === 'FOTOS' ? 'is-active' : ''}`}
-                    onClick={() => setPreviewTab('FOTOS')}
+                    className={`product-modal-tab ${previewTab === 'APLICACOES' ? 'is-active' : ''}`}
+                    onClick={() => setPreviewTab('APLICACOES')}
                   >
-                    <FaImages /> Fotos
-                    <span className="product-tab-count mono">{previewProduct.images?.length || 0}</span>
+                    <FaCar /> Aplicações
+                    <span className="product-tab-count mono">{previewProduct.compatibilidades?.length || 0}</span>
                   </button>
                   <button
                     type="button"
@@ -3410,63 +3765,110 @@ export default function PdvTerminal() {
                   <button
                     type="button"
                     role="tab"
-                    className={`product-modal-tab ${previewTab === 'APLICACOES' ? 'is-active' : ''}`}
-                    onClick={() => setPreviewTab('APLICACOES')}
+                    className={`product-modal-tab ${previewTab === 'FOTOS' ? 'is-active' : ''}`}
+                    onClick={() => setPreviewTab('FOTOS')}
                   >
-                    <FaCar /> Aplicações
-                    <span className="product-tab-count mono">{previewProduct.compatibilidades?.length || 0}</span>
+                    <FaImages /> Fotos
+                    <span className="product-tab-count mono">{previewProduct.images?.length || 0}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    className={`product-modal-tab ${previewTab === 'GERAL' ? 'is-active' : ''}`}
+                    onClick={() => setPreviewTab('GERAL')}
+                  >
+                    <FaFileInvoice /> Fiscal &amp; Medidas
                   </button>
                 </div>
 
-                <div style={{ maxHeight: '46vh', overflowY: 'auto', paddingRight: 4 }}>
-                  {previewTab === 'GERAL' && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                      <div className="pdv-preview-info-grid">
+                <div style={{ maxHeight: '34vh', overflowY: 'auto', paddingRight: 4 }}>
+                  {previewTab === 'RESUMO' && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div className="pdv-consult-summary-grid">
                         <div className="pdv-preview-field">
-                          <span className="mono">Fabricante</span>
-                          <strong>{previewProduct.manufacturer || '—'}</strong>
+                          <span className="mono"><FaCar style={{ color: 'var(--red)', marginRight: 4 }} /> Aplicações Veiculares ({previewProduct.compatibilidades?.length || 0})</span>
+                          {previewProduct.compatibilidades?.length > 0 ? (
+                            <ul className="pdv-consult-list">
+                              {previewProduct.compatibilidades.map((c, idx) => (
+                                <li key={idx}>
+                                  <strong style={{ color: '#fff' }}>{c.montadora} {c.modelo}</strong>{' '}
+                                  ({c.anoInicio}{c.anoFim ? `–${c.anoFim}` : '+'})
+                                  {c.motorizacao ? ` · ${c.motorizacao}` : ''}
+                                  {c.versao ? ` · ${c.versao}` : ''}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <small style={{ color: 'var(--gray)', marginTop: 4 }}>Aplicação universal ou sem veículo específico.</small>
+                          )}
                         </div>
+
                         <div className="pdv-preview-field">
-                          <span className="mono">Categoria</span>
-                          <strong>{previewProduct.categoryName || '—'}</strong>
-                        </div>
-                        <div className="pdv-preview-field">
-                          <span className="mono">Fornecedor</span>
-                          <strong>{previewProduct.fornecedorNome || 'Não vinculado'}</strong>
-                        </div>
-                        <div className="pdv-preview-field">
-                          <span className="mono">SKU / Cód. Interno</span>
-                          <strong className="mono">{previewProduct.sku || '—'}</strong>
-                        </div>
-                        <div className="pdv-preview-field">
-                          <span className="mono">Código de Barras (EAN)</span>
-                          <strong className="mono">{previewProduct.codigoBarras || '—'}</strong>
-                        </div>
-                        <div className="pdv-preview-field">
-                          <span className="mono">NCM / CEST / CFOP</span>
-                          <strong className="mono">
-                            {previewProduct.ncm || '—'} · {previewProduct.cest || '—'} · {previewProduct.cfop || '5102'}
-                          </strong>
-                        </div>
-                        <div className="pdv-preview-field">
-                          <span className="mono">CSOSN / Origem / Unid.</span>
-                          <strong className="mono">
-                            {previewProduct.csosn || '102'} · Orig. {previewProduct.origem || '0'} · {previewProduct.unidadeComercial || 'UN'}
-                          </strong>
-                        </div>
-                        <div className="pdv-preview-field">
-                          <span className="mono">Peso &amp; Dimensões</span>
-                          <strong className="mono">
-                            {previewProduct.pesoKg ?? 1} kg · {previewProduct.alturaCm ?? 15}×{previewProduct.larguraCm ?? 20}×{previewProduct.comprimentoCm ?? 25} cm
-                          </strong>
+                          <span className="mono"><FaClipboardList style={{ color: 'var(--red)', marginRight: 4 }} /> Especificações &amp; Referências ({previewProduct.specs?.length || 0})</span>
+                          {previewProduct.specs?.length > 0 ? (
+                            <ul className="pdv-consult-list">
+                              {previewProduct.specs.map((s, idx) => (
+                                <li key={idx}>
+                                  <strong style={{ color: '#fff' }}>{s.label}:</strong> {s.value}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <small style={{ color: 'var(--gray)', marginTop: 4 }}>Sem especificações cadastradas.</small>
+                          )}
                         </div>
                       </div>
 
+                      {previewProduct.description && (
+                        <div className="pdv-preview-field">
+                          <span className="mono">Descrição do Produto</span>
+                          <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: 'var(--gray-light, #d4d4d8)', lineHeight: 1.48, whiteSpace: 'pre-line' }}>
+                            {previewProduct.description}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {previewTab === 'GERAL' && (
+                    <div className="pdv-preview-info-grid">
                       <div className="pdv-preview-field">
-                        <span className="mono">Descrição do Produto</span>
-                        <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--gray-light, #d4d4d8)', lineHeight: 1.5, whiteSpace: 'pre-line' }}>
-                          {previewProduct.description || 'Nenhuma descrição cadastrada para este produto.'}
-                        </p>
+                        <span className="mono">Fabricante</span>
+                        <strong>{previewProduct.manufacturer || '—'}</strong>
+                      </div>
+                      <div className="pdv-preview-field">
+                        <span className="mono">Categoria</span>
+                        <strong>{previewProduct.categoryName || '—'}</strong>
+                      </div>
+                      <div className="pdv-preview-field">
+                        <span className="mono">Fornecedor</span>
+                        <strong>{previewProduct.fornecedorNome || 'Não vinculado'}</strong>
+                      </div>
+                      <div className="pdv-preview-field">
+                        <span className="mono">SKU / Cód. Interno</span>
+                        <strong className="mono">{previewProduct.sku || '—'}</strong>
+                      </div>
+                      <div className="pdv-preview-field">
+                        <span className="mono">Código de Barras (EAN)</span>
+                        <strong className="mono">{previewProduct.codigoBarras || '—'}</strong>
+                      </div>
+                      <div className="pdv-preview-field">
+                        <span className="mono">NCM / CEST / CFOP</span>
+                        <strong className="mono">
+                          {previewProduct.ncm || '—'} · {previewProduct.cest || '—'} · {previewProduct.cfop || '5102'}
+                        </strong>
+                      </div>
+                      <div className="pdv-preview-field">
+                        <span className="mono">CSOSN / Origem / Unid.</span>
+                        <strong className="mono">
+                          {previewProduct.csosn || '102'} · Orig. {previewProduct.origem || '0'} · {previewProduct.unidadeComercial || 'UN'}
+                        </strong>
+                      </div>
+                      <div className="pdv-preview-field">
+                        <span className="mono">Peso &amp; Dimensões</span>
+                        <strong className="mono">
+                          {previewProduct.pesoKg ?? 1} kg · {previewProduct.alturaCm ?? 15}×{previewProduct.larguraCm ?? 20}×{previewProduct.comprimentoCm ?? 25} cm
+                        </strong>
                       </div>
                     </div>
                   )}
@@ -3550,33 +3952,52 @@ export default function PdvTerminal() {
                   )}
                 </div>
 
-                <div className="admin-modal-footer">
+                <div className="admin-modal-footer" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     className="btn btn-outline"
-                    onClick={() => setPreviewProduct(null)}
+                    onClick={closeProductPreview}
                   >
                     Fechar [ESC]
                   </button>
                   {sessao && previewProduct.active && previewProduct.stock > 0 && (
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => {
-                        const added = addProductToCart(previewProduct)
-                        if (added) {
-                          toast.success(`+1 ${previewProduct.name} na venda`)
-                          setPreviewProduct(null)
-                          setStockModalOpen(false)
-                        }
-                      }}
-                    >
-                      <FaPlus /> Lançar na Venda (+1)
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <div className="pdv-qty-ctrl mono" style={{ height: 36 }}>
+                        <button
+                          type="button"
+                          style={{ width: 28, height: 34 }}
+                          onClick={() => setPreviewAddQty((q) => Math.max(1, q - 1))}
+                        >
+                          −
+                        </button>
+                        <span style={{ minWidth: 28 }}>{previewAddQty}</span>
+                        <button
+                          type="button"
+                          style={{ width: 28, height: 34 }}
+                          onClick={() => setPreviewAddQty((q) => Math.min(previewProduct.stock, q + 1))}
+                        >
+                          +
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => {
+                          const added = addProductToCart(previewProduct, previewAddQty)
+                          if (added) {
+                            toast.success(`+${previewAddQty} ${previewProduct.name} na venda`)
+                            closeProductPreview()
+                            setStockModalOpen(false)
+                          }
+                        }}
+                      >
+                        <FaPlus /> Lançar na Venda ({previewAddQty}x)
+                      </button>
+                    </div>
                   )}
                 </div>
               </>
-            ) : null}
+            )}
           </div>
         </div>
       )}

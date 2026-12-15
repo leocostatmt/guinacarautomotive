@@ -55,6 +55,9 @@ public class Cupom {
     @Column(nullable = false)
     private boolean ativo = true;
 
+    @Column(name = "exclusivo_clube", nullable = false)
+    private boolean exclusivoClube = false;
+
     @Column(name = "criado_em", nullable = false, updatable = false)
     private LocalDateTime criadoEm;
 
@@ -90,5 +93,7 @@ public class Cupom {
     public void setDataFim(LocalDateTime dataFim) { this.dataFim = dataFim; }
     public boolean isAtivo() { return ativo; }
     public void setAtivo(boolean ativo) { this.ativo = ativo; }
+    public boolean isExclusivoClube() { return exclusivoClube; }
+    public void setExclusivoClube(boolean exclusivoClube) { this.exclusivoClube = exclusivoClube; }
     public LocalDateTime getCriadoEm() { return criadoEm; }
 }

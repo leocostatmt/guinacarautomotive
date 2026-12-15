@@ -157,7 +157,11 @@ public class ProdutoService {
         Produto produto = produtoRepository.findBySlug(slug)
                 .filter(Produto::isActive)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Produto não encontrado: " + slug));
-        return toDTO(produto, promocaoService.resolverPromocoesAtivas());
+        Map<Long, PromocaoService.PromocaoAplicada> promosAtivas = promocaoService.resolverPromocoesAtivas();
+        Map<Long, PromocaoService.PromocaoAplicada> promosClube = promocaoService.isUsuarioAutenticado()
+                ? Map.of()
+                : promocaoService.resolverPromocoesClubeVigentes();
+        return toDTO(produto, promosAtivas, promosClube);
     }
 
     /** Lista produtos ativos para a vitrine pública. */
@@ -188,8 +192,11 @@ public class ProdutoService {
 
         Page<Produto> resultado = produtoRepository.findAll(spec, pageable);
         Map<Long, PromocaoService.PromocaoAplicada> promosAtivas = promocaoService.resolverPromocoesAtivas();
+        Map<Long, PromocaoService.PromocaoAplicada> promosClube = promocaoService.isUsuarioAutenticado()
+                ? Map.of()
+                : promocaoService.resolverPromocoesClubeVigentes();
         List<ProdutoDTO> conteudo = resultado.getContent().stream()
-                .map(p -> toDTO(p, promosAtivas))
+                .map(p -> toDTO(p, promosAtivas, promosClube))
                 .toList();
 
         return new PageResponse<>(conteudo, resultado.getNumber(), resultado.getSize(),
@@ -223,8 +230,11 @@ public class ProdutoService {
 
         Page<Produto> resultado = produtoRepository.findAll(spec, pageable);
         Map<Long, PromocaoService.PromocaoAplicada> promosAtivas = promocaoService.resolverPromocoesAtivas();
+        Map<Long, PromocaoService.PromocaoAplicada> promosClube = promocaoService.isUsuarioAutenticado()
+                ? Map.of()
+                : promocaoService.resolverPromocoesClubeVigentes();
         List<ProdutoDTO> conteudo = resultado.getContent().stream()
-                .map(p -> toDTO(p, promosAtivas))
+                .map(p -> toDTO(p, promosAtivas, promosClube))
                 .toList();
 
         return new PageResponse<>(conteudo, resultado.getNumber(), resultado.getSize(),
@@ -454,10 +464,16 @@ public class ProdutoService {
     }
 
     private ProdutoDTO toDTO(Produto p) {
-        return toDTO(p, promocaoService.resolverPromocoesAtivas());
+        return toDTO(p, promocaoService.resolverPromocoesAtivas(), Map.of());
     }
 
     private ProdutoDTO toDTO(Produto p, Map<Long, PromocaoService.PromocaoAplicada> promosAtivas) {
+        return toDTO(p, promosAtivas, Map.of());
+    }
+
+    private ProdutoDTO toDTO(Produto p,
+                             Map<Long, PromocaoService.PromocaoAplicada> promosAtivas,
+                             Map<Long, PromocaoService.PromocaoAplicada> promosClube) {
         CategoriaResumoDTO categoriaDTO = new CategoriaResumoDTO(
                 p.getCategory().getId(), p.getCategory().getSlug(), p.getCategory().getName());
 
@@ -490,12 +506,18 @@ public class ProdutoService {
                 : (p.getImage() != null && !p.getImage().isBlank() ? List.of(p.getImage()) : List.of());
 
         PromocaoService.PromocaoAplicada promo = promosAtivas != null ? promosAtivas.get(p.getId()) : null;
+        PromocaoService.PromocaoAplicada clubePromo = promosClube != null ? promosClube.get(p.getId()) : null;
         BigDecimal precoFinal = promo != null ? promo.precoFinal() : p.getPrice();
         BigDecimal precoOriginal = promo != null ? promo.precoOriginal() : p.getPrice();
         Integer descontoPercentual = promo != null ? promo.descontoPercentual() : null;
         String promoBadge = promo != null ? promo.badge() : null;
         String promoName = promo != null ? promo.nome() : null;
         LocalDateTime promoEndsAt = promo != null ? promo.terminaEm() : null;
+        boolean promoClubeExclusiva = promo != null && promo.exclusivaClube();
+        BigDecimal clubePrice = (clubePromo != null && clubePromo.precoFinal().compareTo(precoFinal) < 0)
+                ? clubePromo.precoFinal()
+                : null;
+        Integer clubeDiscountPercent = clubePrice != null ? clubePromo.descontoPercentual() : null;
 
         return new ProdutoDTO(
                 p.getId(), p.getSlug(), p.getName(), p.getManufacturer(),
@@ -508,6 +530,7 @@ public class ProdutoService {
                 p.getPrecoCusto(), p.getLocalizacaoEstoque(),
                 p.getDescription(),
                 precoFinal, precoOriginal, descontoPercentual, promoBadge, promoName, promoEndsAt,
+                promoClubeExclusiva, clubePrice, clubeDiscountPercent,
                 p.getStock(),
                 p.getPesoKg() != null ? p.getPesoKg() : new BigDecimal("1.000"),
                 p.getAlturaCm() != null ? p.getAlturaCm() : 15,

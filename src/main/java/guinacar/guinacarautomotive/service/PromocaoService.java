@@ -7,8 +7,13 @@ import guinacar.guinacarautomotive.exception.RegraNegocioException;
 import guinacar.guinacarautomotive.model.Produto;
 import guinacar.guinacarautomotive.model.Promocao;
 import guinacar.guinacarautomotive.model.TipoDesconto;
+import guinacar.guinacarautomotive.model.Usuario;
 import guinacar.guinacarautomotive.repository.ProdutoRepository;
 import guinacar.guinacarautomotive.repository.PromocaoRepository;
+import guinacar.guinacarautomotive.repository.UsuarioRepository;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,19 +40,49 @@ public class PromocaoService {
             int descontoPercentual,
             String badge,
             String nome,
-            LocalDateTime terminaEm
+            LocalDateTime terminaEm,
+            boolean exclusivaClube
+    ) {}
+
+    public record DisparoEmailPromocaoResponse(
+            Long promocaoId,
+            int totalClientesClube,
+            boolean smtpConfigurado,
+            boolean enviado,
+            String mensagem,
+            LocalDateTime enviadoEm
+    ) {}
+
+    public record ResumoClubeResponse(
+            long totalClientesClube,
+            long totalPromocoesClube,
+            boolean smtpConfigurado
+    ) {}
+
+    public record PreviewEmailPromocaoResponse(
+            Long promocaoId,
+            String assunto,
+            String html,
+            long totalClientesClube,
+            boolean smtpConfigurado
     ) {}
 
     private final PromocaoRepository promocaoRepository;
     private final ProdutoRepository produtoRepository;
     private final NotificacaoService notificacaoService;
+    private final UsuarioRepository usuarioRepository;
+    private final EmailService emailService;
 
     public PromocaoService(PromocaoRepository promocaoRepository,
                            ProdutoRepository produtoRepository,
-                           NotificacaoService notificacaoService) {
+                           NotificacaoService notificacaoService,
+                           UsuarioRepository usuarioRepository,
+                           EmailService emailService) {
         this.promocaoRepository = promocaoRepository;
         this.produtoRepository = produtoRepository;
         this.notificacaoService = notificacaoService;
+        this.usuarioRepository = usuarioRepository;
+        this.emailService = emailService;
     }
 
     @Transactional(readOnly = true)
@@ -66,6 +101,9 @@ public class PromocaoService {
         Promocao salva = promocaoRepository.save(promocao);
         if (salva.isAtiva()) {
             notificacaoService.notificarPromocaoAtiva(salva);
+            if (Boolean.TRUE.equals(request.enviarEmailAoSalvar())) {
+                executarDisparoEmailClube(salva);
+            }
         }
         return toResponse(salva, LocalDateTime.now());
     }
@@ -76,7 +114,107 @@ public class PromocaoService {
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Promoção não encontrada: id " + id));
         aplicarDados(promocao, request);
         Promocao salva = promocaoRepository.save(promocao);
+        if (salva.isAtiva() && Boolean.TRUE.equals(request.enviarEmailAoSalvar())) {
+            executarDisparoEmailClube(salva);
+        }
         return toResponse(salva, LocalDateTime.now());
+    }
+
+    @Transactional(readOnly = true)
+    public ResumoClubeResponse obterResumoClube() {
+        long totalClientes = usuarioRepository.countClientesClubeGuinacar();
+        long totalPromosClube = promocaoRepository.findAllByOrderByCriadoEmDesc().stream()
+                .filter(Promocao::isExclusivaClube)
+                .count();
+        return new ResumoClubeResponse(totalClientes, totalPromosClube, emailService.isSmtpConfigurado());
+    }
+
+    @Transactional(readOnly = true)
+    public PreviewEmailPromocaoResponse gerarPreviewEmail(Long id) {
+        Promocao promocao = promocaoRepository.findWithProdutosById(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Promoção não encontrada: id " + id));
+        List<EmailService.ProdutoEmailOferta> ofertas = montarOfertasEmail(promocao);
+        String assunto = emailService.gerarAssuntoPromocaoClube(promocao);
+        String html = emailService.gerarHtmlEmailPromocaoClube("Cliente Clube GuinaCar", promocao, ofertas);
+        long totalClientes = usuarioRepository.countClientesClubeGuinacar();
+        return new PreviewEmailPromocaoResponse(promocao.getId(), assunto, html, totalClientes, emailService.isSmtpConfigurado());
+    }
+
+    @Transactional
+    public DisparoEmailPromocaoResponse dispararEmailClube(Long id) {
+        Promocao promocao = promocaoRepository.findWithProdutosById(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Promoção não encontrada: id " + id));
+        if (promocao.getProdutos() == null || promocao.getProdutos().isEmpty()) {
+            throw new RegraNegocioException("Esta promoção não possui produtos vinculados para enviar por e-mail.");
+        }
+        return executarDisparoEmailClube(promocao);
+    }
+
+    private DisparoEmailPromocaoResponse executarDisparoEmailClube(Promocao promocao) {
+        List<Usuario> clientes = usuarioRepository.findClientesClubeGuinacar();
+        List<EmailService.ProdutoEmailOferta> ofertas = montarOfertasEmail(promocao);
+        boolean smtpOk = emailService.isSmtpConfigurado();
+
+        if (clientes.isEmpty()) {
+            return new DisparoEmailPromocaoResponse(
+                    promocao.getId(),
+                    0,
+                    smtpOk,
+                    false,
+                    "Nenhum cliente cadastrado ativo encontrado no Clube GuinaCar para receber e-mail.",
+                    null
+            );
+        }
+
+        if (!smtpOk) {
+            return new DisparoEmailPromocaoResponse(
+                    promocao.getId(),
+                    clientes.size(),
+                    false,
+                    false,
+                    "Campanha pronta para " + clientes.size() + " cliente(s) do Clube GuinaCar, mas o servidor SMTP (MAIL_USERNAME / MAIL_PASSWORD) ainda não está configurado no backend. As notificações no site já foram disparadas.",
+                    null
+            );
+        }
+
+        int disparados = emailService.enviarEmailPromocaoClubeEmLote(clientes, promocao, ofertas);
+        LocalDateTime agora = LocalDateTime.now();
+        promocao.setEmailEnviadoEm(agora);
+        promocao.setTotalEmailsEnviados((promocao.getTotalEmailsEnviados() != null ? promocao.getTotalEmailsEnviados() : 0) + disparados);
+        promocaoRepository.save(promocao);
+
+        return new DisparoEmailPromocaoResponse(
+                promocao.getId(),
+                disparados,
+                true,
+                true,
+                "E-mail promocional disparado com sucesso para " + disparados + " cliente(s) cadastrado(s) no Clube GuinaCar!",
+                agora
+        );
+    }
+
+    private List<EmailService.ProdutoEmailOferta> montarOfertasEmail(Promocao promocao) {
+        return promocao.getProdutos().stream()
+                .sorted(Comparator.comparing(Produto::getName, String.CASE_INSENSITIVE_ORDER))
+                .map(prod -> {
+                    BigDecimal orig = prod.getPrice() != null ? prod.getPrice().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
+                    BigDecimal fin = calcularPrecoPromocional(orig, promocao.getTipoDesconto(), promocao.getValorDesconto());
+                    int pct = calcularPercentualDesconto(orig, fin);
+                    String img = prod.getImage();
+                    if ((img == null || img.isBlank()) && prod.getImages() != null && !prod.getImages().isEmpty()) {
+                        img = prod.getImages().get(0);
+                    }
+                    return new EmailService.ProdutoEmailOferta(
+                            prod.getName(),
+                            prod.getManufacturer(),
+                            prod.getSlug(),
+                            img,
+                            orig,
+                            fin,
+                            pct
+                    );
+                })
+                .toList();
     }
 
     @Transactional
@@ -101,16 +239,41 @@ public class PromocaoService {
 
     /**
      * Resolve em lote a melhor promoção vigente (menor preço final) para cada produto.
-     * Faz apenas 1 consulta com EntityGraph, evitando N+1 na listagem de catálogo.
+     * Se o usuário estiver autenticado (Cliente Clube GuinaCar), inclui promoções exclusivas do Clube.
+     * Visitantes não autenticados recebem apenas promoções abertas.
      */
     @Transactional(readOnly = true)
     public Map<Long, PromocaoAplicada> resolverPromocoesAtivas() {
+        return resolverPromocoes(isUsuarioAutenticado(), false);
+    }
+
+    /**
+     * Resolve promoções exclusivas do Clube GuinaCar vigentes para exibir selo/prévia
+     * de preço Clube na vitrine pública (incentivando visitantes a se cadastrarem/logarem).
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, PromocaoAplicada> resolverPromocoesClubeVigentes() {
+        return resolverPromocoes(true, true);
+    }
+
+    public boolean isUsuarioAutenticado() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken);
+    }
+
+    private Map<Long, PromocaoAplicada> resolverPromocoes(boolean incluirClube, boolean somenteClube) {
         LocalDateTime agora = LocalDateTime.now();
         List<Promocao> ativas = promocaoRepository.findByAtivaTrue();
         Map<Long, PromocaoAplicada> melhores = new HashMap<>();
 
         for (Promocao promo : ativas) {
             if (!promo.estaVigente(agora)) {
+                continue;
+            }
+            if (somenteClube && !promo.isExclusivaClube()) {
+                continue;
+            }
+            if (!incluirClube && promo.isExclusivaClube()) {
                 continue;
             }
             for (Produto produto : promo.getProdutos()) {
@@ -128,13 +291,15 @@ public class PromocaoService {
                     continue;
                 }
 
+                String defaultBadge = promo.isExclusivaClube() ? "CLUBE GUINACAR" : "OFERTA";
                 PromocaoAplicada candidata = new PromocaoAplicada(
                         precoOriginal.setScale(2, RoundingMode.HALF_UP),
                         precoFinal,
                         percentual,
-                        promo.getBadge() != null && !promo.getBadge().isBlank() ? promo.getBadge() : "OFERTA",
+                        promo.getBadge() != null && !promo.getBadge().isBlank() ? promo.getBadge() : defaultBadge,
                         promo.getNome(),
-                        promo.getDataFim()
+                        promo.getDataFim(),
+                        promo.isExclusivaClube()
                 );
 
                 PromocaoAplicada atual = melhores.get(produto.getId());
@@ -192,9 +357,10 @@ public class PromocaoService {
             throw new RegraNegocioException("Nenhum dos produtos selecionados foi encontrado");
         }
 
+        boolean exclusivaClube = Boolean.TRUE.equals(request.exclusivaClube());
         String badgeLimpo = (request.badge() != null && !request.badge().isBlank())
                 ? request.badge().trim().toUpperCase()
-                : "OFERTA";
+                : (exclusivaClube ? "CLUBE GUINACAR" : "OFERTA");
         if (badgeLimpo.length() > 40) {
             badgeLimpo = badgeLimpo.substring(0, 40);
         }
@@ -206,6 +372,10 @@ public class PromocaoService {
         promocao.setDataInicio(request.dataInicio());
         promocao.setDataFim(request.dataFim());
         promocao.setAtiva(request.ativa() == null || request.ativa());
+        promocao.setExclusivaClube(exclusivaClube);
+        promocao.setMensagemEmail(request.mensagemEmail() != null && !request.mensagemEmail().isBlank()
+                ? request.mensagemEmail().trim()
+                : null);
 
         Set<Produto> conjunto = new HashSet<>(encontrados);
         promocao.setProdutos(conjunto);
@@ -249,6 +419,10 @@ public class PromocaoService {
                 p.getDataInicio(),
                 p.getDataFim(),
                 p.isAtiva(),
+                p.isExclusivaClube(),
+                p.getMensagemEmail(),
+                p.getEmailEnviadoEm(),
+                p.getTotalEmailsEnviados() != null ? p.getTotalEmailsEnviados() : 0,
                 calcularStatusVigencia(p, agora),
                 p.getCriadoEm(),
                 produtos

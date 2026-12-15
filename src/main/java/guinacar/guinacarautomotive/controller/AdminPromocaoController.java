@@ -36,6 +36,21 @@ public class AdminPromocaoController {
         return ResponseEntity.ok(promocaoService.listarTodas());
     }
 
+    @GetMapping("/clube/resumo")
+    public ResponseEntity<PromocaoService.ResumoClubeResponse> resumoClube() {
+        return ResponseEntity.ok(promocaoService.obterResumoClube());
+    }
+
+    @GetMapping("/{id}/preview-email")
+    public ResponseEntity<PromocaoService.PreviewEmailPromocaoResponse> previewEmail(@PathVariable("id") Long id) {
+        return ResponseEntity.ok(promocaoService.gerarPreviewEmail(id));
+    }
+
+    @PostMapping("/{id}/enviar-email")
+    public ResponseEntity<PromocaoService.DisparoEmailPromocaoResponse> enviarEmailClube(@PathVariable("id") Long id) {
+        return ResponseEntity.ok(promocaoService.dispararEmailClube(id));
+    }
+
     @PostMapping
     public ResponseEntity<PromocaoResponse> criar(@Valid @RequestBody PromocaoRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(promocaoService.criar(request));

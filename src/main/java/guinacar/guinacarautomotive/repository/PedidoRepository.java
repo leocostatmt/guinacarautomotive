@@ -47,6 +47,19 @@ public interface PedidoRepository extends JpaRepository<Pedido, Long> {
     @EntityGraph(attributePaths = {"itens", "usuario", "vendedor"})
     List<Pedido> findBySessaoCaixaIdOrderByCriadoEmDesc(Long sessaoCaixaId);
 
+    @EntityGraph(attributePaths = {"itens", "usuario", "vendedor", "sessaoCaixa"})
+    @Query("""
+            SELECT p FROM Pedido p
+            WHERE p.canalVenda = guinacar.guinacarautomotive.model.CanalVenda.BALCAO
+              AND p.criadoEm >= :inicio
+              AND p.criadoEm <= :fim
+            ORDER BY p.criadoEm DESC
+            """)
+    List<Pedido> findVendasBalcaoNoPeriodo(
+            @Param("inicio") LocalDateTime inicio,
+            @Param("fim") LocalDateTime fim
+    );
+
     @Query("""
             SELECT COALESCE(SUM(p.total), 0) FROM Pedido p
             WHERE p.status NOT IN (guinacar.guinacarautomotive.model.StatusPedido.CANCELADO, guinacar.guinacarautomotive.model.StatusPedido.DEVOLVIDO)

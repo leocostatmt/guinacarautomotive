@@ -108,6 +108,19 @@
   color: #f87171;
 }
 
+.pdv-top-btn.is-consult {
+  border-color: rgba(96, 165, 250, 0.55);
+  background: rgba(37, 99, 235, 0.16);
+  color: #93c5fd;
+  font-weight: 700;
+}
+
+.pdv-top-btn.is-consult:hover {
+  border-color: #60a5fa;
+  background: rgba(37, 99, 235, 0.3);
+  color: #fff;
+}
+
 /* ---- Abertura de Caixa ---- */
 .pdv-open-wrap {
   flex: 1;
@@ -1003,9 +1016,417 @@
   font-size: 0.72rem;
 }
 
+/* ---- Modo do Leitor (Passar na Venda vs Só Consultar Peça) ---- */
+.pdv-mode-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.pdv-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--gray);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pdv-mode-btn:hover {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.pdv-mode-btn.is-sale-active {
+  border-color: var(--red);
+  background: rgba(224, 18, 42, 0.16);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(224, 18, 42, 0.35);
+}
+
+.pdv-mode-btn.is-consult-active {
+  border-color: #3b82f6;
+  background: rgba(37, 99, 235, 0.22);
+  color: #dbeafe;
+  box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.45);
+}
+
+.pdv-search-box.is-consult-mode {
+  border-color: rgba(59, 130, 246, 0.55);
+  background: linear-gradient(180deg, rgba(37, 99, 235, 0.08) 0%, var(--surface) 100%);
+}
+
+.pdv-search-box.is-consult-mode .pdv-search-form {
+  border-color: rgba(59, 130, 246, 0.55);
+}
+
+.pdv-search-box.is-consult-mode .pdv-search-form:focus-within {
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22);
+}
+
+.pdv-btn-consult {
+  background: #2563eb;
+  border: 1px solid #3b82f6;
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 700;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pdv-btn-consult:hover {
+  background: #1d4ed8;
+  border-color: #60a5fa;
+  color: #fff;
+}
+
+.pdv-prod-card.is-consult-card {
+  border-color: rgba(59, 130, 246, 0.25);
+}
+
+.pdv-prod-card.is-consult-card:hover {
+  border-color: #60a5fa;
+  background: rgba(37, 99, 235, 0.1);
+  transform: translateY(-2px);
+}
+
+/* ---- Modal de Consulta Rápida por Leitor [F3] ---- */
+.pdv-consult-scan-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 12px;
+  border-radius: var(--radius);
+  border: 2px solid rgba(59, 130, 246, 0.65);
+  background: rgba(37, 99, 235, 0.08);
+  margin-bottom: 12px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.pdv-consult-scan-bar:focus-within {
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22);
+}
+
+.pdv-consult-scan-bar input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: #fff;
+  font-size: 0.88rem;
+  padding: 7px 0;
+  outline: none;
+}
+
+.pdv-consult-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 28px 18px;
+  border-radius: var(--radius);
+  border: 1px dashed rgba(96, 165, 250, 0.45);
+  background: rgba(37, 99, 235, 0.05);
+}
+
+.pdv-consult-empty h3 {
+  margin: 0 0 8px;
+  font-size: 1.1rem;
+  color: #fff;
+}
+
+.pdv-consult-empty p {
+  margin: 0 0 16px;
+  max-width: 560px;
+  font-size: 0.82rem;
+  color: var(--gray);
+  line-height: 1.5;
+}
+
+.pdv-consult-tips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.pdv-consult-tips span {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  background: rgba(37, 99, 235, 0.12);
+  color: #bfdbfe;
+  font-size: 0.7rem;
+}
+
+.pdv-consult-candidate {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pdv-consult-candidate:hover {
+  border-color: #60a5fa;
+  background: rgba(37, 99, 235, 0.12);
+}
+
+.pdv-consult-hero {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 14px;
+  margin-bottom: 12px;
+  align-items: start;
+}
+
+.pdv-consult-photo-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pdv-consult-photo-box {
+  width: 170px;
+  height: 170px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: #121215;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 6px;
+}
+
+.pdv-consult-photo-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.pdv-consult-mini-thumbs {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.pdv-consult-mini-thumbs button {
+  width: 30px;
+  height: 30px;
+  padding: 1px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.pdv-consult-mini-thumbs button.is-active {
+  border-color: #60a5fa;
+}
+
+.pdv-consult-mini-thumbs img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 2px;
+}
+
+.pdv-consult-main-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pdv-consult-big-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pdv-consult-price-card,
+.pdv-consult-stock-card {
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pdv-consult-price-card {
+  border-color: rgba(34, 197, 94, 0.35);
+  background: rgba(34, 197, 94, 0.08);
+}
+
+.pdv-consult-price-card > span,
+.pdv-consult-stock-card > span {
+  font-size: 0.64rem;
+  color: var(--gray);
+  letter-spacing: 0.06em;
+}
+
+.pdv-consult-price-card > strong {
+  font-size: 1.45rem;
+  color: #4ade80;
+  line-height: 1.15;
+}
+
+.pdv-consult-price-card > small,
+.pdv-consult-stock-card > small {
+  font-size: 0.68rem;
+  color: var(--gray);
+}
+
+.pdv-consult-stock-card > strong {
+  font-size: 1.45rem;
+  line-height: 1.15;
+}
+
+.pdv-consult-stock-card.is-ok {
+  border-color: rgba(34, 197, 94, 0.35);
+  background: rgba(34, 197, 94, 0.07);
+}
+
+.pdv-consult-stock-card.is-ok > strong {
+  color: #4ade80;
+}
+
+.pdv-consult-stock-card.is-low {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.1);
+}
+
+.pdv-consult-stock-card.is-low > strong {
+  color: #fbbf24;
+}
+
+.pdv-consult-stock-card.is-out {
+  border-color: rgba(239, 68, 68, 0.5);
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.pdv-consult-stock-card.is-out > strong {
+  color: #f87171;
+}
+
+.pdv-consult-stock-card.is-inactive {
+  border-color: rgba(148, 163, 184, 0.4);
+  background: rgba(148, 163, 184, 0.1);
+}
+
+.pdv-consult-stock-card.is-inactive > strong {
+  color: #cbd5e1;
+}
+
+.pdv-consult-codes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pdv-consult-codes > span,
+.pdv-consult-codes > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--gray-light, #e4e4e7);
+  font-size: 0.7rem;
+}
+
+.pdv-consult-codes > span strong,
+.pdv-consult-codes > button strong {
+  color: var(--gray);
+  font-weight: 600;
+}
+
+.pdv-consult-codes > button {
+  cursor: pointer;
+  font-family: inherit;
+  border-color: rgba(96, 165, 250, 0.35);
+  transition: all 0.14s ease;
+}
+
+.pdv-consult-codes > button:hover {
+  border-color: #60a5fa;
+  background: rgba(37, 99, 235, 0.18);
+  color: #fff;
+}
+
+.pdv-consult-cost-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.pdv-consult-cost-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 0.74rem;
+  color: var(--gray-light, #e4e4e7);
+}
+
+.pdv-consult-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pdv-consult-list {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.78rem;
+  color: var(--gray-light, #d4d4d8);
+  line-height: 1.4;
+}
+
 @media (max-width: 780px) {
   .pdv-preview-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pdv-consult-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pdv-consult-photo-box {
+    width: 100%;
+    height: 180px;
+  }
+
+  .pdv-consult-summary-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1026,5 +1447,13 @@
 @media (max-width: 600px) {
   .pdv-pay-methods {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pdv-consult-big-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pdv-mode-switch {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

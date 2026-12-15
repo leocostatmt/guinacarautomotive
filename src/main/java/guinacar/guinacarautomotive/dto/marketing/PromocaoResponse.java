@@ -13,6 +13,10 @@ public record PromocaoResponse(
         LocalDateTime dataInicio,
         LocalDateTime dataFim,
         boolean ativa,
+        boolean exclusivaClube,
+        String mensagemEmail,
+        LocalDateTime emailEnviadoEm,
+        Integer totalEmailsEnviados,
         String statusVigencia,
         LocalDateTime criadoEm,
         List<ProdutoResumoPromocao> produtos

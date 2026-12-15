@@ -214,6 +214,33 @@
   margin-top: 2px;
 }
 
+.product-card-promo-tag.is-clube {
+  background: linear-gradient(135deg, #b45309 0%, #f59e0b 100%);
+  color: #0b0b0c;
+  font-weight: 800;
+}
+
+.product-card-clube-teaser {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(245, 158, 11, 0.48);
+  background: rgba(245, 158, 11, 0.12);
+  color: #fde68a;
+  font-size: 0.68rem;
+  text-decoration: none;
+  transition: all 0.15s ease;
+}
+
+.product-card-clube-teaser:hover {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: #f59e0b;
+  color: #fff;
+}
+
 @media (max-width: 480px) {
   .product-card-body {
     padding: 14px;

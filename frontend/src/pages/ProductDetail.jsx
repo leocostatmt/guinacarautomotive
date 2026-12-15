@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, Link } from 'react-router-dom'
 import {
   FaShoppingCart,
   FaArrowLeft,
@@ -8,6 +8,7 @@ import {
   FaTag,
   FaTruck,
   FaStore,
+  FaCrown,
 } from 'react-icons/fa'
 import toast from 'react-hot-toast'
 import Breadcrumb from '../components/Breadcrumb'
@@ -180,8 +181,15 @@ export default function ProductDetail() {
             <div className="product-detail-top-meta">
               <span className="eyebrow mono">{product.manufacturer}</span>
               {hasPromo && (
-                <span className="product-detail-promo-badge mono">
-                  <FaTag /> {product.promoBadge || 'OFERTA'}
+                <span
+                  className="product-detail-promo-badge mono"
+                  style={
+                    product.promoClubeExclusiva
+                      ? { background: 'linear-gradient(135deg, #b45309 0%, #f59e0b 100%)', color: '#0b0b0c', fontWeight: 800 }
+                      : undefined
+                  }
+                >
+                  {product.promoClubeExclusiva ? <FaCrown /> : <FaTag />} {product.promoBadge || 'OFERTA'}
                 </span>
               )}
             </div>
@@ -203,9 +211,37 @@ export default function ProductDetail() {
               </div>
               {hasPromo && (
                 <span className="product-detail-savings">
-                  Você economiza <strong>{formatCurrency(promoSavings)}</strong> nesta oferta
+                  {product.promoClubeExclusiva ? 'Benefício Clube GuinaCar: você economiza ' : 'Você economiza '}
+                  <strong>{formatCurrency(promoSavings)}</strong> nesta oferta
                   {promoEndsLabel ? ` · Válida até ${promoEndsLabel}` : ''}
                 </span>
+              )}
+              {Number(product.clubePrice) > 0 && Number(product.clubePrice) < Number(product.price) && (
+                <Link
+                  to="/login"
+                  className="mono"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    marginTop: 8,
+                    padding: '8px 12px',
+                    borderRadius: 6,
+                    border: '1px solid rgba(245, 158, 11, 0.5)',
+                    background: 'rgba(245, 158, 11, 0.12)',
+                    color: '#fde68a',
+                    fontSize: '0.8rem',
+                    textDecoration: 'none',
+                  }}
+                >
+                  <FaCrown style={{ color: '#f59e0b' }} />
+                  <span>
+                    Preço <strong>Clube GuinaCar</strong>:{' '}
+                    <strong style={{ color: '#4ade80' }}>{formatCurrency(product.clubePrice)}</strong>
+                    {product.clubeDiscountPercent ? ` (-${product.clubeDiscountPercent}%)` : ''} ·{' '}
+                    <u>Entre ou cadastre-se grátis</u>
+                  </span>
+                </Link>
               )}
             </div>
 

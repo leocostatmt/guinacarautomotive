@@ -16,6 +16,7 @@ public record CupomResponse(
         LocalDateTime dataInicio,
         LocalDateTime dataFim,
         boolean ativo,
+        boolean exclusivoClube,
         String statusVigencia,
         LocalDateTime criadoEm
 ) {

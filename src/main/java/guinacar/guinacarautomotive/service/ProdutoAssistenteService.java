@@ -118,6 +118,8 @@ public class ProdutoAssistenteService {
     private final RestClient restClient;
     private final String geminiApiKey;
     private final String geminiModel;
+    private volatile List<String> modelosDescobertosCache = List.of();
+    private volatile long modelosDescobertosExpiraEm = 0L;
 
     public ProdutoAssistenteService(
             CategoriaRepository categoriaRepository,
@@ -324,22 +326,17 @@ public class ProdutoAssistenteService {
                 resumoVeiculos
         );
 
-        // Cadeia de modelos gratuitos (tenta o configurado e faz fallback automático p/ modelos rápidos caso haja 429/503/404)
-        List<String> modelosParaTentar = new ArrayList<>();
-        modelosParaTentar.add(geminiModel);
-        for (String alt : List.of("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash")) {
-            if (!modelosParaTentar.contains(alt)) {
-                modelosParaTentar.add(alt);
-            }
-        }
+        // Monta lista de modelos ativos: tenta o configurado + descoberta dinâmica via GET /v1beta/models da própria chave
+        List<String> modelosParaTentar = resolverModelosDisponiveis();
 
         Map<String, Object> parsed = null;
         boolean usouGoogleSearch = false;
         String modeloUsado = geminiModel;
-        Exception ultimoErro = null;
+        List<String> errosPorModelo = new ArrayList<>();
 
         for (String modeloAtual : modelosParaTentar) {
             String url = "https://generativelanguage.googleapis.com/v1beta/models/" + modeloAtual + ":generateContent";
+            boolean modeloNaoEncontrado = false;
 
             // 1ª tentativa no modelo: com Google Search Grounding (consulta SKU/OEM/EAN reais na web, ex: SK315S, 7894325010621)
             try {
@@ -360,15 +357,20 @@ public class ProdutoAssistenteService {
                     break;
                 }
             } catch (RestClientResponseException exHttp) {
-                ultimoErro = exHttp;
-                String bodyErr = exHttp.getResponseBodyAsString();
-                log.info("Gemini ({} + Google Search) retornou HTTP {}: {}", modeloAtual, exHttp.getStatusCode().value(), truncar(bodyErr, 220));
+                log.info("Gemini ({} + Google Search) retornou HTTP {}: {}", modeloAtual, exHttp.getStatusCode().value(), truncar(exHttp.getResponseBodyAsString(), 220));
                 if (isErroChaveInvalida(exHttp)) {
                     throw exHttp;
                 }
+                if (exHttp.getStatusCode().value() == 404) {
+                    modeloNaoEncontrado = true;
+                    errosPorModelo.add(modeloAtual + ": 404");
+                }
             } catch (Exception exBusca) {
-                ultimoErro = exBusca;
                 log.info("Gemini ({} + Google Search) falhou ({}), tentando modo JSON padrão.", modeloAtual, exBusca.getMessage());
+            }
+
+            if (modeloNaoEncontrado) {
+                continue;
             }
 
             // 2ª tentativa no modelo: modo JSON estruturado padrão
@@ -390,20 +392,20 @@ public class ProdutoAssistenteService {
                     break;
                 }
             } catch (RestClientResponseException exHttp) {
-                ultimoErro = exHttp;
+                errosPorModelo.add(modeloAtual + ": " + resumirErroSeguro(exHttp));
                 log.warn("Gemini ({} JSON) retornou HTTP {}: {}", modeloAtual, exHttp.getStatusCode().value(), truncar(exHttp.getResponseBodyAsString(), 220));
                 if (isErroChaveInvalida(exHttp)) {
                     throw exHttp;
                 }
             } catch (Exception exPadrao) {
-                ultimoErro = exPadrao;
+                errosPorModelo.add(modeloAtual + ": " + resumirErroSeguro(exPadrao));
                 log.warn("Gemini ({} JSON) falhou: {}", modeloAtual, exPadrao.getMessage());
             }
         }
 
         if (parsed == null) {
-            if (ultimoErro != null) {
-                throw new RuntimeException(resumirErroSeguro(ultimoErro), ultimoErro);
+            if (!errosPorModelo.isEmpty()) {
+                throw new RuntimeException(String.join(" | ", errosPorModelo));
             }
             return null;
         }
@@ -502,6 +504,93 @@ public class ProdutoAssistenteService {
                 specs,
                 compats
         );
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> resolverModelosDisponiveis() {
+        long agora = System.currentTimeMillis();
+        List<String> descobertos = modelosDescobertosCache;
+        if (descobertos.isEmpty() || agora > modelosDescobertosExpiraEm) {
+            try {
+                Map<String, Object> resp = restClient.get()
+                        .uri("https://generativelanguage.googleapis.com/v1beta/models")
+                        .header("x-goog-api-key", geminiApiKey)
+                        .retrieve()
+                        .body(new ParameterizedTypeReference<Map<String, Object>>() {});
+                if (resp != null && resp.get("models") instanceof List<?> rawList) {
+                    List<String> flashPreferidos = new ArrayList<>();
+                    List<String> outrosGemini = new ArrayList<>();
+                    for (Object o : rawList) {
+                        if (!(o instanceof Map<?, ?> m)) continue;
+                        String nomeCompleto = str(m.get("name")); // ex: "models/gemini-2.5-flash"
+                        if (isBlank(nomeCompleto)) continue;
+                        String id = nomeCompleto.startsWith("models/") ? nomeCompleto.substring(7) : nomeCompleto;
+                        String lower = id.toLowerCase(Locale.ROOT);
+                        if (!lower.startsWith("gemini-")) continue;
+                        if (lower.contains("embedding") || lower.contains("tts") || lower.contains("audio")
+                                || lower.contains("image") || lower.contains("vision") || lower.contains("robotics")
+                                || lower.contains("computer-use") || lower.contains("deep-research")) {
+                            continue;
+                        }
+                        Object methods = m.get("supportedGenerationMethods");
+                        boolean suportaGenerate = false;
+                        if (methods instanceof List<?> ml) {
+                            for (Object mt : ml) {
+                                if ("generateContent".equals(str(mt))) {
+                                    suportaGenerate = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (!suportaGenerate) continue;
+                        if (lower.contains("flash")) {
+                            flashPreferidos.add(id);
+                        } else {
+                            outrosGemini.add(id);
+                        }
+                    }
+                    // Ordena priorizando versões mais recentes de flash (ex: 3.x / 2.5-flash antes de lite/exp)
+                    flashPreferidos.sort((a, b) -> Integer.compare(pontuacaoModelo(b), pontuacaoModelo(a)));
+                    List<String> combinados = new ArrayList<>();
+                    combinados.addAll(flashPreferidos);
+                    combinados.addAll(outrosGemini);
+                    if (!combinados.isEmpty()) {
+                        descobertos = combinados.stream().limit(4).toList();
+                        modelosDescobertosCache = descobertos;
+                        modelosDescobertosExpiraEm = agora + 30L * 60L * 1000L;
+                        log.info("Modelos Gemini ativos descobertos para a chave configurada: {}", descobertos);
+                    }
+                }
+            } catch (Exception ex) {
+                log.warn("Não foi possível listar modelos ativos no Gemini API ({}), usando lista padrão.", resumirErroSeguro(ex));
+            }
+        }
+
+        LinkedHashSet<String> ordem = new LinkedHashSet<>();
+        if (!descobertos.isEmpty()) {
+            if (descobertos.contains(geminiModel)) {
+                ordem.add(geminiModel);
+            }
+            ordem.addAll(descobertos);
+        } else {
+            ordem.add(geminiModel);
+            ordem.add("gemini-2.5-flash");
+            ordem.add("gemini-2.5-flash-lite");
+            ordem.add("gemini-flash-latest");
+        }
+        return new ArrayList<>(ordem).subList(0, Math.min(4, ordem.size()));
+    }
+
+    private int pontuacaoModelo(String id) {
+        String l = id.toLowerCase(Locale.ROOT);
+        int score = 0;
+        if (l.contains("flash")) score += 50;
+        if (l.contains("2.5-flash") && !l.contains("lite") && !l.contains("preview") && !l.contains("exp")) score += 40;
+        if (l.contains("3-flash") || l.contains("3.0-flash") || l.contains("3.1-flash")) score += 38;
+        if (l.equals("gemini-flash-latest")) score += 35;
+        if (l.contains("flash-lite")) score += 30;
+        if (l.contains("preview") || l.contains("exp")) score -= 10;
+        return score;
     }
 
     @SuppressWarnings("unchecked")

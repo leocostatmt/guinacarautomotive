@@ -571,20 +571,20 @@
 .admin-modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.76);
+  background: rgba(0, 0, 0, 0.78);
   backdrop-filter: blur(4px);
   z-index: 250;
   display: grid;
   place-items: center;
-  padding: 20px;
+  padding: 12px;
   overflow-y: auto;
 }
 
 .admin-modal {
   width: 100%;
-  max-width: 660px;
-  padding: 28px;
-  max-height: 90vh;
+  max-width: 720px;
+  padding: 24px 26px;
+  max-height: 94vh;
   overflow-y: auto;
 }
 
@@ -656,11 +656,59 @@
 
 /* ---- Modal de Produto com Abas, Upload e Aplicações ---- */
 .admin-modal-lg {
-  max-width: 780px;
+  width: min(95vw, 920px);
+  max-width: 920px;
 }
 
 .admin-modal-xl {
-  max-width: 880px;
+  width: min(96vw, 1180px);
+  max-width: 1180px;
+  max-height: 94vh;
+  padding: 22px 26px;
+}
+
+.admin-modal-wide {
+  width: min(97vw, 1520px);
+  max-width: 1520px;
+  max-height: 94vh;
+  padding: 20px 24px;
+}
+
+.nfe-table-wrap {
+  max-height: 58vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.nfe-table-wrap .admin-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--surface);
+  box-shadow: 0 1px 0 var(--line);
+}
+
+@media (max-width: 1366px) {
+  .admin-modal-backdrop {
+    padding: 8px;
+  }
+
+  .admin-modal-xl {
+    width: 97vw;
+    max-height: 96vh;
+    padding: 18px 20px;
+  }
+
+  .admin-modal-wide {
+    width: 98vw;
+    max-height: 96vh;
+    padding: 16px 18px;
+  }
+
+  .nfe-table-wrap {
+    max-height: 60vh;
+  }
 }
 
 .product-modal-tabs {

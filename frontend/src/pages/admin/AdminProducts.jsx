@@ -47,6 +47,35 @@ const YEAR_OPTIONS = Array.from(
 )
 
 const MARGIN_PRESETS = [30, 40, 50, 60, 80, 100]
+const PACK_UNITS = new Set(['CX', 'CXA', 'FD', 'PCT', 'EMB', 'KIT', 'JG', 'DP', 'DZ', 'SC', 'RL', 'BOX', 'PAR', 'CT', 'BD', 'GL'])
+const PACK_FACTOR_PRESETS = [2, 4, 6, 12, 24]
+
+function detectPackFromNfeItem(nameRaw, unitRaw) {
+  const unit = String(unitRaw || 'UN').trim().toUpperCase()
+  const name = String(nameRaw || '').toUpperCase()
+  const isPackUnit = PACK_UNITS.has(unit)
+
+  // Tenta detectar quantidade na descrição (ex: "CX C/ 12", "C/12", "12X1L", "CAIXA 24", "12 UN")
+  const patterns = [
+    /(?:CX|CAIXA|FD|FARDO|PCT|PACOTE|EMB|KIT|DP|DISPLAY)\s*(?:C\/|COM|DE)?\s*(\d{1,3})\b/,
+    /\bC\/\s*(\d{1,3})\b/,
+    /\b(\d{1,3})\s*[X×]\s*\d+(?:[.,]\d+)?\s*(?:L|LT|ML|G|KG|UN)\b/,
+    /\b(\d{1,3})\s*(?:UN|UNID|UNIDADES|PCS|PECAS|FRASCOS|LITROS)\b/,
+  ]
+  for (const regex of patterns) {
+    const m = name.match(regex)
+    if (m && m[1]) {
+      const n = Number(m[1])
+      if (Number.isFinite(n) && n >= 2 && n <= 500) {
+        return { isPackUnit: true, suggestedFactor: n }
+      }
+    }
+  }
+  if (unit === 'DZ') return { isPackUnit: true, suggestedFactor: 12 }
+  if (unit === 'PAR') return { isPackUnit: true, suggestedFactor: 2 }
+  if (isPackUnit) return { isPackUnit: true, suggestedFactor: 12 }
+  return { isPackUnit: false, suggestedFactor: 12 }
+}
 
 function round2(val) {
   return Math.round((Number(val) + Number.EPSILON) * 100) / 100
@@ -699,10 +728,11 @@ export default function AdminProducts() {
     }
   }
 
-  const handleAiAutofill = async () => {
+  const handleAiAutofill = async (rawMode = 'ALL') => {
+    const mode = typeof rawMode === 'string' ? rawMode : 'ALL'
     const termo = aiQuery.trim() || form.name.trim() || form.sku.trim() || form.codigoBarras.trim()
     if (!termo) {
-      toast.error('Digite o nome da peça, código OEM ou código de barras para preencher com IA.')
+      toast.error('Digite o nome da peça, código OEM/SKU ou código de barras para preencher com IA.')
       return
     }
     setAiLoading(true)
@@ -720,41 +750,64 @@ export default function AdminProducts() {
         },
       })
 
+      let specsAdded = 0
+      let compatsAdded = 0
+
       setForm((prev) => {
         // Mescla specs sugeridas sem apagar as já preenchidas manualmente
         const existingSpecs = (prev.specs || []).filter((s) => s.label.trim() && s.value.trim())
         const existingLabels = new Set(existingSpecs.map((s) => s.label.trim().toLowerCase()))
         const mergedSpecs = [...existingSpecs]
-        ;(sug.specs || []).forEach((s) => {
-          if (s.label && s.value && !existingLabels.has(s.label.trim().toLowerCase())) {
-            mergedSpecs.push({ label: s.label, value: s.value })
-            existingLabels.add(s.label.trim().toLowerCase())
-          }
-        })
+        if (mode === 'ALL' || mode === 'SPECS') {
+          ;(sug.specs || []).forEach((s) => {
+            if (s.label && s.value && !existingLabels.has(s.label.trim().toLowerCase())) {
+              mergedSpecs.push({ label: s.label, value: s.value })
+              existingLabels.add(s.label.trim().toLowerCase())
+              specsAdded++
+            }
+          })
+        }
 
         // Mescla compatibilidades sugeridas sem duplicar
         const existingComps = [...(prev.compatibilidades || [])]
-        ;(sug.compatibilidades || []).forEach((c) => {
-          if (!c.modeloId) return
-          const dup = existingComps.some(
-            (ec) =>
-              Number(ec.modeloId) === Number(c.modeloId) &&
-              Number(ec.anoInicio) === Number(c.anoInicio) &&
-              String(ec.anoFim || '') === String(c.anoFim || '')
-          )
-          if (!dup) {
-            existingComps.push({
-              modeloId: c.modeloId,
-              montadora: c.montadora,
-              modelo: c.modelo,
-              anoInicio: c.anoInicio,
-              anoFim: c.anoFim,
-              motorizacao: c.motorizacao || '',
-              versao: c.versao || '',
-              observacoesTecnicas: c.observacoesTecnicas || '',
-            })
+        if (mode === 'ALL' || mode === 'APLICACOES') {
+          ;(sug.compatibilidades || []).forEach((c) => {
+            if (!c.modeloId) return
+            const dup = existingComps.some(
+              (ec) =>
+                Number(ec.modeloId) === Number(c.modeloId) &&
+                Number(ec.anoInicio) === Number(c.anoInicio) &&
+                String(ec.anoFim || '') === String(c.anoFim || '') &&
+                String(ec.motorizacao || '').trim().toLowerCase() === String(c.motorizacao || '').trim().toLowerCase()
+            )
+            if (!dup) {
+              existingComps.push({
+                modeloId: c.modeloId,
+                montadora: c.montadora,
+                modelo: c.modelo,
+                anoInicio: c.anoInicio,
+                anoFim: c.anoFim,
+                motorizacao: c.motorizacao || '',
+                versao: c.versao || '',
+                observacoesTecnicas: c.observacoesTecnicas || '',
+              })
+              compatsAdded++
+            }
+          })
+        }
+
+        if (mode === 'SPECS') {
+          return {
+            ...prev,
+            specs: mergedSpecs.length > 0 ? mergedSpecs : [{ label: '', value: '' }],
           }
-        })
+        }
+        if (mode === 'APLICACOES') {
+          return {
+            ...prev,
+            compatibilidades: existingComps,
+          }
+        }
 
         return {
           ...prev,
@@ -777,12 +830,31 @@ export default function AdminProducts() {
         }
       })
 
+      if (compatsAdded > 0) {
+        loadAuxData()
+      }
+
       setAiNotice({ fonte: sug.fonte, modeloIa: sug.modeloIa, aviso: sug.aviso })
-      toast.success(
-        sug.fonte === 'GEMINI_AI'
-          ? `Campos preenchidos com ${sug.modeloIa}! Revise antes de salvar.`
-          : 'Campos preenchidos com o Motor Inteligente Local! Revise antes de salvar.'
-      )
+      const origemLabel = sug.fonte === 'GEMINI_AI' ? sug.modeloIa : 'Motor Local'
+      if (mode === 'SPECS') {
+        toast.success(
+          specsAdded > 0
+            ? `${specsAdded} especificação(ões) técnica(s) preenchida(s) via ${origemLabel}!`
+            : `Nenhuma especificação nova adicionada (${origemLabel}).`
+        )
+      } else if (mode === 'APLICACOES') {
+        toast.success(
+          compatsAdded > 0
+            ? `${compatsAdded} aplicação(ões) de veículos preenchida(s) via ${origemLabel}!`
+            : `Nenhuma aplicação específica identificada com segurança (${origemLabel}). Informe o código OEM ou modelo no nome da peça.`
+        )
+      } else {
+        const resumoExtra = []
+        if (specsAdded > 0) resumoExtra.push(`${specsAdded} spec(s)`)
+        if (compatsAdded > 0) resumoExtra.push(`${compatsAdded} aplicação(ões)`)
+        const extraTxt = resumoExtra.length > 0 ? ` (+${resumoExtra.join(' e ')})` : ''
+        toast.success(`Preenchido com ${origemLabel}${extraTxt}! Revise antes de salvar.`)
+      }
     } catch (err) {
       toast.error(err.message || 'Erro ao executar preenchimento inteligente')
     } finally {
@@ -807,18 +879,42 @@ export default function AdminProducts() {
         markup: Number(nfeMarkup) || 60,
       })
       setNfePreview(data)
+      const defaultMarkupVal = Number(nfeMarkup)
+      const defaultMarkupStr = Number.isFinite(defaultMarkupVal) && defaultMarkupVal >= 0
+        ? formatCleanPercent(defaultMarkupVal)
+        : '60'
       setNfeItems(
-        (data.itens || []).map((it) => ({
-          ...it,
-          selecionado: true,
-          acao: it.acaoSugerida,
-          cfop: it.cfopSaidaSugerido || '5102',
-          csosn: it.csosnSugerido || '102',
-          localizacaoEstoque: '',
-          quantidadeEntrada: it.quantidadeComprada || 1,
-          precoVenda: it.precoVendaSugerido != null ? Number(it.precoVendaSugerido).toFixed(2) : '',
-          atualizarDadosFiscaisECusto: true,
-        }))
+        (data.itens || []).map((it) => {
+          const unidadeXml = (it.unidadeComercial || 'UN').toUpperCase()
+          const quantidadeXml = Math.max(1, Number(it.quantidadeComprada) || 1)
+          const precoCustoXml = it.precoCusto != null ? round2(it.precoCusto) : 0
+          const precoVendaInicial = it.precoVendaSugerido != null ? round2(it.precoVendaSugerido).toFixed(2) : ''
+          const markupInicial =
+            it.acaoSugerida === 'ATUALIZAR_ESTOQUE'
+              ? calcMarkupFromCostAndPrice(precoCustoXml, precoVendaInicial) || defaultMarkupStr
+              : defaultMarkupStr
+          const packInfo = detectPackFromNfeItem(it.name, unidadeXml)
+          return {
+            ...it,
+            selecionado: true,
+            acao: it.acaoSugerida,
+            cfop: it.cfopSaidaSugerido || '5102',
+            csosn: it.csosnSugerido || '102',
+            localizacaoEstoque: '',
+            unidadeXml,
+            quantidadeXml,
+            precoCustoXml,
+            isPackDetected: packInfo.isPackUnit,
+            venderPorUnidade: false,
+            unidadesPorEmbalagem: packInfo.suggestedFactor,
+            unidadeComercial: unidadeXml,
+            quantidadeEntrada: quantidadeXml,
+            precoCusto: precoCustoXml,
+            markupPercent: markupInicial,
+            precoVenda: precoVendaInicial,
+            atualizarDadosFiscaisECusto: true,
+          }
+        })
       )
       toast.success(`NF-e Nº ${data.numeroNota || '—'} lida com ${data.itens?.length || 0} item(ns)!`)
     } catch (err) {
@@ -828,20 +924,153 @@ export default function AdminProducts() {
     }
   }
 
-  const applyMarkupToAllNewNfeItems = (pct) => {
-    setNfeMarkup(String(pct))
-    const fator = 1 + Number(pct) / 100
+  const recalcNfeItemBySaleMode = (item, venderPorUnidade, unidadesPorEmbalagemRaw) => {
+    const fator = Math.max(1, Math.round(Number(unidadesPorEmbalagemRaw) || 1))
+    const itemMarkupRaw = item.markupPercent !== '' && item.markupPercent != null ? Number(item.markupPercent) : Number(nfeMarkup)
+    const markupPct = Number.isFinite(itemMarkupRaw) && itemMarkupRaw >= 0 ? itemMarkupRaw : 60
+    const fatorMarkup = 1 + markupPct / 100
+
+    if (venderPorUnidade) {
+      const novaQtd = item.quantidadeXml * fator
+      const novoCusto = item.precoCustoXml > 0 ? round2(item.precoCustoXml / fator) : 0
+      const novaVenda =
+        item.acao === 'CRIAR_NOVO' && novoCusto > 0
+          ? round2(novoCusto * fatorMarkup).toFixed(2)
+          : item.precoVenda
+      const novoMarkup =
+        item.acao === 'ATUALIZAR_ESTOQUE' && novoCusto > 0 && Number(novaVenda) > 0
+          ? calcMarkupFromCostAndPrice(novoCusto, novaVenda)
+          : formatCleanPercent(markupPct)
+      return {
+        ...item,
+        venderPorUnidade: true,
+        unidadesPorEmbalagem: fator,
+        unidadeComercial: 'UN',
+        quantidadeEntrada: novaQtd,
+        precoCusto: novoCusto,
+        markupPercent: novoMarkup,
+        precoVenda: novaVenda,
+      }
+    }
+
+    const custoOrig = round2(item.precoCustoXml)
+    const vendaOrig =
+      item.acao === 'CRIAR_NOVO' && custoOrig > 0
+        ? round2(custoOrig * fatorMarkup).toFixed(2)
+        : item.precoVenda
+    const markupOrig =
+      item.acao === 'ATUALIZAR_ESTOQUE' && custoOrig > 0 && Number(vendaOrig) > 0
+        ? calcMarkupFromCostAndPrice(custoOrig, vendaOrig)
+        : formatCleanPercent(markupPct)
+    return {
+      ...item,
+      venderPorUnidade: false,
+      unidadesPorEmbalagem: fator,
+      unidadeComercial: item.unidadeXml,
+      quantidadeEntrada: item.quantidadeXml,
+      precoCusto: custoOrig,
+      markupPercent: markupOrig,
+      precoVenda: vendaOrig,
+    }
+  }
+
+  const toggleNfeItemUnitSale = (idx, venderPorUnidade) => {
     setNfeItems((prev) =>
-      prev.map((it) => {
-        if (it.acao !== 'CRIAR_NOVO') return it
+      prev.map((it, i) =>
+        i === idx
+          ? recalcNfeItemBySaleMode(it, venderPorUnidade, it.unidadesPorEmbalagem || 12)
+          : it
+      )
+    )
+  }
+
+  const changeNfeItemPackFactor = (idx, rawFactor) => {
+    if (rawFactor === '') {
+      updateNfeItem(idx, { unidadesPorEmbalagem: '' })
+      return
+    }
+    const fator = Math.max(1, Math.min(9999, Math.round(Number(rawFactor) || 1)))
+    setNfeItems((prev) =>
+      prev.map((it, i) =>
+        i === idx ? recalcNfeItemBySaleMode(it, true, fator) : it
+      )
+    )
+  }
+
+  const handleNfeItemMarkupChange = (idx, rawVal) => {
+    const clean = sanitizeMaxTwoDecimals(rawVal)
+    setNfeItems((prev) =>
+      prev.map((it, i) => {
+        if (i !== idx) return it
         const custo = Number(it.precoCusto) || 0
+        const pct = Number(clean)
+        const nextPrice =
+          clean !== '' && Number.isFinite(pct) && pct >= 0 && custo > 0
+            ? round2(custo * (1 + pct / 100)).toFixed(2)
+            : it.precoVenda
         return {
           ...it,
-          precoVenda: custo > 0 ? (custo * fator).toFixed(2) : it.precoVenda,
+          markupPercent: clean,
+          precoVenda: nextPrice,
         }
       })
     )
-    toast.success(`Markup de +${pct}% aplicado aos produtos novos!`)
+  }
+
+  const handleNfeItemPriceChange = (idx, rawVal) => {
+    const clean = sanitizeMaxTwoDecimals(rawVal)
+    setNfeItems((prev) =>
+      prev.map((it, i) => {
+        if (i !== idx) return it
+        const custo = Number(it.precoCusto) || 0
+        const venda = Number(clean)
+        const nextMarkup =
+          custo > 0 && Number.isFinite(venda) && venda > 0
+            ? calcMarkupFromCostAndPrice(custo, venda)
+            : ''
+        return {
+          ...it,
+          precoVenda: clean,
+          markupPercent: nextMarkup,
+        }
+      })
+    )
+  }
+
+  const convertAllDetectedPacksToUnit = (toUnit) => {
+    setNfeItems((prev) =>
+      prev.map((it) => {
+        if (!it.isPackDetected && it.unidadeXml === 'UN') return it
+        return recalcNfeItemBySaleMode(it, toUnit, it.unidadesPorEmbalagem || 12)
+      })
+    )
+    toast.success(
+      toUnit
+        ? 'Embalagens convertidas para venda por Unidade (UN)! Confira a quantidade por caixa de cada item.'
+        : 'Itens restaurados para a embalagem original da NF-e.'
+    )
+  }
+
+  const applyMarkupToAllNfeItems = (pctRaw) => {
+    const pct = Number(pctRaw)
+    if (!Number.isFinite(pct) || pct < 0 || pct > 10000) {
+      toast.error('Informe um percentual de markup válido (ex: 60).')
+      return
+    }
+    const cleanPct = formatCleanPercent(pct)
+    setNfeMarkup(cleanPct)
+    const fator = 1 + pct / 100
+    setNfeItems((prev) =>
+      prev.map((it) => {
+        const custo = Number(it.precoCusto) || 0
+        return {
+          ...it,
+          markupPercent: cleanPct,
+          precoVenda: custo > 0 ? round2(custo * fator).toFixed(2) : it.precoVenda,
+        }
+      })
+    )
+    toast.success(`Markup de +${cleanPct}% aplicado em todos os ${nfeItems.length} produto(s) da NF-e!`)
   }
 
   const updateNfeItem = (idx, patch) => {
@@ -1227,7 +1456,7 @@ export default function AdminProducts() {
                   className="btn btn-primary"
                   style={{ background: '#2563eb', borderColor: '#3b82f6', padding: '8px 16px', fontSize: '0.8rem' }}
                   disabled={aiLoading}
-                  onClick={handleAiAutofill}
+                  onClick={() => handleAiAutofill('ALL')}
                 >
                   <FaMagic /> {aiLoading ? 'Analisando peça...' : 'Preencher com IA'}
                 </button>
@@ -1902,6 +2131,38 @@ export default function AdminProducts() {
               {/* ABA 3: ESPECIFICAÇÕES TÉCNICAS */}
               {activeTab === 'SPECS' && (
                 <div className="product-tab-section">
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      flexWrap: 'wrap',
+                      padding: '10px 12px',
+                      borderRadius: 8,
+                      border: '1px solid rgba(59, 130, 246, 0.35)',
+                      background: 'rgba(37, 99, 235, 0.08)',
+                    }}
+                  >
+                    <span style={{ fontSize: '0.78rem', color: '#dbeafe' }}>
+                      Peça mecânica (motor, suspensão, freios, transmissão...)? A IA gera as especificações técnicas automaticamente usando o nome/SKU.
+                    </span>
+                    <button
+                      type="button"
+                      className="admin-icon-btn"
+                      disabled={aiLoading}
+                      onClick={() => handleAiAutofill('SPECS')}
+                      style={{
+                        borderColor: '#3b82f6',
+                        background: 'rgba(37, 99, 235, 0.22)',
+                        color: '#dbeafe',
+                        fontWeight: 600,
+                      }}
+                    >
+                      <FaMagic /> {aiLoading ? 'Gerando...' : 'Gerar Specs com IA'}
+                    </button>
+                  </div>
+
                   <div className="quick-specs-bar">
                     <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)' }}>
                       ATALHOS RÁPIDOS:
@@ -1961,6 +2222,38 @@ export default function AdminProducts() {
               {/* ABA 4: APLICAÇÕES COMPLETAS DE VEÍCULOS */}
               {activeTab === 'APLICACOES' && (
                 <div className="product-tab-section">
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      flexWrap: 'wrap',
+                      padding: '10px 12px',
+                      borderRadius: 8,
+                      border: '1px solid rgba(59, 130, 246, 0.35)',
+                      background: 'rgba(37, 99, 235, 0.08)',
+                    }}
+                  >
+                    <span style={{ fontSize: '0.78rem', color: '#dbeafe' }}>
+                      Preencha automaticamente os veículos, anos e motorizações compatíveis com esta peça mecânica (ex.: código OEM, fabricante e nome).
+                    </span>
+                    <button
+                      type="button"
+                      className="admin-icon-btn"
+                      disabled={aiLoading}
+                      onClick={() => handleAiAutofill('APLICACOES')}
+                      style={{
+                        borderColor: '#3b82f6',
+                        background: 'rgba(37, 99, 235, 0.22)',
+                        color: '#dbeafe',
+                        fontWeight: 600,
+                      }}
+                    >
+                      <FaMagic /> {aiLoading ? 'Buscando aplicações...' : 'Preencher Aplicações com IA'}
+                    </button>
+                  </div>
+
                   <div className="application-builder">
                     <div className="admin-form-grid">
                       {/* 1. Montadora */}
@@ -2331,8 +2624,7 @@ export default function AdminProducts() {
       {nfeModalOpen && (
         <div className="admin-modal-backdrop" onClick={() => setNfeModalOpen(false)}>
           <div
-            className="admin-modal admin-modal-xl panel"
-            style={{ maxWidth: 1120 }}
+            className="admin-modal admin-modal-wide panel"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="admin-modal-head">
@@ -2482,13 +2774,46 @@ export default function AdminProducts() {
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)' }}>Aplicar Markup (novos):</span>
-                    {[40, 60, 80, 100].map((pct) => (
+                    <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)' }}>Markup p/ todos (%):</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="10000"
+                      step="1"
+                      className="mono"
+                      value={nfeMarkup}
+                      onChange={(e) => setNfeMarkup(sanitizeMaxTwoDecimals(e.target.value))}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          applyMarkupToAllNfeItems(nfeMarkup)
+                        }
+                      }}
+                      style={{
+                        width: 66,
+                        background: 'var(--bg)',
+                        border: '1px solid var(--line)',
+                        color: '#fff',
+                        borderRadius: 4,
+                        padding: '4px 6px',
+                        fontSize: '0.75rem',
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="admin-icon-btn"
+                      style={{ borderColor: 'rgba(34, 197, 94, 0.55)', color: '#4ade80' }}
+                      onClick={() => applyMarkupToAllNfeItems(nfeMarkup)}
+                    >
+                      Aplicar a todos
+                    </button>
+                    {[30, 40, 50, 60, 80, 100].map((pct) => (
                       <button
                         key={pct}
                         type="button"
                         className="admin-icon-btn"
-                        onClick={() => applyMarkupToAllNewNfeItems(pct)}
+                        onClick={() => applyMarkupToAllNfeItems(pct)}
+                        title={`Aplicar +${pct}% de markup em todos os produtos da nota`}
                       >
                         +{pct}%
                       </button>
@@ -2496,8 +2821,50 @@ export default function AdminProducts() {
                   </div>
                 </div>
 
+                {/* Aviso inteligente quando há itens em embalagem fechada (CX, FD, PCT...) */}
+                {nfeItems.some((it) => it.isPackDetected || it.unidadeXml !== 'UN') && (
+                  <div
+                    style={{
+                      padding: '10px 14px',
+                      borderRadius: 8,
+                      border: '1px solid rgba(245, 158, 11, 0.4)',
+                      background: 'rgba(245, 158, 11, 0.08)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div style={{ fontSize: '0.8rem', color: '#fde68a', lineHeight: 1.4 }}>
+                      <strong>Embalagens fechadas detectadas na NF-e:</strong> itens comprados em caixa/fardo/pacote podem ser
+                      desmembrados para <strong>venda por unidade (UN)</strong> — o sistema multiplica o estoque e divide o custo
+                      automaticamente.
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                      <button
+                        type="button"
+                        className="admin-icon-btn"
+                        style={{ borderColor: 'rgba(245, 158, 11, 0.6)', color: '#fde68a' }}
+                        onClick={() => convertAllDetectedPacksToUnit(true)}
+                      >
+                        Converter Embalagens p/ Unidade (UN)
+                      </button>
+                      {nfeItems.some((it) => it.venderPorUnidade) && (
+                        <button
+                          type="button"
+                          className="admin-icon-btn"
+                          onClick={() => convertAllDetectedPacksToUnit(false)}
+                        >
+                          Restaurar NF-e
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {/* Tabela Editável dos Itens da NF-e */}
-                <div className="admin-table-wrap" style={{ maxHeight: '46vh', overflowY: 'auto' }}>
+                <div className="admin-table-wrap nfe-table-wrap">
                   <table className="admin-table">
                     <thead>
                       <tr>
@@ -2514,9 +2881,11 @@ export default function AdminProducts() {
                         <th>Ação</th>
                         <th>Produto / SKU / EAN</th>
                         <th>Categoria</th>
-                        <th>Fiscal (NCM / CEST / CFOP / CSOSN)</th>
-                        <th>Qtd</th>
-                        <th>Custo (XML)</th>
+                        <th>Fiscal (NCM / CEST / CFOP)</th>
+                        <th>Forma de Venda</th>
+                        <th>Qtd Entrada</th>
+                        <th>Custo Unit.</th>
+                        <th>Markup (%)</th>
                         <th>Preço Venda (R$)</th>
                       </tr>
                     </thead>
@@ -2542,7 +2911,7 @@ export default function AdminProducts() {
                               <span className="admin-badge admin-badge-green">NOVO</span>
                             )}
                           </td>
-                          <td style={{ minWidth: 230 }}>
+                          <td style={{ minWidth: 210 }}>
                             <input
                               value={it.name}
                               onChange={(e) => updateNfeItem(idx, { name: e.target.value })}
@@ -2584,8 +2953,112 @@ export default function AdminProducts() {
                           <td className="mono" style={{ fontSize: '0.7rem', whiteSpace: 'nowrap' }}>
                             <div>NCM: <strong>{it.ncm || '—'}</strong>{it.cest ? ` · CEST: ${it.cest}` : ''}</div>
                             <span className="admin-subtext">
-                              CFOP {it.cfop} · CSOSN {it.csosn} · Orig {it.origem} · {it.unidadeComercial}
+                              CFOP {it.cfop} · CSOSN {it.csosn} · Orig {it.origem} · <strong>{it.unidadeComercial}</strong>
                             </span>
+                          </td>
+                          <td style={{ minWidth: 190 }}>
+                            <div style={{ display: 'flex', gap: 4, marginBottom: it.venderPorUnidade ? 6 : 0 }}>
+                              <button
+                                type="button"
+                                className="admin-icon-btn"
+                                onClick={() => toggleNfeItemUnitSale(idx, false)}
+                                title={`Manter exatamente como veio na NF-e (${it.unidadeXml})`}
+                                style={{
+                                  padding: '4px 7px',
+                                  fontSize: '0.7rem',
+                                  borderColor: !it.venderPorUnidade ? 'rgba(96, 165, 250, 0.7)' : 'var(--line)',
+                                  background: !it.venderPorUnidade ? 'rgba(37, 99, 235, 0.22)' : 'transparent',
+                                  color: !it.venderPorUnidade ? '#93c5fd' : 'var(--gray)',
+                                  fontWeight: !it.venderPorUnidade ? 700 : 400,
+                                }}
+                              >
+                                NF-e ({it.unidadeXml})
+                              </button>
+                              <button
+                                type="button"
+                                className="admin-icon-btn"
+                                onClick={() => toggleNfeItemUnitSale(idx, true)}
+                                title="Desmembrar embalagem para vender por unidade (UN)"
+                                style={{
+                                  padding: '4px 7px',
+                                  fontSize: '0.7rem',
+                                  borderColor: it.venderPorUnidade
+                                    ? 'rgba(34, 197, 94, 0.75)'
+                                    : it.isPackDetected
+                                      ? 'rgba(245, 158, 11, 0.55)'
+                                      : 'var(--line)',
+                                  background: it.venderPorUnidade
+                                    ? 'rgba(34, 197, 94, 0.18)'
+                                    : it.isPackDetected
+                                      ? 'rgba(245, 158, 11, 0.10)'
+                                      : 'transparent',
+                                  color: it.venderPorUnidade
+                                    ? '#4ade80'
+                                    : it.isPackDetected
+                                      ? '#fde68a'
+                                      : 'var(--gray)',
+                                  fontWeight: it.venderPorUnidade ? 700 : 500,
+                                }}
+                              >
+                                Por Unidade
+                              </button>
+                            </div>
+
+                            {it.venderPorUnidade && (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.7rem' }} className="mono">
+                                  <span style={{ color: 'var(--gray)' }}>1 {it.unidadeXml} =</span>
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    max="9999"
+                                    value={it.unidadesPorEmbalagem}
+                                    onChange={(e) => changeNfeItemPackFactor(idx, e.target.value)}
+                                    onBlur={() => {
+                                      if (!it.unidadesPorEmbalagem || Number(it.unidadesPorEmbalagem) < 1) {
+                                        changeNfeItemPackFactor(idx, 1)
+                                      }
+                                    }}
+                                    style={{
+                                      width: 52,
+                                      background: 'var(--bg)',
+                                      border: '1px solid rgba(34, 197, 94, 0.5)',
+                                      color: '#4ade80',
+                                      fontWeight: 700,
+                                      borderRadius: 4,
+                                      padding: '2px 5px',
+                                      fontSize: '0.74rem',
+                                    }}
+                                  />
+                                  <span style={{ color: '#4ade80' }}>UN</span>
+                                </div>
+                                <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap' }}>
+                                  {PACK_FACTOR_PRESETS.map((f) => (
+                                    <button
+                                      key={f}
+                                      type="button"
+                                      className="mono"
+                                      onClick={() => changeNfeItemPackFactor(idx, f)}
+                                      style={{
+                                        padding: '1px 5px',
+                                        fontSize: '0.65rem',
+                                        borderRadius: 4,
+                                        cursor: 'pointer',
+                                        border: Number(it.unidadesPorEmbalagem) === f
+                                          ? '1px solid #4ade80'
+                                          : '1px solid var(--line)',
+                                        background: Number(it.unidadesPorEmbalagem) === f
+                                          ? 'rgba(34, 197, 94, 0.2)'
+                                          : 'var(--bg)',
+                                        color: Number(it.unidadesPorEmbalagem) === f ? '#4ade80' : 'var(--gray)',
+                                      }}
+                                    >
+                                      {f}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
                           </td>
                           <td>
                             <input
@@ -2595,43 +3068,117 @@ export default function AdminProducts() {
                               value={it.quantidadeEntrada}
                               onChange={(e) => updateNfeItem(idx, { quantidadeEntrada: Number(e.target.value) })}
                               style={{
-                                width: 62,
+                                width: 64,
                                 background: 'var(--bg)',
-                                border: '1px solid var(--line)',
-                                color: '#fff',
+                                border: it.venderPorUnidade ? '1px solid rgba(34, 197, 94, 0.45)' : '1px solid var(--line)',
+                                color: it.venderPorUnidade ? '#4ade80' : '#fff',
+                                fontWeight: it.venderPorUnidade ? 700 : 400,
                                 borderRadius: 4,
                                 padding: '5px 6px',
                                 fontSize: '0.78rem',
                               }}
                             />
+                            <div className="mono" style={{ fontSize: '0.66rem', color: 'var(--gray)', marginTop: 2, whiteSpace: 'nowrap' }}>
+                              {it.venderPorUnidade
+                                ? `${it.quantidadeXml} ${it.unidadeXml} × ${it.unidadesPorEmbalagem || 1} UN`
+                                : it.unidadeComercial}
+                            </div>
                           </td>
                           <td className="mono" style={{ whiteSpace: 'nowrap' }}>
-                            {formatCurrency(Number(it.precoCusto || 0))}
+                            <div style={{ color: it.venderPorUnidade ? '#4ade80' : '#fff', fontWeight: it.venderPorUnidade ? 700 : 400 }}>
+                              {formatCurrency(Number(it.precoCusto || 0))}
+                              <span style={{ fontSize: '0.68rem', color: 'var(--gray)' }}> /{it.unidadeComercial}</span>
+                            </div>
+                            {it.venderPorUnidade && (
+                              <div style={{ fontSize: '0.66rem', color: 'var(--gray)' }}>
+                                XML: {formatCurrency(Number(it.precoCustoXml || 0))}/{it.unidadeXml}
+                              </div>
+                            )}
                           </td>
-                          <td>
-                            {it.acao === 'ATUALIZAR_ESTOQUE' ? (
-                              <span className="mono" style={{ color: '#4ade80' }}>
-                                {formatCurrency(Number(it.precoVenda || 0))}
-                              </span>
-                            ) : (
+                          <td style={{ minWidth: 120 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                               <input
                                 type="number"
                                 step="0.01"
-                                min="0.01"
+                                min="0"
+                                max="10000"
                                 className="mono"
-                                value={it.precoVenda}
-                                onChange={(e) => updateNfeItem(idx, { precoVenda: e.target.value })}
+                                value={it.markupPercent ?? ''}
+                                onChange={(e) => handleNfeItemMarkupChange(idx, e.target.value)}
+                                onBlur={() => {
+                                  if (it.markupPercent !== '' && Number.isFinite(Number(it.markupPercent))) {
+                                    updateNfeItem(idx, { markupPercent: formatCleanPercent(it.markupPercent) })
+                                  }
+                                }}
+                                placeholder="60"
+                                title="Markup individual sobre o custo unitário deste item (%)"
                                 style={{
-                                  width: 92,
+                                  width: 66,
                                   background: 'var(--bg)',
-                                  border: '1px solid rgba(34, 197, 94, 0.45)',
-                                  color: '#4ade80',
-                                  fontWeight: 700,
+                                  border: '1px solid var(--line)',
+                                  color: '#fde68a',
+                                  fontWeight: 600,
                                   borderRadius: 4,
-                                  padding: '5px 7px',
-                                  fontSize: '0.8rem',
+                                  padding: '5px 6px',
+                                  fontSize: '0.78rem',
                                 }}
                               />
+                              <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)' }}>%</span>
+                            </div>
+                            <div style={{ display: 'flex', gap: 3, marginTop: 4, flexWrap: 'wrap' }}>
+                              {[40, 60, 80, 100].map((pct) => (
+                                <button
+                                  key={pct}
+                                  type="button"
+                                  className="mono"
+                                  onClick={() => handleNfeItemMarkupChange(idx, String(pct))}
+                                  style={{
+                                    padding: '1px 4px',
+                                    fontSize: '0.62rem',
+                                    borderRadius: 3,
+                                    cursor: 'pointer',
+                                    border: Number(it.markupPercent) === pct
+                                      ? '1px solid #f59e0b'
+                                      : '1px solid var(--line)',
+                                    background: Number(it.markupPercent) === pct
+                                      ? 'rgba(245, 158, 11, 0.2)'
+                                      : 'var(--bg)',
+                                    color: Number(it.markupPercent) === pct ? '#fde68a' : 'var(--gray)',
+                                  }}
+                                >
+                                  +{pct}
+                                </button>
+                              ))}
+                            </div>
+                          </td>
+                          <td>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0.01"
+                              className="mono"
+                              value={it.precoVenda}
+                              onChange={(e) => handleNfeItemPriceChange(idx, e.target.value)}
+                              onBlur={() => {
+                                if (it.precoVenda !== '' && Number.isFinite(Number(it.precoVenda))) {
+                                  updateNfeItem(idx, { precoVenda: round2(it.precoVenda).toFixed(2) })
+                                }
+                              }}
+                              style={{
+                                width: 92,
+                                background: 'var(--bg)',
+                                border: '1px solid rgba(34, 197, 94, 0.45)',
+                                color: '#4ade80',
+                                fontWeight: 700,
+                                borderRadius: 4,
+                                padding: '5px 7px',
+                                fontSize: '0.8rem',
+                              }}
+                            />
+                            {Number(it.precoVenda) > 0 && Number(it.precoCusto) > 0 && (
+                              <div className="mono" style={{ fontSize: '0.65rem', color: 'var(--gray)', marginTop: 2, whiteSpace: 'nowrap' }}>
+                                Lucro: {formatCurrency(round2(Number(it.precoVenda) - Number(it.precoCusto)))}
+                              </div>
                             )}
                           </td>
                         </tr>

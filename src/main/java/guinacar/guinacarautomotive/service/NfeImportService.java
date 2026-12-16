@@ -267,6 +267,9 @@ public class NfeImportService {
                     if (item.precoCusto() != null && item.precoCusto().compareTo(BigDecimal.ZERO) > 0) {
                         p.setPrecoCusto(item.precoCusto().setScale(2, RoundingMode.HALF_UP));
                     }
+                    if (item.precoVenda() != null && item.precoVenda().compareTo(BigDecimal.ZERO) > 0) {
+                        p.setPrice(item.precoVenda().setScale(2, RoundingMode.HALF_UP));
+                    }
                     if (!isBlank(item.ncm())) p.setNcm(limparDigitos(item.ncm(), 8));
                     if (!isBlank(item.cest())) p.setCest(limparDigitos(item.cest(), 7));
                     if (!isBlank(item.cfop())) p.setCfop(limparDigitos(item.cfop(), 4));

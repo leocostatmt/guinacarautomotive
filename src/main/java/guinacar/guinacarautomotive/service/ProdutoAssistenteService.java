@@ -91,6 +91,22 @@ public class ProdutoAssistenteService {
             new RegraAutopeca(List.of("palheta", "limpador", "tapete", "capa", "calota", "aerofolio", "friso", "rack", "alarme", "som", "multimidia"), "acessorios", "87089990", "", "5102", "102", "UN", new BigDecimal("0.600"), 6, 14, 58, "3 meses", "Acessório automotivo")
     );
 
+    private static final Map<String, String> ALIASES_MONTADORA = Map.ofEntries(
+            Map.entry("vw", "Volkswagen"),
+            Map.entry("volks", "Volkswagen"),
+            Map.entry("gm", "Chevrolet"),
+            Map.entry("chevy", "Chevrolet"),
+            Map.entry("mb", "Mercedes-Benz"),
+            Map.entry("mercedes", "Mercedes-Benz"),
+            Map.entry("citroen", "Citroën"),
+            Map.entry("caoa chery", "Chery"),
+            Map.entry("landrover", "Land Rover"),
+            Map.entry("alfa", "Alfa Romeo")
+    );
+
+    private static final Set<String> MONTADORAS_GENERICAS_INVALIDAS = Set.of(
+            "universal", "todos", "todas", "diversos", "diversas", "varios", "varias", "generico", "nenhum", "n/a", "nao informado"
+    );
     private static final Pattern ANO_RANGE_PATTERN = Pattern.compile("(19\\d{2}|20\\d{2})\\s*(?:[-–/aAà]|até|ate)\\s*(19\\d{2}|20\\d{2})");
     private static final Pattern ANO_SINGLE_PATTERN = Pattern.compile("\\b(19[89]\\d|20[0-2]\\d)\\b");
     private static final Pattern MOTOR_PATTERN = Pattern.compile("\\b([1-6]\\.[0-9](?:\\s*(?:8v|12v|16v|24v|turbo|tsi|tfsi|flex|diesel|fire|firefly|v6|v8))?)\\b", Pattern.CASE_INSENSITIVE);
@@ -132,15 +148,15 @@ public class ProdutoAssistenteService {
         );
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public AssistenteProdutoResponse sugerirPreenchimento(AssistenteProdutoRequest request) {
         if (request == null || (isBlank(request.termo()) && isBlank(request.sku()) && isBlank(request.codigoBarras()))) {
             throw new RegraNegocioException("Informe o nome da peça, código SKU ou código de barras para o preenchimento inteligente.");
         }
 
         List<Categoria> categorias = categoriaRepository.findAll();
-        List<Montadora> montadoras = montadoraRepository.findAll();
-        List<ModeloVeiculo> modelos = modeloVeiculoRepository.findAll();
+        List<Montadora> montadoras = new ArrayList<>(montadoraRepository.findAll());
+        List<ModeloVeiculo> modelos = new ArrayList<>(modeloVeiculoRepository.findAll());
 
         // Sempre calcula uma base local rápida como fallback e validação
         AssistenteProdutoResponse baseLocal = construirSugestaoLocal(request, categorias, montadoras, modelos);
@@ -208,14 +224,34 @@ public class ProdutoAssistenteService {
                 .reduce((a, b) -> a + ", " + b)
                 .orElse("motor, freios, suspensao, eletrica, iluminacao, arrefecimento, direcao, escapamento, lubrificantes, acessorios");
 
+        // Monta resumo das montadoras/modelos já cadastrados no banco para priorizar nomenclatura idêntica
+        Map<String, List<String>> modelosPorMontadora = new LinkedHashMap<>();
+        for (ModeloVeiculo mv : modelos) {
+            if (mv.getMontadora() == null || isBlank(mv.getMontadora().getName()) || isBlank(mv.getNome())) continue;
+            modelosPorMontadora
+                    .computeIfAbsent(mv.getMontadora().getName(), k -> new ArrayList<>())
+                    .add(mv.getNome());
+        }
+        StringBuilder catalogoVeiculos = new StringBuilder();
+        modelosPorMontadora.entrySet().stream()
+                .limit(20)
+                .forEach(e -> {
+                    catalogoVeiculos.append("- ").append(e.getKey()).append(": ")
+                            .append(String.join(", ", e.getValue().stream().limit(18).toList()))
+                            .append("\n");
+                });
+        String resumoVeiculos = catalogoVeiculos.length() > 0
+                ? catalogoVeiculos.toString().trim()
+                : "- Chevrolet, Volkswagen, Fiat, Ford, Honda, Toyota, Hyundai, Renault, Nissan, Jeep, Peugeot, Citroën";
+
         String prompt = """
-                Você é um especialista sênior em catálogo de autopeças brasileiro e tributação Simples Nacional (autopeças SP).
+                Você é um especialista sênior em catálogo mecânico de autopeças brasileiro (Motor, Suspensão, Freios, Transmissão/Câmbio/Embreagem, Direção, Arrefecimento, Ignição/Elétrica, Escapamento) e tributação Simples Nacional (autopeças SP).
                 Analise os dados abaixo de uma peça automotiva e retorne APENAS um objeto JSON válido (sem markdown, sem comentários) com o preenchimento completo para e-commerce e PDV:
 
                 Dados informados pelo operador:
                 - Nome/Termo: %s
                 - Fabricante informado: %s
-                - SKU / Código fabricante: %s
+                - SKU / Código fabricante / OEM: %s
                 - Código de barras (EAN): %s
                 - NCM já informado: %s
                 - Observação/Descrição prévia: %s
@@ -223,12 +259,15 @@ public class ProdutoAssistenteService {
                 Categorias válidas do sistema (escolha exatamente um slug desta lista):
                 %s
 
+                Montadoras e modelos já cadastrados no sistema (prefira usar estes nomes exatos quando corresponderem; pode informar outros veículos reais vendidos no Brasil caso a peça se aplique a eles):
+                %s
+
                 Retorne JSON exatamente neste formato:
                 {
                   "name": "Nome limpo e padronizado para anúncio (máx 120 chars)",
-                  "manufacturer": "Marca/Fabricante (ex: Bosch, Cofap, Original)",
+                  "manufacturer": "Marca/Fabricante (ex: Bosch, Cofap, Nakata, Gates, LuK, TRW, Original)",
                   "categoriaSlug": "slug_da_categoria",
-                  "description": "Descrição técnica e comercial profissional em português do Brasil (2 parágrafos curtos, destacando benefícios, qualidade e recomendação de instalação por profissional)",
+                  "description": "Descrição técnica e comercial profissional em português do Brasil (2 parágrafos curtos, destacando função mecânica, qualidade e recomendação de instalação por profissional)",
                   "ncm": "8 dígitos apenas números (ex: 87083090)",
                   "cest": "7 dígitos apenas números quando sujeito a ST autopeças, ou string vazia",
                   "cfop": "5405 se sujeito a ST ou 5102 se tributado normal",
@@ -240,6 +279,7 @@ public class ProdutoAssistenteService {
                   "larguraCm": 20,
                   "comprimentoCm": 25,
                   "specs": [
+                    {"label": "Sistema", "value": "Freios"},
                     {"label": "Posição", "value": "Dianteira"},
                     {"label": "Garantia", "value": "6 meses"}
                   ],
@@ -251,14 +291,21 @@ public class ProdutoAssistenteService {
                       "anoFim": 2011,
                       "motorizacao": "1.8 16V",
                       "versao": "Todas as versões",
-                      "observacoesTecnicas": ""
+                      "observacoesTecnicas": "Freio a disco dianteiro ventilado"
                     }
                   ]
                 }
 
-                Regras importantes:
-                1. Se a peça for universal ou você não tiver certeza do veículo exato, retorne "compatibilidades": []. Nunca invente veículos incompatíveis.
-                2. Inclua entre 3 e 6 especificações úteis em "specs" (ex.: Código de Referência, Posição, Lado, Material, Garantia, Conteúdo da Embalagem).
+                Regras IMPORTANTES para peças mecânicas (Motor, Suspensão, Freios, Transmissão/Embreagem, Direção, Arrefecimento):
+                1. ESPECIFICAÇÕES TÉCNICAS ("specs"): inclua entre 5 e 8 especificações técnicas úteis e reais conforme o tipo da peça:
+                   - Freios: Sistema (Freios), Posição (Dianteira/Traseira), Lado, Tipo (Disco Ventilado/Sólido, Cerâmica/Semimetálica), Sistema de Pinça/Freio (Bosch/Teves/TRW/Varga), Compatibilidade ABS, Código de Referência/OEM, Conteúdo da Embalagem, Garantia.
+                   - Suspensão: Sistema (Suspensão), Posição, Lado (Direito/Esquerdo/Ambos), Tipo (Estrutural/Pressurizado a Gás/Hidráulico), Fixação/Material, Código de Referência, Conteúdo da Embalagem, Garantia.
+                   - Motor: Sistema (Motor), Aplicação no Motor, Motorização/Válvulas, Combustível, Material/Norma (ex: nº dentes/largura p/ correias, grau térmico p/ velas, viscosidade/API p/ óleos), Código de Referência, Garantia.
+                   - Transmissão/Embreagem: Sistema (Transmissão), Tipo de Câmbio (Manual/Automático/CVT), Lado (Roda/Câmbio), Diâmetro/Estrias (quando conhecido), Conteúdo do Kit, Código de Referência, Garantia.
+                   - Direção/Arrefecimento/Elétrica: Sistema, Tipo de Direção/Tensão/Pressão, Material, Código de Referência, Garantia.
+                2. APLICAÇÕES DE VEÍCULOS ("compatibilidades"):
+                   - Use o nome da peça, código fabricante/SKU (ex.: códigos Cofap, Nakata, Bosch, Fras-le, Cobreq, Gates, LuK, SKF, Mann, Tecfil, NGK, etc.) e veículo citado para listar as principais aplicações reais no mercado brasileiro (até 12 veículos mais comuns), com montadora por extenso (use "Volkswagen" em vez de "VW", "Chevrolet" em vez de "GM"), modelo limpo (ex: "Gol", "Onix", "Civic", "Corolla", "Palio", "Strada", "HB20"), anoInicio, anoFim (ou null se ainda em produção), motorizacao (ex: "1.0 8V Fire Flex", "1.6 16V MSI"), versao e observacoesTecnicas (ex: "Câmbio manual", "Com ABS", "Apenas direção hidráulica").
+                   - Se a peça for genuinamente universal (ex: óleo de motor genérico, lâmpada universal, palheta universal) ou se não houver informação suficiente para saber os veículos compatíveis com segurança, retorne "compatibilidades": []. Nunca invente veículos incompatíveis.
                 3. Se o NCM já foi informado pelo operador, mantenha-o corrigindo apenas formatação para 8 dígitos.
                 """.formatted(
                 safe(req.termo()),
@@ -267,7 +314,8 @@ public class ProdutoAssistenteService {
                 safe(req.codigoBarras()),
                 safe(req.ncm()),
                 safe(req.description()),
-                listaCategorias
+                listaCategorias,
+                resumoVeiculos
         );
 
         Map<String, Object> body = Map.of(
@@ -339,6 +387,7 @@ public class ProdutoAssistenteService {
         }
 
         List<AssistenteCompatibilidadeSugestao> compats = new ArrayList<>();
+        Set<String> dedupCompats = new LinkedHashSet<>();
         Object rawCompats = parsed.get("compatibilidades");
         if (rawCompats instanceof List<?> list) {
             for (Object item : list) {
@@ -346,22 +395,26 @@ public class ProdutoAssistenteService {
                     String montNome = str(m.get("montadora")).trim();
                     String modNome = str(m.get("modelo")).trim();
                     if (montNome.isEmpty() || modNome.isEmpty()) continue;
-                    ModeloVeiculo matched = encontrarModelo(montNome, modNome, montadoras, modelos);
+                    ModeloVeiculo matched = encontrarOuCriarModelo(montNome, modNome, montadoras, modelos);
                     if (matched == null) continue;
                     Integer anoIni = parseIntNullable(m.get("anoInicio"));
                     if (anoIni == null || anoIni < 1950 || anoIni > 2035) anoIni = 2015;
                     Integer anoFim = parseIntNullable(m.get("anoFim"));
                     if (anoFim != null && anoFim < anoIni) anoFim = anoIni;
+                    String motorStr = truncar(str(m.get("motorizacao")).trim(), 80);
+                    String key = matched.getId() + "|" + anoIni + "|" + (anoFim != null ? anoFim : "") + "|" + normalizar(motorStr);
+                    if (!dedupCompats.add(key)) continue;
                     compats.add(new AssistenteCompatibilidadeSugestao(
                             matched.getId(),
                             matched.getMontadora().getName(),
                             matched.getNome(),
                             anoIni,
                             anoFim,
-                            truncar(str(m.get("motorizacao")).trim(), 80),
-                            truncar(str(m.get("versao")).trim(), 80),
+                            motorStr,
+                            truncar(firstNonBlank(str(m.get("versao")), "Todas as versões"), 80),
                             truncar(str(m.get("observacoesTecnicas")).trim(), 200)
                     ));
+                    if (compats.size() >= 12) break;
                 }
             }
         }
@@ -570,6 +623,21 @@ public class ProdutoAssistenteService {
             RegraAutopeca regra
     ) {
         Map<String, String> map = new LinkedHashMap<>();
+        if (regra != null) {
+            String sist = switch (regra.categoriaSlug()) {
+                case "freios" -> "Sistema de Freios";
+                case "suspensao" -> "Sistema de Suspensão";
+                case "motor" -> "Motor & Transmissão";
+                case "direcao" -> "Sistema de Direção";
+                case "arrefecimento" -> "Sistema de Arrefecimento";
+                case "escapamento" -> "Sistema de Escapamento";
+                case "eletrica" -> "Sistema Elétrico & Ignição";
+                case "iluminacao" -> "Sistema de Iluminação";
+                case "lubrificantes" -> "Lubrificação & Filtros";
+                default -> "Acessórios Automotivos";
+            };
+            map.put("Sistema", sist);
+        }
         if (!isBlank(manufacturer)) map.put("Marca / Fabricante", manufacturer);
         if (!isBlank(req.sku())) map.put("Código / Referência", req.sku().trim().toUpperCase(Locale.ROOT));
         if (!isBlank(req.codigoBarras())) map.put("Código de Barras (EAN)", req.codigoBarras().trim());
@@ -581,16 +649,46 @@ public class ProdutoAssistenteService {
             map.put("Lado", "Direito (Passageiro)");
         } else if (textoNorm.contains("esquerd") || textoNorm.contains(" le ") || textoNorm.endsWith(" le")) {
             map.put("Lado", "Esquerdo (Motorista)");
-        } else if (textoNorm.contains("par ") || textoNorm.contains("jogo")) {
-            map.put("Conteúdo da Embalagem", "Par / Jogo completo");
+        } else if (textoNorm.contains("par ") || textoNorm.contains("jogo") || textoNorm.contains("kit ")) {
+            map.put("Conteúdo da Embalagem", textoNorm.contains("kit ") ? "Kit completo" : "Par / Jogo completo");
+        }
+
+        // Especificações mecânicas específicas (Freios, Suspensão, Transmissão, Motor, Direção)
+        if (textoNorm.contains("ventilad")) map.put("Tipo de Disco", "Ventilado");
+        else if (textoNorm.contains("solido") || textoNorm.contains("sólido")) map.put("Tipo de Disco", "Sólido");
+
+        if (textoNorm.contains("pressuriz") || textoNorm.contains("turbogas") || textoNorm.contains("a gas")) {
+            map.put("Tipo de Amortecedor", "Pressurizado a Gás");
+        } else if (textoNorm.contains("hidraulic") && textoNorm.contains("amortecedor")) {
+            map.put("Tipo de Amortecedor", "Hidráulico");
+        }
+
+        if (textoNorm.contains("cambio manual") || textoNorm.contains("câmbio manual") || textoNorm.contains("embreagem")) {
+            map.put("Tipo de Transmissão", "Câmbio Manual");
+        } else if (textoNorm.contains("automatic") || textoNorm.contains("automátic") || textoNorm.contains("atf") || textoNorm.contains("cvt")) {
+            map.put("Tipo de Transmissão", textoNorm.contains("cvt") ? "Câmbio CVT" : "Câmbio Automático");
+        }
+
+        if (textoNorm.contains("direcao hidraulica") || textoNorm.contains("direção hidráulica")) {
+            map.put("Tipo de Direção", "Hidráulica");
+        } else if (textoNorm.contains("direcao eletrica") || textoNorm.contains("direção elétrica")) {
+            map.put("Tipo de Direção", "Elétrica");
+        } else if (textoNorm.contains("direcao mecanica") || textoNorm.contains("direção mecânica")) {
+            map.put("Tipo de Direção", "Mecânica");
         }
 
         if (textoNorm.contains("ceram")) map.put("Material", "Composto Cerâmico");
+        else if (textoNorm.contains("semimetal") || textoNorm.contains("semi-metal")) map.put("Material", "Semimetálico");
         else if (textoNorm.contains("inox")) map.put("Material", "Aço Inox");
         else if (textoNorm.contains("aluminio") || textoNorm.contains("alumínio")) map.put("Material", "Alumínio");
 
         if (textoNorm.contains("com abs")) map.put("Sistema de Freio", "Com ABS");
         else if (textoNorm.contains("sem abs")) map.put("Sistema de Freio", "Sem ABS");
+
+        Matcher mMotor = MOTOR_PATTERN.matcher(firstNonBlank(req.termo(), req.description()));
+        if (mMotor.find()) {
+            map.put("Motorização", mMotor.group(1).trim().toUpperCase(Locale.ROOT));
+        }
 
         map.put("Garantia", regra != null ? regra.garantiaPadrao() : "3 meses contra defeitos de fabricação");
         map.put("Condição", "Produto Novo com Nota Fiscal");
@@ -661,8 +759,73 @@ public class ProdutoAssistenteService {
         return categorias.get(0);
     }
 
+    private ModeloVeiculo encontrarOuCriarModelo(
+            String montNomeRaw,
+            String modNomeRaw,
+            List<Montadora> montadoras,
+            List<ModeloVeiculo> modelos
+    ) {
+        String montLimpa = resolverAliasMontadora(montNomeRaw);
+        String modLimpo = modNomeRaw != null ? modNomeRaw.trim().replaceAll("\\s+", " ") : "";
+        String montNorm = normalizar(montLimpa);
+        String modNorm = normalizar(modLimpo);
+
+        if (montNorm.length() < 2 || modNorm.length() < 2 || montLimpa.length() > 60 || modLimpo.length() > 60) {
+            return null;
+        }
+        if (MONTADORAS_GENERICAS_INVALIDAS.contains(montNorm) || MONTADORAS_GENERICAS_INVALIDAS.contains(modNorm)) {
+            return null;
+        }
+
+        // 1. Match exato ou aproximado nos modelos já cadastrados
+        ModeloVeiculo existente = encontrarModelo(montLimpa, modLimpo, montadoras, modelos);
+        if (existente != null) {
+            return existente;
+        }
+
+        // 2. Localiza ou cria a Montadora de forma segura
+        Montadora montadora = null;
+        for (Montadora m : montadoras) {
+            if (m.getName() == null) continue;
+            String mNorm = normalizar(m.getName());
+            if (mNorm.equals(montNorm) || mNorm.contains(montNorm) || montNorm.contains(mNorm)) {
+                montadora = m;
+                break;
+            }
+        }
+        if (montadora == null) {
+            String slugBase = gerarSlugSimples(montLimpa);
+            if (slugBase.isEmpty()) return null;
+            Montadora novaMont = new Montadora();
+            novaMont.setName(truncar(montLimpa, 100));
+            novaMont.setSlug(truncar(slugBase, 80));
+            montadora = montadoraRepository.save(novaMont);
+            montadoras.add(montadora);
+        }
+
+        // 3. Cria o ModeloVeiculo vinculado à Montadora para não descartar aplicações reais sugeridas pela IA
+        ModeloVeiculo novoModelo = new ModeloVeiculo();
+        novoModelo.setMontadora(montadora);
+        novoModelo.setNome(truncar(modLimpo, 100));
+        ModeloVeiculo salvo = modeloVeiculoRepository.save(novoModelo);
+        modelos.add(salvo);
+        return salvo;
+    }
+
+    private String resolverAliasMontadora(String raw) {
+        if (isBlank(raw)) return "";
+        String trimmed = raw.trim().replaceAll("\\s+", " ");
+        String norm = normalizar(trimmed);
+        return ALIASES_MONTADORA.getOrDefault(norm, trimmed);
+    }
+
+    private String gerarSlugSimples(String texto) {
+        String norm = normalizar(texto);
+        return norm.replaceAll("[^a-z0-9]+", "-").replaceAll("^-+|-+$", "");
+    }
+
     private ModeloVeiculo encontrarModelo(String montNome, String modNome, List<Montadora> montadoras, List<ModeloVeiculo> modelos) {
-        String montNorm = normalizar(montNome);
+        String montNorm = normalizar(resolverAliasMontadora(montNome));
         String modNorm = normalizar(modNome);
         for (ModeloVeiculo m : modelos) {
             if (m.getMontadora() == null || m.getNome() == null) continue;
@@ -673,8 +836,10 @@ public class ProdutoAssistenteService {
         }
         for (ModeloVeiculo m : modelos) {
             if (m.getMontadora() == null || m.getNome() == null) continue;
-            if (normalizar(m.getMontadora().getName()).contains(montNorm)
-                    && (normalizar(m.getNome()).contains(modNorm) || modNorm.contains(normalizar(m.getNome())))) {
+            String mMontNorm = normalizar(m.getMontadora().getName());
+            String mModNorm = normalizar(m.getNome());
+            if ((mMontNorm.contains(montNorm) || montNorm.contains(mMontNorm))
+                    && (mModNorm.equals(modNorm) || mModNorm.startsWith(modNorm + " ") || modNorm.startsWith(mModNorm + " "))) {
                 return m;
             }
         }

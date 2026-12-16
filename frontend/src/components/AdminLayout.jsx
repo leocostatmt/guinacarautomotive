@@ -49,7 +49,7 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
 
   return (
     <div className="page admin-page">
-      <div className="admin-shell container">
+      <div className="admin-shell">
         <aside className="admin-sidebar panel">
           <div className="admin-brand-box">
             <div className="admin-brand-badge">

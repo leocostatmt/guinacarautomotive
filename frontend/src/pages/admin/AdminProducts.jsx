@@ -47,6 +47,8 @@ const YEAR_OPTIONS = Array.from(
 )
 
 const MARGIN_PRESETS = [30, 40, 50, 60, 80, 100]
+// Embalagens de atacado/distribuidor que normalmente são vendidas por unidade na autopeças (auto-convertidas p/ UN)
+const AUTO_SPLIT_PACK_UNITS = new Set(['CX', 'CXA', 'FD', 'PCT', 'EMB', 'DP', 'DZ', 'SC', 'BOX', 'CT'])
 const PACK_UNITS = new Set(['CX', 'CXA', 'FD', 'PCT', 'EMB', 'KIT', 'JG', 'DP', 'DZ', 'SC', 'RL', 'BOX', 'PAR', 'CT', 'BD', 'GL'])
 const PACK_FACTOR_PRESETS = [2, 4, 6, 12, 24]
 
@@ -54,12 +56,13 @@ function detectPackFromNfeItem(nameRaw, unitRaw) {
   const unit = String(unitRaw || 'UN').trim().toUpperCase()
   const name = String(nameRaw || '').toUpperCase()
   const isPackUnit = PACK_UNITS.has(unit)
+  const autoSplitByUnit = AUTO_SPLIT_PACK_UNITS.has(unit)
 
-  // Tenta detectar quantidade na descrição (ex: "CX C/ 12", "C/12", "12X1L", "CAIXA 24", "12 UN")
+  // Tenta detectar quantidade na descrição (ex: "Cx 12x1L", "Cx 12x", "CX C/ 12", "C/12", "12X1L", "CAIXA 24", "12 UN")
   const patterns = [
-    /(?:CX|CAIXA|FD|FARDO|PCT|PACOTE|EMB|KIT|DP|DISPLAY)\s*(?:C\/|COM|DE)?\s*(\d{1,3})\b/,
-    /\bC\/\s*(\d{1,3})\b/,
-    /\b(\d{1,3})\s*[X×]\s*\d+(?:[.,]\d+)?\s*(?:L|LT|ML|G|KG|UN)\b/,
+    /(?:CX|CXA|CAIXA|FD|FARDO|PCT|PACOTE|EMB|DP|DISPLAY)\s*(?:C\/|COM|DE)?\s*(\d{1,3})\s*(?:[X×]|\b)/,
+    /\bC\/\s*(\d{1,3})\s*(?:UN|PC|FR|LT|L|[X×]|\b)/,
+    /\b(\d{1,3})\s*[X×]\s*\d*(?:[.,]\d+)?\s*(?:L|LT|ML|G|KG|UN|PC)?\b/,
     /\b(\d{1,3})\s*(?:UN|UNID|UNIDADES|PCS|PECAS|FRASCOS|LITROS)\b/,
   ]
   for (const regex of patterns) {
@@ -67,14 +70,15 @@ function detectPackFromNfeItem(nameRaw, unitRaw) {
     if (m && m[1]) {
       const n = Number(m[1])
       if (Number.isFinite(n) && n >= 2 && n <= 500) {
-        return { isPackUnit: true, suggestedFactor: n }
+        const shouldAutoSplit = autoSplitByUnit || /(?:CX|CXA|CAIXA|FD|FARDO|PCT|PACOTE)\s*(?:C\/|COM|DE)?\s*\d/.test(name)
+        return { isPackUnit: true, autoSplit: shouldAutoSplit, suggestedFactor: n }
       }
     }
   }
-  if (unit === 'DZ') return { isPackUnit: true, suggestedFactor: 12 }
-  if (unit === 'PAR') return { isPackUnit: true, suggestedFactor: 2 }
-  if (isPackUnit) return { isPackUnit: true, suggestedFactor: 12 }
-  return { isPackUnit: false, suggestedFactor: 12 }
+  if (unit === 'DZ') return { isPackUnit: true, autoSplit: true, suggestedFactor: 12 }
+  if (unit === 'PAR') return { isPackUnit: true, autoSplit: false, suggestedFactor: 2 }
+  if (isPackUnit) return { isPackUnit: true, autoSplit: autoSplitByUnit, suggestedFactor: 12 }
+  return { isPackUnit: false, autoSplit: false, suggestedFactor: 12 }
 }
 
 function round2(val) {
@@ -880,20 +884,37 @@ export default function AdminProducts() {
       })
       setNfePreview(data)
       const defaultMarkupVal = Number(nfeMarkup)
-      const defaultMarkupStr = Number.isFinite(defaultMarkupVal) && defaultMarkupVal >= 0
-        ? formatCleanPercent(defaultMarkupVal)
-        : '60'
+      const defaultMarkupNum = Number.isFinite(defaultMarkupVal) && defaultMarkupVal >= 0 ? defaultMarkupVal : 60
+      const defaultMarkupStr = formatCleanPercent(defaultMarkupNum)
+      const fatorMarkupInicial = 1 + defaultMarkupNum / 100
+      let autoSplitCount = 0
+
       setNfeItems(
         (data.itens || []).map((it) => {
           const unidadeXml = (it.unidadeComercial || 'UN').toUpperCase()
           const quantidadeXml = Math.max(1, Number(it.quantidadeComprada) || 1)
           const precoCustoXml = it.precoCusto != null ? round2(it.precoCusto) : 0
-          const precoVendaInicial = it.precoVendaSugerido != null ? round2(it.precoVendaSugerido).toFixed(2) : ''
+          const packInfo = detectPackFromNfeItem(it.name, unidadeXml)
+          const autoSplit = Boolean(packInfo.autoSplit && packInfo.suggestedFactor > 1)
+          if (autoSplit) autoSplitCount++
+
+          const fatorInicial = packInfo.suggestedFactor || 12
+          const qtdEntrada = autoSplit ? quantidadeXml * fatorInicial : quantidadeXml
+          const custoUnit = autoSplit && precoCustoXml > 0 ? round2(precoCustoXml / fatorInicial) : precoCustoXml
+          const unidadeFinal = autoSplit ? 'UN' : unidadeXml
+
+          const precoVendaInicial =
+            it.acaoSugerida === 'ATUALIZAR_ESTOQUE'
+              ? (it.precoVendaSugerido != null ? round2(it.precoVendaSugerido).toFixed(2) : '')
+              : (custoUnit > 0
+                  ? round2(custoUnit * fatorMarkupInicial).toFixed(2)
+                  : (it.precoVendaSugerido != null ? round2(it.precoVendaSugerido).toFixed(2) : ''))
+
           const markupInicial =
             it.acaoSugerida === 'ATUALIZAR_ESTOQUE'
-              ? calcMarkupFromCostAndPrice(precoCustoXml, precoVendaInicial) || defaultMarkupStr
+              ? calcMarkupFromCostAndPrice(custoUnit, precoVendaInicial) || defaultMarkupStr
               : defaultMarkupStr
-          const packInfo = detectPackFromNfeItem(it.name, unidadeXml)
+
           return {
             ...it,
             selecionado: true,
@@ -905,18 +926,22 @@ export default function AdminProducts() {
             quantidadeXml,
             precoCustoXml,
             isPackDetected: packInfo.isPackUnit,
-            venderPorUnidade: false,
-            unidadesPorEmbalagem: packInfo.suggestedFactor,
-            unidadeComercial: unidadeXml,
-            quantidadeEntrada: quantidadeXml,
-            precoCusto: precoCustoXml,
+            venderPorUnidade: autoSplit,
+            unidadesPorEmbalagem: fatorInicial,
+            unidadeComercial: unidadeFinal,
+            quantidadeEntrada: qtdEntrada,
+            precoCusto: custoUnit,
             markupPercent: markupInicial,
             precoVenda: precoVendaInicial,
             atualizarDadosFiscaisECusto: true,
           }
         })
       )
-      toast.success(`NF-e Nº ${data.numeroNota || '—'} lida com ${data.itens?.length || 0} item(ns)!`)
+      toast.success(
+        autoSplitCount > 0
+          ? `NF-e Nº ${data.numeroNota || '—'} lida! ${autoSplitCount} caixa(s) convertida(s) automaticamente para venda por Unidade (UN).`
+          : `NF-e Nº ${data.numeroNota || '—'} lida com ${data.itens?.length || 0} item(ns)!`
+      )
     } catch (err) {
       toast.error(err.message || 'Erro ao ler o arquivo XML da NF-e')
     } finally {
@@ -2827,8 +2852,12 @@ export default function AdminProducts() {
                     style={{
                       padding: '10px 14px',
                       borderRadius: 8,
-                      border: '1px solid rgba(245, 158, 11, 0.4)',
-                      background: 'rgba(245, 158, 11, 0.08)',
+                      border: nfeItems.some((it) => it.venderPorUnidade)
+                        ? '1px solid rgba(34, 197, 94, 0.45)'
+                        : '1px solid rgba(245, 158, 11, 0.4)',
+                      background: nfeItems.some((it) => it.venderPorUnidade)
+                        ? 'rgba(34, 197, 94, 0.08)'
+                        : 'rgba(245, 158, 11, 0.08)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
@@ -2836,16 +2865,22 @@ export default function AdminProducts() {
                       flexWrap: 'wrap',
                     }}
                   >
-                    <div style={{ fontSize: '0.8rem', color: '#fde68a', lineHeight: 1.4 }}>
-                      <strong>Embalagens fechadas detectadas na NF-e:</strong> itens comprados em caixa/fardo/pacote podem ser
-                      desmembrados para <strong>venda por unidade (UN)</strong> — o sistema multiplica o estoque e divide o custo
-                      automaticamente.
+                    <div style={{ fontSize: '0.82rem', color: nfeItems.some((it) => it.venderPorUnidade) ? '#bbf7d0' : '#fde68a', lineHeight: 1.45 }}>
+                      {nfeItems.some((it) => it.venderPorUnidade) ? (
+                        <>
+                          <strong>Venda por Unidade (UN) ativa para caixas/embalagens:</strong> o estoque foi multiplicado e o custo/preço de venda foram divididos pela quantidade da caixa automaticamente. Confira abaixo ou ajuste o fator de cada item.
+                        </>
+                      ) : (
+                        <>
+                          <strong>Embalagens fechadas detectadas na NF-e:</strong> itens comprados em caixa/fardo/pacote podem ser desmembrados para <strong>venda por unidade (UN)</strong> — o sistema multiplica o estoque e divide o custo automaticamente.
+                        </>
+                      )}
                     </div>
                     <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
                       <button
                         type="button"
                         className="admin-icon-btn"
-                        style={{ borderColor: 'rgba(245, 158, 11, 0.6)', color: '#fde68a' }}
+                        style={{ borderColor: 'rgba(34, 197, 94, 0.6)', color: '#4ade80' }}
                         onClick={() => convertAllDetectedPacksToUnit(true)}
                       >
                         Converter Embalagens p/ Unidade (UN)
@@ -2856,19 +2891,19 @@ export default function AdminProducts() {
                           className="admin-icon-btn"
                           onClick={() => convertAllDetectedPacksToUnit(false)}
                         >
-                          Restaurar NF-e
+                          Restaurar Caixa da NF-e
                         </button>
                       )}
                     </div>
                   </div>
                 )}
 
-                {/* Tabela Editável dos Itens da NF-e */}
+                {/* Tabela Editável dos Itens da NF-e (7 colunas limpas e espaçosas, sem cortar na horizontal) */}
                 <div className="admin-table-wrap nfe-table-wrap">
                   <table className="admin-table">
                     <thead>
                       <tr>
-                        <th style={{ width: 32 }}>
+                        <th style={{ width: 34 }}>
                           <input
                             type="checkbox"
                             checked={nfeItems.length > 0 && nfeItems.every((i) => i.selecionado)}
@@ -2879,9 +2914,7 @@ export default function AdminProducts() {
                           />
                         </th>
                         <th>Ação</th>
-                        <th>Produto / SKU / EAN</th>
-                        <th>Categoria</th>
-                        <th>Fiscal (NCM / CEST / CFOP)</th>
+                        <th style={{ minWidth: 320 }}>Produto, Categoria &amp; Dados Fiscais</th>
                         <th>Forma de Venda</th>
                         <th>Qtd Entrada</th>
                         <th>Custo Unit.</th>
@@ -2911,7 +2944,7 @@ export default function AdminProducts() {
                               <span className="admin-badge admin-badge-green">NOVO</span>
                             )}
                           </td>
-                          <td style={{ minWidth: 210 }}>
+                          <td style={{ minWidth: 320 }}>
                             <input
                               value={it.name}
                               onChange={(e) => updateNfeItem(idx, { name: e.target.value })}
@@ -2921,42 +2954,41 @@ export default function AdminProducts() {
                                 background: 'var(--bg)',
                                 border: '1px solid var(--line)',
                                 color: '#fff',
-                                borderRadius: 4,
-                                padding: '5px 7px',
-                                fontSize: '0.78rem',
-                                marginBottom: 3,
+                                borderRadius: 5,
+                                padding: '7px 10px',
+                                fontSize: '0.84rem',
+                                fontWeight: 500,
+                                marginBottom: 8,
                               }}
                             />
-                            <div className="mono" style={{ fontSize: '0.68rem', color: 'var(--gray)' }}>
-                              SKU: {it.sku || '—'} · EAN: {it.codigoBarras || 'Sem GTIN'} · {it.manufacturer}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                              <select
+                                value={it.categoryId || ''}
+                                onChange={(e) => updateNfeItem(idx, { categoryId: e.target.value })}
+                                disabled={it.acao === 'ATUALIZAR_ESTOQUE'}
+                                style={{
+                                  background: 'var(--bg)',
+                                  border: '1px solid var(--line)',
+                                  color: '#fff',
+                                  borderRadius: 4,
+                                  padding: '4px 8px',
+                                  fontSize: '0.75rem',
+                                }}
+                              >
+                                {categories.map((c) => (
+                                  <option key={c.id} value={c.id}>{c.name}</option>
+                                ))}
+                              </select>
+                              <span className="mono" style={{ fontSize: '0.7rem', color: 'var(--gray)' }}>
+                                SKU: <strong style={{ color: '#e4e4e7' }}>{it.sku || '—'}</strong> · EAN: {it.codigoBarras || 'Sem GTIN'}
+                              </span>
+                            </div>
+                            <div className="mono" style={{ fontSize: '0.68rem', color: 'var(--gray)', marginTop: 5 }}>
+                              NCM: <strong style={{ color: '#e4e4e7' }}>{it.ncm || '—'}</strong>
+                              {it.cest ? ` · CEST: ${it.cest}` : ''} · CFOP {it.cfop} · CSOSN {it.csosn} · Orig {it.origem} · Venda: <strong style={{ color: it.venderPorUnidade ? '#4ade80' : '#93c5fd' }}>{it.unidadeComercial}</strong>
                             </div>
                           </td>
-                          <td>
-                            <select
-                              value={it.categoryId || ''}
-                              onChange={(e) => updateNfeItem(idx, { categoryId: e.target.value })}
-                              disabled={it.acao === 'ATUALIZAR_ESTOQUE'}
-                              style={{
-                                background: 'var(--bg)',
-                                border: '1px solid var(--line)',
-                                color: '#fff',
-                                borderRadius: 4,
-                                padding: '5px 6px',
-                                fontSize: '0.75rem',
-                              }}
-                            >
-                              {categories.map((c) => (
-                                <option key={c.id} value={c.id}>{c.name}</option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="mono" style={{ fontSize: '0.7rem', whiteSpace: 'nowrap' }}>
-                            <div>NCM: <strong>{it.ncm || '—'}</strong>{it.cest ? ` · CEST: ${it.cest}` : ''}</div>
-                            <span className="admin-subtext">
-                              CFOP {it.cfop} · CSOSN {it.csosn} · Orig {it.origem} · <strong>{it.unidadeComercial}</strong>
-                            </span>
-                          </td>
-                          <td style={{ minWidth: 190 }}>
+                          <td style={{ minWidth: 196 }}>
                             <div style={{ display: 'flex', gap: 4, marginBottom: it.venderPorUnidade ? 6 : 0 }}>
                               <button
                                 type="button"

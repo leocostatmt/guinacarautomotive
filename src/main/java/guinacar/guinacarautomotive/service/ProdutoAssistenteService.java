@@ -304,9 +304,11 @@ public class ProdutoAssistenteService {
                    - Transmissão/Embreagem: Sistema (Transmissão), Tipo de Câmbio (Manual/Automático/CVT), Lado (Roda/Câmbio), Diâmetro/Estrias (quando conhecido), Conteúdo do Kit, Código de Referência, Garantia.
                    - Direção/Arrefecimento/Elétrica: Sistema, Tipo de Direção/Tensão/Pressão, Material, Código de Referência, Garantia.
                 2. APLICAÇÕES DE VEÍCULOS ("compatibilidades"):
-                   - Use o nome da peça, código fabricante/SKU (ex.: códigos Cofap, Nakata, Bosch, Fras-le, Cobreq, Gates, LuK, SKF, Mann, Tecfil, NGK, etc.) e veículo citado para listar as principais aplicações reais no mercado brasileiro (até 12 veículos mais comuns), com montadora por extenso (use "Volkswagen" em vez de "VW", "Chevrolet" em vez de "GM"), modelo limpo (ex: "Gol", "Onix", "Civic", "Corolla", "Palio", "Strada", "HB20"), anoInicio, anoFim (ou null se ainda em produção), motorizacao (ex: "1.0 8V Fire Flex", "1.6 16V MSI"), versao e observacoesTecnicas (ex: "Câmbio manual", "Com ABS", "Apenas direção hidráulica").
-                   - Se a peça for genuinamente universal (ex: óleo de motor genérico, lâmpada universal, palheta universal) ou se não houver informação suficiente para saber os veículos compatíveis com segurança, retorne "compatibilidades": []. Nunca invente veículos incompatíveis.
+                   - SEMPRE pesquise na web (quando a ferramenta de busca estiver disponível) o código fabricante, SKU, OEM ou código de barras EAN informado (ex.: SK315S, 7894325010621, GP32480, BB272, PH5949, etc.) para confirmar o fabricante real, especificações exatas e as aplicações reais de veículos no mercado brasileiro.
+                   - Liste até 12 veículos mais comuns compatíveis no Brasil, com montadora por extenso (use "Volkswagen" em vez de "VW", "Chevrolet" em vez de "GM"), modelo limpo (ex: "Gol", "Onix", "Civic", "Corolla", "Palio", "Strada", "HB20"), anoInicio, anoFim (ou null se ainda em produção), motorizacao (ex: "1.0 8V Fire Flex", "1.6 16V MSI"), versao e observacoesTecnicas (ex: "Câmbio manual", "Com ABS", "Apenas direção hidráulica").
+                   - Se a peça for genuinamente universal (ex: óleo de motor genérico, lâmpada universal, palheta universal) ou se mesmo após consulta não houver informação suficiente para saber os veículos compatíveis com segurança, retorne "compatibilidades": []. Nunca invente veículos incompatíveis.
                 3. Se o NCM já foi informado pelo operador, mantenha-o corrigindo apenas formatação para 8 dígitos.
+                4. Retorne APENAS o objeto JSON puro, sem texto antes ou depois e sem blocos markdown.
                 """.formatted(
                 safe(req.termo()),
                 safe(req.manufacturer()),
@@ -318,37 +320,45 @@ public class ProdutoAssistenteService {
                 resumoVeiculos
         );
 
-        Map<String, Object> body = Map.of(
-                "contents", List.of(Map.of(
-                        "parts", List.of(Map.of("text", prompt))
-                )),
-                "generationConfig", Map.of(
-                        "temperature", 0.2,
-                        "responseMimeType", "application/json"
-                )
-        );
-
         String url = "https://generativelanguage.googleapis.com/v1beta/models/" + geminiModel + ":generateContent?key=" + geminiApiKey;
 
-        Map<String, Object> apiResp = restClient.post()
-                .uri(url)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(body)
-                .retrieve()
-                .body(new ParameterizedTypeReference<Map<String, Object>>() {});
+        // 1ª tentativa: Gemini com Google Search Grounding (permite consultar códigos SKU/OEM/EAN reais na web, ex: SK315S, 7894325010621)
+        Map<String, Object> parsed = null;
+        boolean usouGoogleSearch = false;
+        try {
+            Map<String, Object> bodyComBusca = Map.of(
+                    "contents", List.of(Map.of(
+                            "parts", List.of(Map.of("text", prompt))
+                    )),
+                    "tools", List.of(Map.of("google_search", Map.of())),
+                    "generationConfig", Map.of(
+                            "temperature", 0.1
+                    )
+            );
+            String textoBusca = chamarGeminiTexto(url, bodyComBusca);
+            if (!isBlank(textoBusca)) {
+                parsed = JsonParserFactory.getJsonParser().parseMap(extrairBlocoJson(textoBusca));
+                usouGoogleSearch = true;
+            }
+        } catch (Exception exBusca) {
+            log.info("Gemini com Google Search indisponível ou retornou resposta não-JSON ({}), tentando modo JSON padrão.", exBusca.getMessage());
+        }
 
-        if (apiResp == null) return null;
-        List<Map<String, Object>> candidates = (List<Map<String, Object>>) apiResp.get("candidates");
-        if (candidates == null || candidates.isEmpty()) return null;
-        Map<String, Object> content = (Map<String, Object>) candidates.get(0).get("content");
-        if (content == null) return null;
-        List<Map<String, Object>> parts = (List<Map<String, Object>>) content.get("parts");
-        if (parts == null || parts.isEmpty()) return null;
-        String text = str(parts.get(0).get("text"));
-        if (isBlank(text)) return null;
-
-        String cleanJson = extrairBlocoJson(text);
-        Map<String, Object> parsed = JsonParserFactory.getJsonParser().parseMap(cleanJson);
+        // 2ª tentativa (fallback): Gemini em modo JSON estruturado padrão
+        if (parsed == null) {
+            Map<String, Object> bodyPadrao = Map.of(
+                    "contents", List.of(Map.of(
+                            "parts", List.of(Map.of("text", prompt))
+                    )),
+                    "generationConfig", Map.of(
+                            "temperature", 0.2,
+                            "responseMimeType", "application/json"
+                    )
+            );
+            String textoPadrao = chamarGeminiTexto(url, bodyPadrao);
+            if (isBlank(textoPadrao)) return null;
+            parsed = JsonParserFactory.getJsonParser().parseMap(extrairBlocoJson(textoPadrao));
+        }
 
         String catSlug = str(parsed.get("categoriaSlug"));
         Categoria catResolvida = resolverCategoria(catSlug, categorias, fallback.categoryId());
@@ -424,8 +434,8 @@ public class ProdutoAssistenteService {
 
         return new AssistenteProdutoResponse(
                 "GEMINI_AI",
-                geminiModel,
-                "Preenchido com Google Gemini IA (" + geminiModel + "). Confira NCM, CEST, preço e aplicações antes de salvar.",
+                usouGoogleSearch ? geminiModel + " + Web" : geminiModel,
+                "Preenchido com Google Gemini IA (" + (usouGoogleSearch ? geminiModel + " com busca web" : geminiModel) + "). Confira NCM, CEST, preço e aplicações antes de salvar.",
                 truncar(name, 150),
                 truncar(manufacturer, 100),
                 catResolvida != null ? catResolvida.getId() : null,
@@ -444,6 +454,29 @@ public class ProdutoAssistenteService {
                 specs,
                 compats
         );
+    }
+
+    @SuppressWarnings("unchecked")
+    private String chamarGeminiTexto(String url, Map<String, Object> body) {
+        Map<String, Object> apiResp = restClient.post()
+                .uri(url)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .body(new ParameterizedTypeReference<Map<String, Object>>() {});
+        if (apiResp == null) return "";
+        List<Map<String, Object>> candidates = (List<Map<String, Object>>) apiResp.get("candidates");
+        if (candidates == null || candidates.isEmpty()) return "";
+        Map<String, Object> content = (Map<String, Object>) candidates.get(0).get("content");
+        if (content == null) return "";
+        List<Map<String, Object>> parts = (List<Map<String, Object>>) content.get("parts");
+        if (parts == null || parts.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (Map<String, Object> p : parts) {
+            String t = str(p.get("text"));
+            if (!t.isBlank()) sb.append(t).append("\n");
+        }
+        return sb.toString().trim();
     }
 
     // ==================== MOTOR INTELIGENTE LOCAL DE AUTOPEÇAS (R$ 0,00) ====================

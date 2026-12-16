@@ -43,6 +43,7 @@ const AUDIT_ACTIONS = [
   { value: 'SUPRIMENTO', label: 'Suprimento' },
   { value: 'FECHAMENTO_CAIXA', label: 'Fechamento de caixa' },
   { value: 'SAIDA_OPERADOR', label: 'Saída de Operador' },
+  { value: 'TROCA_TURNO', label: 'Troca de Turno' },
   { value: 'REDUCAO_DIA_PDV', label: 'Redução Z do Dia' },
   { value: 'REIMPRESSAO_CUPOM', label: 'Reimpressão de cupom' },
   { value: 'AJUSTE_ESTOQUE', label: 'Ajuste de estoque (PDV)' },
@@ -95,12 +96,19 @@ function labelFormaPagamento(code) {
   }
 }
 
+function labelTerminal(code) {
+  if (code === 'PDV-02') return 'PDV 2'
+  if (code === 'TODOS') return 'Todos os PDVs'
+  return 'PDV 1'
+}
+
 export default function AdminPdvAudit() {
   const hojeIso = toIsoDate(new Date())
   const [tab, setTab] = useState('CONSISTENCIA') // CONSISTENCIA | RESUMO | OPERADORES | VENDAS | CAIXAS | AUDITORIA
 
-  // Log de Vendas & Consistência por Data (Rotina Diária PDV)
+  // Log de Vendas & Consistência por Data & Terminal (Rotina Diária PDV 1 / PDV 2)
   const [consistenciaData, setConsistenciaData] = useState(hojeIso)
+  const [consistenciaTerminal, setConsistenciaTerminal] = useState('TODOS') // TODOS | PDV-01 | PDV-02
   const [consistencia, setConsistencia] = useState(null)
   const [loadingConsistencia, setLoadingConsistencia] = useState(true)
   const [consistenciaAcaoFiltro, setConsistenciaAcaoFiltro] = useState('')
@@ -142,7 +150,7 @@ export default function AdminPdvAudit() {
     setLoadingConsistencia(true)
     try {
       const res = await adminFetch('/api/pdv/rotina/consistencia', {
-        params: { data: consistenciaData },
+        params: { data: consistenciaData, terminal: consistenciaTerminal },
       })
       setConsistencia(res)
     } catch (err) {
@@ -150,13 +158,15 @@ export default function AdminPdvAudit() {
     } finally {
       setLoadingConsistencia(false)
     }
-  }, [consistenciaData])
+  }, [consistenciaData, consistenciaTerminal])
 
-  const handleAdminExecutarReducaoZ = async (dataAlvo) => {
+  const handleAdminExecutarReducaoZ = async (dataAlvo, terminalCodigo = 'PDV-01') => {
+    const term = terminalCodigo === 'PDV-02' ? 'PDV-02' : 'PDV-01'
     const labelData = String(dataAlvo).split('-').reverse().join('/')
+    const termLabel = labelTerminal(term)
     if (
       !window.confirm(
-        `Executar a Redução Z definitiva da data ${labelData}? Certifique-se de que todos os operadores fecharam o caixa.`
+        `Executar a Redução Z definitiva do ${termLabel} na data ${labelData}? Certifique-se de que o operador fechou o caixa neste terminal.`
       )
     ) {
       return
@@ -165,9 +175,13 @@ export default function AdminPdvAudit() {
     try {
       const dia = await adminFetch('/api/pdv/rotina/reduzir-dia', {
         method: 'POST',
-        body: { data: dataAlvo, observacao: 'Redução Z executada pela Central Admin' },
+        body: {
+          data: dataAlvo,
+          terminalCodigo: term,
+          observacao: `Redução Z (${termLabel}) executada pela Central Admin`,
+        },
       })
-      toast.success(`Redução Z ${dia.codigoReducao} executada com sucesso!`)
+      toast.success(`Redução Z ${dia.codigoReducao} (${termLabel}) executada com sucesso!`)
       printReducaoZReport(dia)
       loadConsistenciaDia()
     } catch (err) {
@@ -419,29 +433,44 @@ export default function AdminPdvAudit() {
                 value={consistenciaData}
                 onChange={(e) => setConsistenciaData(e.target.value)}
               />
+              <span style={{ width: 1, height: 22, background: 'var(--line)', margin: '0 4px' }} />
+              {[
+                { code: 'TODOS', label: 'Todos os PDVs' },
+                { code: 'PDV-01', label: 'PDV 1' },
+                { code: 'PDV-02', label: 'PDV 2' },
+              ].map((opt) => (
+                <button
+                  key={opt.code}
+                  type="button"
+                  className={`admin-icon-btn ${consistenciaTerminal === opt.code ? 'is-primary' : ''}`}
+                  onClick={() => setConsistenciaTerminal(opt.code)}
+                >
+                  {opt.label}
+                </button>
+              ))}
               <button type="button" className="admin-icon-btn" onClick={loadConsistenciaDia}>
                 <FaSyncAlt /> Atualizar
               </button>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              {consistencia?.diaOperacional?.status === 'ABERTO' && (
+              {consistenciaTerminal !== 'TODOS' && consistencia?.diaOperacional?.status === 'ABERTO' && (
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
                   disabled={executandoReducao || consistencia.diaOperacional.caixasAbertosNoDia > 0}
-                  onClick={() => handleAdminExecutarReducaoZ(consistenciaData)}
+                  onClick={() => handleAdminExecutarReducaoZ(consistenciaData, consistenciaTerminal)}
                   title={
                     consistencia.diaOperacional.caixasAbertosNoDia > 0
-                      ? 'Feche todos os caixas abertos antes da Redução Z'
-                      : 'Executar Redução Z desta data'
+                      ? 'Feche o turno aberto antes da Redução Z'
+                      : `Executar Redução Z do ${labelTerminal(consistenciaTerminal)}`
                   }
                 >
                   <FaLock />{' '}
-                  {executandoReducao ? 'Reduzindo...' : 'Executar Redução Z'}
+                  {executandoReducao ? 'Reduzindo...' : `Executar Redução Z (${labelTerminal(consistenciaTerminal)})`}
                 </button>
               )}
-              {consistencia?.diaOperacional?.status === 'REDUZIDO' && (
+              {consistenciaTerminal !== 'TODOS' && consistencia?.diaOperacional?.status === 'REDUZIDO' && (
                 <button
                   type="button"
                   className="btn btn-outline btn-sm"
@@ -457,6 +486,90 @@ export default function AdminPdvAudit() {
             <div className="skeleton" style={{ height: 320 }} />
           ) : consistencia ? (
             <>
+              {/* Cards de Status por Terminal (PDV 1 e PDV 2) na Data */}
+              {Array.isArray(consistencia.terminaisResumo) && consistencia.terminaisResumo.length > 0 && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))', gap: 14 }}>
+                  {consistencia.terminaisResumo.map((term) => {
+                    const isSelected = consistenciaTerminal === term.terminalCodigo
+                    return (
+                      <div
+                        key={term.terminalCodigo}
+                        className="panel"
+                        style={{
+                          padding: '14px 16px',
+                          borderColor: isSelected
+                            ? term.terminalCodigo === 'PDV-02'
+                              ? 'rgba(59, 130, 246, 0.7)'
+                              : 'rgba(224, 18, 42, 0.7)'
+                            : 'var(--line)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <span
+                              className={`admin-badge ${term.terminalCodigo === 'PDV-02' ? 'admin-badge-blue' : 'admin-badge-red'}`}
+                            >
+                              {term.terminalNome}
+                            </span>
+                            <span
+                              className={`admin-badge ${
+                                term.diaStatus === 'REDUZIDO'
+                                  ? 'admin-badge-blue'
+                                  : term.diaStatus === 'ABERTO'
+                                    ? 'admin-badge-green'
+                                    : 'admin-badge-amber'
+                              }`}
+                            >
+                              {term.diaStatus === 'NAO_ABERTO' ? 'NÃO ABERTO' : term.diaStatus}
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            <button
+                              type="button"
+                              className="admin-icon-btn"
+                              onClick={() => setConsistenciaTerminal(isSelected ? 'TODOS' : term.terminalCodigo)}
+                            >
+                              {isSelected ? 'Ver Todos' : 'Filtrar'}
+                            </button>
+                            {term.diaStatus === 'ABERTO' && (
+                              <button
+                                type="button"
+                                className="admin-icon-btn is-primary"
+                                disabled={executandoReducao || term.caixaAberto}
+                                onClick={() => handleAdminExecutarReducaoZ(consistenciaData, term.terminalCodigo)}
+                                title={term.caixaAberto ? 'Operador ainda em turno neste terminal' : `Executar Redução Z do ${term.terminalNome}`}
+                              >
+                                <FaLock /> Reduzir Z
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <div className="mono" style={{ fontSize: '0.74rem', color: 'var(--gray)', lineHeight: 1.55 }}>
+                          <div>
+                            Operação:{' '}
+                            {term.caixaAberto ? (
+                              <strong style={{ color: '#fbbf24' }}>Em turno — {term.operadorAtualNome} (Caixa #{term.sessaoAbertaId})</strong>
+                            ) : term.diaStatus === 'REDUZIDO' ? (
+                              <strong style={{ color: '#60a5fa' }}>Encerrado ({term.codigoReducao})</strong>
+                            ) : (
+                              <strong style={{ color: '#e4e4e7' }}>Sem operador aberto</strong>
+                            )}
+                          </div>
+                          <div>
+                            Turnos: <strong style={{ color: '#fff' }}>{term.turnosRealizadosHoje}</strong> · Vendas:{' '}
+                            <strong style={{ color: '#fff' }}>{term.vendasHoje}</strong> · Total:{' '}
+                            <strong style={{ color: '#4ade80' }}>{formatCurrency(Number(term.totalVendidoHoje || 0))}</strong>
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+
               {/* Stepper da Rotina Oficial do Dia */}
               <div
                 className="panel mono"
@@ -477,7 +590,7 @@ export default function AdminPdvAudit() {
               >
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                   <strong style={{ fontSize: '0.88rem', color: '#fff' }}>
-                    Rotina PDV — {String(consistencia.data).split('-').reverse().join('/')}
+                    Rotina {labelTerminal(consistenciaTerminal)} — {String(consistencia.data).split('-').reverse().join('/')}
                   </strong>
                   <div style={{ fontSize: '0.74rem', color: 'var(--gray)' }}>
                     1. Abertura:{' '}
@@ -579,6 +692,7 @@ export default function AdminPdvAudit() {
                     <table className="admin-table">
                       <thead>
                         <tr>
+                          <th>PDV</th>
                           <th>Caixa #</th>
                           <th>Operador</th>
                           <th>Entrada</th>
@@ -587,7 +701,7 @@ export default function AdminPdvAudit() {
                           <th>Total Vendido</th>
                           <th>Gaveta (Ini / Esp / Conf)</th>
                           <th>Diferença</th>
-                          <th>Status</th>
+                          <th>Status / Saída</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -595,6 +709,11 @@ export default function AdminPdvAudit() {
                           const dif = t.diferencaFechamento != null ? Number(t.diferencaFechamento) : null
                           return (
                             <tr key={t.sessaoCaixaId}>
+                              <td>
+                                <span className={`admin-badge ${t.terminalCodigo === 'PDV-02' ? 'admin-badge-blue' : 'admin-badge-red'}`}>
+                                  {labelTerminal(t.terminalCodigo)}
+                                </span>
+                              </td>
                               <td className="mono"><strong>#{t.sessaoCaixaId}</strong></td>
                               <td>
                                 <strong>{t.operadorNome}</strong>
@@ -622,6 +741,11 @@ export default function AdminPdvAudit() {
                                 <span className={`admin-badge ${t.status === 'ABERTO' ? 'admin-badge-amber' : 'admin-badge-green'}`}>
                                   {t.status}
                                 </span>
+                                {t.motivoFechamento === 'TROCA_TURNO' && (
+                                  <span className="admin-subtext mono" style={{ color: '#93c5fd', marginTop: 3 }}>
+                                    Troca de Turno
+                                  </span>
+                                )}
                               </td>
                             </tr>
                           )
@@ -656,6 +780,7 @@ export default function AdminPdvAudit() {
                       <thead>
                         <tr>
                           <th>Hora (Brasília)</th>
+                          <th>PDV</th>
                           <th>Evento</th>
                           <th>Operador</th>
                           <th>Caixa</th>
@@ -673,11 +798,16 @@ export default function AdminPdvAudit() {
                                 <strong>{formatTimeOnly(l.criadoEm)}</strong>
                               </td>
                               <td>
+                                <span className={`admin-badge ${l.terminalCodigo === 'PDV-02' ? 'admin-badge-blue' : 'admin-badge-red'}`}>
+                                  {labelTerminal(l.terminalCodigo)}
+                                </span>
+                              </td>
+                              <td>
                                 <span
                                   className={`admin-badge ${
                                     l.acao === 'ABERTURA_DIA_PDV' || l.acao === 'ENTRADA_OPERADOR' || l.acao === 'VENDA_FINALIZADA'
                                       ? 'admin-badge-green'
-                                      : l.acao === 'REDUCAO_DIA_PDV' || l.acao === 'SAIDA_OPERADOR' || l.acao === 'FECHAMENTO_CAIXA'
+                                      : l.acao === 'REDUCAO_DIA_PDV' || l.acao === 'SAIDA_OPERADOR' || l.acao === 'FECHAMENTO_CAIXA' || l.acao === 'TROCA_TURNO'
                                         ? 'admin-badge-blue'
                                         : l.acao.includes('CANCEL') || l.acao === 'SANGRIA'
                                           ? 'admin-badge-red'
@@ -734,6 +864,7 @@ export default function AdminPdvAudit() {
                       <thead>
                         <tr>
                           <th>Data</th>
+                          <th>PDV</th>
                           <th>Status</th>
                           <th>Abertura</th>
                           <th>Redução Z</th>
@@ -747,9 +878,14 @@ export default function AdminPdvAudit() {
                         {consistencia.historicoDias.map((d) => {
                           const dif = Number(d.totalDiferencaCaixas || 0)
                           return (
-                            <tr key={d.dataOperacional}>
+                            <tr key={`${d.dataOperacional}-${d.terminalCodigo || 'PDV-01'}`}>
                               <td className="mono">
                                 <strong>{String(d.dataOperacional).split('-').reverse().join('/')}</strong>
+                              </td>
+                              <td>
+                                <span className={`admin-badge ${d.terminalCodigo === 'PDV-02' ? 'admin-badge-blue' : 'admin-badge-red'}`}>
+                                  {labelTerminal(d.terminalCodigo)}
+                                </span>
                               </td>
                               <td>
                                 <span className={`admin-badge ${d.status === 'REDUZIDO' ? 'admin-badge-blue' : 'admin-badge-green'}`}>
@@ -781,7 +917,10 @@ export default function AdminPdvAudit() {
                                   <button
                                     type="button"
                                     className="admin-icon-btn is-primary"
-                                    onClick={() => setConsistenciaData(d.dataOperacional)}
+                                    onClick={() => {
+                                      setConsistenciaData(d.dataOperacional)
+                                      if (d.terminalCodigo) setConsistenciaTerminal(d.terminalCodigo)
+                                    }}
                                   >
                                     <FaEye /> Inspecionar
                                   </button>
@@ -797,7 +936,7 @@ export default function AdminPdvAudit() {
                                     <button
                                       type="button"
                                       className="admin-icon-btn"
-                                      onClick={() => handleAdminExecutarReducaoZ(d.dataOperacional)}
+                                      onClick={() => handleAdminExecutarReducaoZ(d.dataOperacional, d.terminalCodigo || 'PDV-01')}
                                     >
                                       <FaLock /> Reduzir
                                     </button>

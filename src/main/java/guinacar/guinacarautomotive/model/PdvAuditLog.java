@@ -33,6 +33,9 @@ public class PdvAuditLog {
     @Column(name = "sessao_caixa_id")
     private Long sessaoCaixaId;
 
+    @Column(name = "terminal_codigo", length = 20)
+    private String terminalCodigo = "PDV-01";
+
     @Column(name = "pedido_id")
     private Long pedidoId;
 
@@ -66,12 +69,17 @@ public class PdvAuditLog {
         if (this.criadoEm == null) {
             this.criadoEm = LocalDateTime.now();
         }
+        if (this.terminalCodigo == null || this.terminalCodigo.isBlank()) {
+            this.terminalCodigo = "PDV-01";
+        }
     }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public Long getSessaoCaixaId() { return sessaoCaixaId; }
     public void setSessaoCaixaId(Long sessaoCaixaId) { this.sessaoCaixaId = sessaoCaixaId; }
+    public String getTerminalCodigo() { return terminalCodigo; }
+    public void setTerminalCodigo(String terminalCodigo) { this.terminalCodigo = terminalCodigo; }
     public Long getPedidoId() { return pedidoId; }
     public void setPedidoId(Long pedidoId) { this.pedidoId = pedidoId; }
     public Usuario getOperador() { return operador; }

@@ -31,6 +31,9 @@ public class CaixaSessao {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "terminal_codigo", nullable = false, length = 20, columnDefinition = "varchar(20) default 'PDV-01'")
+    private String terminalCodigo = "PDV-01";
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "operador_id", nullable = false)
     private Usuario operador;
@@ -84,6 +87,9 @@ public class CaixaSessao {
     @Column(name = "observacao_fechamento", length = 400)
     private String observacaoFechamento;
 
+    @Column(name = "motivo_fechamento", length = 30)
+    private String motivoFechamento; // ENCERRAMENTO_TURNO | TROCA_TURNO
+
     @Column(name = "aberto_em", nullable = false, updatable = false)
     private LocalDateTime abertoEm;
 
@@ -101,6 +107,9 @@ public class CaixaSessao {
     protected void aoCriar() {
         if (this.abertoEm == null) {
             this.abertoEm = LocalDateTime.now();
+        }
+        if (this.terminalCodigo == null || this.terminalCodigo.isBlank()) {
+            this.terminalCodigo = "PDV-01";
         }
         recalcularSaldoEsperadoDinheiro();
     }
@@ -123,6 +132,8 @@ public class CaixaSessao {
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
+    public String getTerminalCodigo() { return terminalCodigo; }
+    public void setTerminalCodigo(String terminalCodigo) { this.terminalCodigo = terminalCodigo; }
     public Usuario getOperador() { return operador; }
     public void setOperador(Usuario operador) { this.operador = operador; }
     public StatusCaixa getStatus() { return status; }
@@ -157,6 +168,8 @@ public class CaixaSessao {
     public void setObservacaoAbertura(String observacaoAbertura) { this.observacaoAbertura = observacaoAbertura; }
     public String getObservacaoFechamento() { return observacaoFechamento; }
     public void setObservacaoFechamento(String observacaoFechamento) { this.observacaoFechamento = observacaoFechamento; }
+    public String getMotivoFechamento() { return motivoFechamento; }
+    public void setMotivoFechamento(String motivoFechamento) { this.motivoFechamento = motivoFechamento; }
     public LocalDateTime getAbertoEm() { return abertoEm; }
     public void setAbertoEm(LocalDateTime abertoEm) { this.abertoEm = abertoEm; }
     public LocalDateTime getFechadoEm() { return fechadoEm; }

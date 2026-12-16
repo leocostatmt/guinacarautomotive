@@ -11,6 +11,7 @@ import guinacar.guinacarautomotive.dto.pdv.PdvResumoDiarioResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvRotinaDTOs.ConsistenciaItem;
 import guinacar.guinacarautomotive.dto.pdv.PdvRotinaDTOs.DiaOperacionalResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvRotinaDTOs.PdvConsistenciaDiaResponse;
+import guinacar.guinacarautomotive.dto.pdv.PdvRotinaDTOs.TerminalStatusResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvRotinaDTOs.TurnoOperadorDia;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AbrirCaixaRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AjustarEstoquePdvRequest;
@@ -148,6 +149,28 @@ public class PdvService {
         this.pdvDiaOperacionalRepository = pdvDiaOperacionalRepository;
     }
 
+    private static final List<String> TERMINAIS_DISPONIVEIS = List.of("PDV-01", "PDV-02");
+
+    private String normalizarTerminal(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return "PDV-01";
+        String u = raw.trim().toUpperCase(Locale.ROOT).replace(" ", "-");
+        if (u.equals("2") || u.equals("PDV2") || u.equals("PDV-2") || u.equals("PDV-02") || u.equals("CAIXA-2") || u.equals("CAIXA-02")) {
+            return "PDV-02";
+        }
+        return "PDV-01";
+    }
+
+    private String normalizarTerminalFiltro(String raw) {
+        if (raw == null || raw.trim().isEmpty() || "TODOS".equalsIgnoreCase(raw.trim())) {
+            return "TODOS";
+        }
+        return normalizarTerminal(raw);
+    }
+
+    private String nomeTerminal(String codigo) {
+        return "PDV-02".equals(normalizarTerminal(codigo)) ? "PDV 2" : "PDV 1";
+    }
+
     // ==================== GESTÃO DE CAIXA ====================
 
     @Transactional(readOnly = true)
@@ -161,25 +184,42 @@ public class PdvService {
     @Transactional
     public CaixaSessaoResponse abrirCaixa(Long operadorId, AbrirCaixaRequest request) {
         Usuario operador = buscarUsuario(operadorId);
+        String terminal = normalizarTerminal(request != null ? request.terminalCodigo() : null);
+        String terminalLabel = nomeTerminal(terminal);
 
-        // Rotina oficial PDV: exige Abertura do Dia e impede abrir após Redução Z
+        // Rotina oficial PDV por terminal: exige Abertura do Dia naquele terminal e impede abrir após Redução Z
         LocalDate hoje = LocalDate.now();
-        PdvDiaOperacional diaHoje = pdvDiaOperacionalRepository.findByDataOperacional(hoje).orElse(null);
+        PdvDiaOperacional diaHoje = pdvDiaOperacionalRepository
+                .findByDataOperacionalAndTerminalCodigo(hoje, terminal)
+                .orElse(null);
         if (diaHoje == null) {
             throw new RegraNegocioException(
-                    "O Dia Operacional do PDV (" + hoje.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-                            + ") ainda não foi aberto. Execute primeiro a Etapa 1: Abertura do Dia do PDV.");
+                    "O Dia Operacional do " + terminalLabel + " (" + hoje.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                            + ") ainda não foi aberto. Execute primeiro a Etapa 1: Abertura do Dia do " + terminalLabel + ".");
         }
         if ("REDUZIDO".equalsIgnoreCase(diaHoje.getStatus())) {
             throw new RegraNegocioException(
-                    "O Dia Operacional de hoje já foi encerrado e reduzido (Redução Z "
+                    "O Dia Operacional de hoje do " + terminalLabel + " já foi encerrado e reduzido (Redução Z "
                             + (diaHoje.getCodigoReducao() != null ? diaHoje.getCodigoReducao() : "") + ").");
         }
 
-        Optional<CaixaSessao> jaAberto = caixaSessaoRepository
+        Optional<CaixaSessao> jaAbertoOperador = caixaSessaoRepository
                 .findFirstByOperadorIdAndStatusOrderByAbertoEmDesc(operadorId, StatusCaixa.ABERTO);
-        if (jaAberto.isPresent()) {
-            throw new RegraNegocioException("Você já possui o caixa #" + jaAberto.get().getId() + " aberto.");
+        if (jaAbertoOperador.isPresent()) {
+            CaixaSessao cx = jaAbertoOperador.get();
+            throw new RegraNegocioException(
+                    "Você já possui o caixa #" + cx.getId() + " aberto no " + nomeTerminal(cx.getTerminalCodigo()) + ".");
+        }
+
+        // Exclusividade do terminal físico: apenas 1 operador ativo por terminal (outro operador deve aguardar Troca de Turno)
+        Optional<CaixaSessao> terminalOcupado = caixaSessaoRepository
+                .findFirstByTerminalCodigoAndStatusOrderByAbertoEmDesc(terminal, StatusCaixa.ABERTO);
+        if (terminalOcupado.isPresent()) {
+            CaixaSessao ocup = terminalOcupado.get();
+            String nomeOcup = ocup.getOperador() != null ? ocup.getOperador().getNome() : "outro operador";
+            throw new RegraNegocioException(
+                    "O " + terminalLabel + " já está em operação por " + nomeOcup + " (Caixa #" + ocup.getId()
+                            + "). Realize a Saída de Operador / Troca de Turno neste terminal ou selecione outro PDV.");
         }
 
         BigDecimal saldoInicial = request != null && request.saldoInicial() != null
@@ -190,6 +230,7 @@ public class PdvService {
         }
 
         CaixaSessao sessao = new CaixaSessao();
+        sessao.setTerminalCodigo(terminal);
         sessao.setOperador(operador);
         sessao.setStatus(StatusCaixa.ABERTO);
         sessao.setSaldoInicial(saldoInicial);
@@ -197,11 +238,11 @@ public class PdvService {
         sessao.recalcularSaldoEsperadoDinheiro();
 
         CaixaSessao salva = caixaSessaoRepository.save(sessao);
-        registrarLog(salva.getId(), null, operador, "ENTRADA_OPERADOR", saldoInicial,
-                "Entrada do operador " + operador.getNome() + " no Caixa #" + salva.getId()
+        registrarLog(salva.getId(), terminal, null, operador, "ENTRADA_OPERADOR", saldoInicial,
+                "[" + terminalLabel + "] Entrada do operador " + operador.getNome() + " no Caixa #" + salva.getId()
                         + " · Fundo inicial: " + fmtBrl(saldoInicial));
-        registrarLog(salva.getId(), null, operador, "ABERTURA_CAIXA", saldoInicial,
-                "Caixa #" + salva.getId() + " aberto com fundo de troco de " + fmtBrl(saldoInicial)
+        registrarLog(salva.getId(), terminal, null, operador, "ABERTURA_CAIXA", saldoInicial,
+                "[" + terminalLabel + "] Caixa #" + salva.getId() + " aberto com fundo de troco de " + fmtBrl(saldoInicial)
                         + (salva.getObservacaoAbertura() != null ? " · Obs: " + salva.getObservacaoAbertura() : ""));
         return toCaixaResponse(salva);
     }
@@ -272,10 +313,15 @@ public class PdvService {
         CaixaSessao sessao = exigirCaixaAberto(operadorId);
         sessao.recalcularSaldoEsperadoDinheiro();
 
+        boolean isTrocaTurno = Boolean.TRUE.equals(request.trocaTurno());
+        String terminal = normalizarTerminal(sessao.getTerminalCodigo());
+        String terminalLabel = nomeTerminal(terminal);
+
         BigDecimal diferenca = informado.subtract(sessao.getSaldoEsperadoDinheiro()).setScale(2, RoundingMode.HALF_UP);
         sessao.setSaldoInformadoFechamento(informado);
         sessao.setDiferencaFechamento(diferenca);
         sessao.setObservacaoFechamento(limpar(request.observacao(), 400));
+        sessao.setMotivoFechamento(isTrocaTurno ? "TROCA_TURNO" : "ENCERRAMENTO_TURNO");
         sessao.setStatus(StatusCaixa.FECHADO);
         sessao.setFechadoEm(LocalDateTime.now());
         sessao.setFechadoPor(operador);
@@ -287,13 +333,19 @@ public class PdvService {
                 ? "Sobra de " + fmtBrl(diferenca)
                 : "Falta de " + fmtBrl(diferenca.abs()));
 
-        registrarLog(fechada.getId(), null, operador, "FECHAMENTO_CAIXA", fechada.getTotalVendidoBruto(),
-                "Caixa #" + fechada.getId() + " fechado · Vendido: " + fmtBrl(fechada.getTotalVendidoBruto())
+        registrarLog(fechada.getId(), terminal, null, operador, "FECHAMENTO_CAIXA", fechada.getTotalVendidoBruto(),
+                "[" + terminalLabel + "] Caixa #" + fechada.getId() + " fechado · Vendido: " + fmtBrl(fechada.getTotalVendidoBruto())
                         + " · Gaveta esperada: " + fmtBrl(fechada.getSaldoEsperadoDinheiro())
                         + " · Conferida: " + fmtBrl(informado) + " (" + resumoDif + ")");
-        registrarLog(fechada.getId(), null, operador, "SAIDA_OPERADOR", informado,
-                "Saída do operador " + operador.getNome() + " do Caixa #" + fechada.getId()
+        registrarLog(fechada.getId(), terminal, null, operador, "SAIDA_OPERADOR", informado,
+                "[" + terminalLabel + "] Saída do operador " + operador.getNome() + " do Caixa #" + fechada.getId()
+                        + (isTrocaTurno ? " · Motivo: Troca de Turno" : " · Motivo: Encerramento de Turno")
                         + " (" + resumoDif + ")");
+        if (isTrocaTurno) {
+            registrarLog(fechada.getId(), terminal, null, operador, "TROCA_TURNO", informado,
+                    "[" + terminalLabel + "] Troca de turno iniciada por " + operador.getNome()
+                            + " · Terminal liberado (Dia permanece ABERTO) para entrada do próximo operador.");
+        }
 
         return toCaixaResponse(fechada);
     }
@@ -1067,6 +1119,7 @@ public class PdvService {
                 .map(l -> new PdvAuditLogResponse(
                         l.getId(),
                         l.getSessaoCaixaId(),
+                        normalizarTerminal(l.getTerminalCodigo()),
                         l.getPedidoId(),
                         l.getOperadorNome(),
                         l.getOperadorRole(),
@@ -1132,8 +1185,19 @@ public class PdvService {
     }
 
     private void registrarLog(Long sessaoId, Long pedidoId, Usuario operador, String acao, BigDecimal valor, String detalhes) {
+        String terminal = "PDV-01";
+        if (sessaoId != null) {
+            terminal = caixaSessaoRepository.findById(sessaoId)
+                    .map(c -> normalizarTerminal(c.getTerminalCodigo()))
+                    .orElse("PDV-01");
+        }
+        registrarLog(sessaoId, terminal, pedidoId, operador, acao, valor, detalhes);
+    }
+
+    private void registrarLog(Long sessaoId, String terminalCodigo, Long pedidoId, Usuario operador, String acao, BigDecimal valor, String detalhes) {
         PdvAuditLog log = new PdvAuditLog();
         log.setSessaoCaixaId(sessaoId);
+        log.setTerminalCodigo(normalizarTerminal(terminalCodigo));
         log.setPedidoId(pedidoId);
         log.setOperador(operador);
         log.setOperadorNome(operador != null ? operador.getNome() : "Sistema");
@@ -1161,6 +1225,7 @@ public class PdvService {
 
         return new CaixaSessaoResponse(
                 s.getId(),
+                normalizarTerminal(s.getTerminalCodigo()),
                 s.getOperador() != null ? s.getOperador().getId() : null,
                 s.getOperador() != null ? s.getOperador().getNome() : "Operador",
                 s.getStatus().name(),
@@ -1180,6 +1245,7 @@ public class PdvService {
                 s.getQuantidadeCancelamentos(),
                 s.getObservacaoAbertura(),
                 s.getObservacaoFechamento(),
+                s.getMotivoFechamento(),
                 s.getAbertoEm(),
                 s.getFechadoEm(),
                 s.getFechadoPor() != null ? s.getFechadoPor().getNome() : null,
@@ -1563,6 +1629,17 @@ public class PdvService {
                                                         LocalDate dataFim,
                                                         Long operadorId,
                                                         String busca) {
+        return obterResumoDiarioPdv(dataInicio, dataFim, operadorId, busca, "TODOS");
+    }
+
+    @Transactional(readOnly = true)
+    public PdvResumoDiarioResponse obterResumoDiarioPdv(LocalDate dataInicio,
+                                                        LocalDate dataFim,
+                                                        Long operadorId,
+                                                        String busca,
+                                                        String terminalFiltroRaw) {
+        String terminalFiltro = normalizarTerminalFiltro(terminalFiltroRaw);
+        boolean filtrarTerminal = !"TODOS".equals(terminalFiltro);
         LocalDate ini = dataInicio != null ? dataInicio : LocalDate.now();
         LocalDate fim = dataFim != null ? dataFim : ini;
         if (fim.isBefore(ini)) {
@@ -1574,7 +1651,9 @@ public class PdvService {
         LocalDateTime dtFim = fim.atTime(LocalTime.MAX);
 
         List<Pedido> vendasPeriodo = pedidoRepository.findVendasBalcaoNoPeriodo(dtInicio, dtFim);
-        List<CaixaSessao> caixasPeriodo = caixaSessaoRepository.findByAbertoEmBetweenOrderByAbertoEmDesc(dtInicio, dtFim);
+        List<CaixaSessao> caixasPeriodo = filtrarTerminal
+                ? caixaSessaoRepository.findByTerminalCodigoAndAbertoEmBetweenOrderByAbertoEmDesc(terminalFiltro, dtInicio, dtFim)
+                : caixaSessaoRepository.findByAbertoEmBetweenOrderByAbertoEmDesc(dtInicio, dtFim);
 
         // Lista de operadores disponíveis para filtro (todos funcionários/admins ativos + operadores presentes no período)
         Map<Long, PdvResumoDiarioResponse.OperadorOpcao> operadoresMap = new LinkedHashMap<>();
@@ -1608,10 +1687,16 @@ public class PdvService {
                 .filter(cx -> operadorId == null || (cx.getOperador() != null && operadorId.equals(cx.getOperador().getId())))
                 .toList();
 
-        // Filtra vendas por operador e termo de busca (cupom, número da nota, cliente, operador)
+        // Filtra vendas por terminal, operador e termo de busca (cupom, número da nota, cliente, operador)
         String q = busca != null ? busca.trim().toLowerCase(Locale.ROOT) : "";
         List<Pedido> vendasFiltradas = vendasPeriodo.stream()
                 .filter(p -> {
+                    if (filtrarTerminal) {
+                        String termPedido = p.getSessaoCaixa() != null
+                                ? normalizarTerminal(p.getSessaoCaixa().getTerminalCodigo())
+                                : "PDV-01";
+                        if (!terminalFiltro.equals(termPedido)) return false;
+                    }
                     Long opId = resolverOperadorId(p);
                     if (operadorId != null && !operadorId.equals(opId)) return false;
                     if (q.isEmpty()) return true;
@@ -1995,29 +2080,89 @@ public class PdvService {
         return res;
     }
 
-    // ==================== ROTINA OFICIAL DIÁRIA DE PDV (ABERTURA -> OPERADORES -> FECHAMENTO -> REDUÇÃO Z) ====================
+    // ==================== ROTINA OFICIAL DIÁRIA DE PDV POR TERMINAL (PDV 1 / PDV 2) ====================
 
     @Transactional(readOnly = true)
-    public DiaOperacionalResponse obterEstadoDiaAtual() {
-        return montarDiaOperacionalResponse(LocalDate.now());
+    public List<TerminalStatusResponse> listarStatusTerminais(LocalDate dataAlvo) {
+        LocalDate data = dataAlvo != null ? dataAlvo : LocalDate.now();
+        List<TerminalStatusResponse> lista = new ArrayList<>();
+        for (String term : TERMINAIS_DISPONIVEIS) {
+            lista.add(montarTerminalStatus(data, term));
+        }
+        return lista;
+    }
+
+    private TerminalStatusResponse montarTerminalStatus(LocalDate data, String terminalCodigo) {
+        String term = normalizarTerminal(terminalCodigo);
+        LocalDateTime dtInicio = data.atStartOfDay();
+        LocalDateTime dtFim = data.atTime(LocalTime.MAX);
+
+        PdvDiaOperacional dia = pdvDiaOperacionalRepository
+                .findByDataOperacionalAndTerminalCodigo(data, term)
+                .orElse(null);
+        List<CaixaSessao> caixasDoDia = caixaSessaoRepository
+                .findByTerminalCodigoAndAbertoEmBetweenOrderByAbertoEmDesc(term, dtInicio, dtFim);
+
+        // Verifica também se há algum caixa aberto atualmente nesse terminal (mesmo de data anterior)
+        CaixaSessao abertoAtual = data.equals(LocalDate.now())
+                ? caixaSessaoRepository.findFirstByTerminalCodigoAndStatusOrderByAbertoEmDesc(term, StatusCaixa.ABERTO).orElse(null)
+                : caixasDoDia.stream().filter(c -> c.getStatus() == StatusCaixa.ABERTO).findFirst().orElse(null);
+
+        PdvResumoDiarioResponse.ResumoGeral r = obterResumoDiarioPdv(data, data, null, null, term).resumo();
+
+        List<LocalDate> pendentes = pdvDiaOperacionalRepository
+                .findByTerminalCodigoAndStatusOrderByDataOperacionalAsc(term, "ABERTO")
+                .stream()
+                .map(PdvDiaOperacional::getDataOperacional)
+                .filter(d -> d.isBefore(LocalDate.now()))
+                .toList();
+
+        String statusDia = dia == null ? "NAO_ABERTO" : dia.getStatus();
+        return new TerminalStatusResponse(
+                term,
+                nomeTerminal(term),
+                data,
+                statusDia,
+                dia != null && dia.getAbertoPor() != null ? dia.getAbertoPor().getNome() : null,
+                dia != null ? dia.getAbertoEm() : null,
+                dia != null ? dia.getCodigoReducao() : null,
+                abertoAtual != null,
+                abertoAtual != null ? abertoAtual.getId() : null,
+                abertoAtual != null && abertoAtual.getOperador() != null ? abertoAtual.getOperador().getId() : null,
+                abertoAtual != null && abertoAtual.getOperador() != null ? abertoAtual.getOperador().getNome() : null,
+                abertoAtual != null ? abertoAtual.getAbertoEm() : null,
+                caixasDoDia.size(),
+                (int) r.quantidadeVendas(),
+                r.totalVendasLiquido(),
+                pendentes
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public DiaOperacionalResponse obterEstadoDiaAtual(String terminalCodigo) {
+        return montarDiaOperacionalResponse(LocalDate.now(), normalizarTerminal(terminalCodigo));
     }
 
     @Transactional
-    public DiaOperacionalResponse abrirDiaPdv(Long operadorId, String observacao) {
+    public DiaOperacionalResponse abrirDiaPdv(Long operadorId, String terminalCodigo, String observacao) {
         Usuario operador = buscarUsuario(operadorId);
+        String terminal = normalizarTerminal(terminalCodigo);
+        String terminalLabel = nomeTerminal(terminal);
         LocalDate hoje = LocalDate.now();
-        Optional<PdvDiaOperacional> existente = pdvDiaOperacionalRepository.findByDataOperacional(hoje);
+        Optional<PdvDiaOperacional> existente = pdvDiaOperacionalRepository
+                .findByDataOperacionalAndTerminalCodigo(hoje, terminal);
         if (existente.isPresent()) {
             PdvDiaOperacional dia = existente.get();
             if ("REDUZIDO".equalsIgnoreCase(dia.getStatus())) {
                 throw new RegraNegocioException(
-                        "O dia operacional de hoje já foi encerrado com Redução Z (" + dia.getCodigoReducao() + ").");
+                        "O dia operacional de hoje do " + terminalLabel + " já foi encerrado com Redução Z (" + dia.getCodigoReducao() + ").");
             }
-            return montarDiaOperacionalResponse(hoje);
+            return montarDiaOperacionalResponse(hoje, terminal);
         }
 
         PdvDiaOperacional novo = new PdvDiaOperacional();
         novo.setDataOperacional(hoje);
+        novo.setTerminalCodigo(terminal);
         novo.setStatus("ABERTO");
         novo.setAbertoPor(operador);
         novo.setAbertoEm(LocalDateTime.now());
@@ -2025,32 +2170,37 @@ public class PdvService {
         pdvDiaOperacionalRepository.save(novo);
 
         String dataBr = hoje.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-        registrarLog(null, null, operador, "ABERTURA_DIA_PDV", BigDecimal.ZERO,
-                "Abertura oficial do Dia Operacional do PDV (" + dataBr + ") por " + operador.getNome()
+        registrarLog(null, terminal, null, operador, "ABERTURA_DIA_PDV", BigDecimal.ZERO,
+                "[" + terminalLabel + "] Abertura oficial do Dia Operacional (" + dataBr + ") por " + operador.getNome()
                         + (novo.getObservacaoAbertura() != null ? " · Obs: " + novo.getObservacaoAbertura() : ""));
 
-        return montarDiaOperacionalResponse(hoje);
+        return montarDiaOperacionalResponse(hoje, terminal);
     }
 
     @Transactional
-    public DiaOperacionalResponse executarReducaoDia(Long operadorId, LocalDate dataAlvo, String observacao) {
+    public DiaOperacionalResponse executarReducaoDia(Long operadorId, LocalDate dataAlvo, String terminalCodigo, String observacao) {
         Usuario operador = buscarUsuario(operadorId);
+        String terminal = normalizarTerminal(terminalCodigo);
+        String terminalLabel = nomeTerminal(terminal);
         LocalDate data = dataAlvo != null ? dataAlvo : LocalDate.now();
         LocalDateTime dtInicio = data.atStartOfDay();
         LocalDateTime dtFim = data.atTime(LocalTime.MAX);
 
-        PdvDiaOperacional dia = pdvDiaOperacionalRepository.findByDataOperacional(data).orElse(null);
-        List<CaixaSessao> caixasDoDia = caixaSessaoRepository.findByAbertoEmBetweenOrderByAbertoEmDesc(dtInicio, dtFim);
+        PdvDiaOperacional dia = pdvDiaOperacionalRepository
+                .findByDataOperacionalAndTerminalCodigo(data, terminal)
+                .orElse(null);
+        List<CaixaSessao> caixasDoDia = caixaSessaoRepository
+                .findByTerminalCodigoAndAbertoEmBetweenOrderByAbertoEmDesc(terminal, dtInicio, dtFim);
 
         if (dia == null && caixasDoDia.isEmpty()) {
-            throw new RegraNegocioException("Não há abertura ou movimentações de PDV registradas para a data "
+            throw new RegraNegocioException("Não há abertura ou movimentações registradas para o " + terminalLabel + " na data "
                     + data.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) + ".");
         }
         if (dia != null && "REDUZIDO".equalsIgnoreCase(dia.getStatus())) {
-            throw new RegraNegocioException("A Redução Z deste dia já foi executada (" + dia.getCodigoReducao() + ").");
+            throw new RegraNegocioException("A Redução Z do " + terminalLabel + " neste dia já foi executada (" + dia.getCodigoReducao() + ").");
         }
 
-        // Impede Redução Z enquanto existir qualquer caixa/operador aberto na data
+        // Impede Redução Z enquanto existir qualquer caixa/operador aberto naquele terminal na data
         List<CaixaSessao> abertos = caixasDoDia.stream()
                 .filter(c -> c.getStatus() == StatusCaixa.ABERTO)
                 .toList();
@@ -2060,11 +2210,11 @@ public class PdvService {
                     .reduce((a, b) -> a + ", " + b)
                     .orElse("");
             throw new RegraNegocioException(
-                    "Não é possível executar a Redução Z enquanto houver caixa(s) aberto(s): " + nomes
-                            + ". Registre primeiro o Fechamento e Saída do(s) operador(es).");
+                    "Não é possível executar a Redução Z do " + terminalLabel + " enquanto houver caixa aberto: " + nomes
+                            + ". Registre primeiro o Fechamento e Saída do operador.");
         }
 
-        PdvResumoDiarioResponse resumoDia = obterResumoDiarioPdv(data, data, null, null);
+        PdvResumoDiarioResponse resumoDia = obterResumoDiarioPdv(data, data, null, null, terminal);
         PdvResumoDiarioResponse.ResumoGeral r = resumoDia.resumo();
 
         BigDecimal somaDiferencas = caixasDoDia.stream()
@@ -2075,6 +2225,7 @@ public class PdvService {
         if (dia == null) {
             dia = new PdvDiaOperacional();
             dia.setDataOperacional(data);
+            dia.setTerminalCodigo(terminal);
             dia.setAbertoPor(operador);
             dia.setAbertoEm(caixasDoDia.stream()
                     .map(CaixaSessao::getAbertoEm)
@@ -2082,8 +2233,9 @@ public class PdvService {
                     .orElse(LocalDateTime.now()));
         }
 
-        String codigoRz = String.format("RZ-%s-%04d",
+        String codigoRz = String.format("RZ-%s-%s-%02d",
                 data.format(DateTimeFormatter.BASIC_ISO_DATE),
+                terminal.replace("-", ""),
                 Math.max(1, caixasDoDia.size()));
 
         dia.setStatus("REDUZIDO");
@@ -2108,36 +2260,45 @@ public class PdvService {
         dia.setTotalDiferencaCaixas(somaDiferencas);
         pdvDiaOperacionalRepository.save(dia);
 
-        registrarLog(null, null, operador, "REDUCAO_DIA_PDV", r.totalVendasLiquido(),
-                "Redução Z " + codigoRz + " executada para " + data.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+        registrarLog(null, terminal, null, operador, "REDUCAO_DIA_PDV", r.totalVendasLiquido(),
+                "[" + terminalLabel + "] Redução Z " + codigoRz + " executada para " + data.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
                         + " · " + r.quantidadeVendas() + " venda(s) · Líquido: " + fmtBrl(r.totalVendasLiquido())
-                        + " · Caixas: " + caixasDoDia.size() + " · Dif. gavetas: " + fmtBrl(somaDiferencas));
+                        + " · Turnos: " + caixasDoDia.size() + " · Dif. gavetas: " + fmtBrl(somaDiferencas));
 
-        return montarDiaOperacionalResponse(data);
+        return montarDiaOperacionalResponse(data, terminal);
     }
 
     @Transactional(readOnly = true)
-    public PdvConsistenciaDiaResponse obterLogEConsistenciaDia(LocalDate dataAlvo) {
+    public PdvConsistenciaDiaResponse obterLogEConsistenciaDia(LocalDate dataAlvo, String terminalFiltroRaw) {
         LocalDate data = dataAlvo != null ? dataAlvo : LocalDate.now();
+        String terminalFiltro = normalizarTerminalFiltro(terminalFiltroRaw);
+        boolean filtrarTerminal = !"TODOS".equals(terminalFiltro);
         LocalDateTime dtInicio = data.atStartOfDay();
         LocalDateTime dtFim = data.atTime(LocalTime.MAX);
 
-        DiaOperacionalResponse diaResp = montarDiaOperacionalResponse(data);
-        PdvResumoDiarioResponse resumoDia = obterResumoDiarioPdv(data, data, null, null);
+        List<TerminalStatusResponse> terminaisResumo = listarStatusTerminais(data);
+        DiaOperacionalResponse diaResp = montarDiaOperacionalResponse(data, terminalFiltro);
+        PdvResumoDiarioResponse resumoDia = obterResumoDiarioPdv(data, data, null, null, terminalFiltro);
         PdvResumoDiarioResponse.ResumoGeral r = resumoDia.resumo();
 
-        List<CaixaSessao> caixasDoDia = caixaSessaoRepository.findByAbertoEmBetweenOrderByAbertoEmDesc(dtInicio, dtFim);
-        List<PdvAuditLog> logs = pdvAuditLogRepository.findByCriadoEmBetweenOrderByCriadoEmAsc(dtInicio, dtFim);
+        List<CaixaSessao> caixasDoDia = filtrarTerminal
+                ? caixaSessaoRepository.findByTerminalCodigoAndAbertoEmBetweenOrderByAbertoEmDesc(terminalFiltro, dtInicio, dtFim)
+                : caixaSessaoRepository.findByAbertoEmBetweenOrderByAbertoEmDesc(dtInicio, dtFim);
+        List<PdvAuditLog> logs = filtrarTerminal
+                ? pdvAuditLogRepository.findByTerminalCodigoAndCriadoEmBetweenOrderByCriadoEmAsc(terminalFiltro, dtInicio, dtFim)
+                : pdvAuditLogRepository.findByCriadoEmBetweenOrderByCriadoEmAsc(dtInicio, dtFim);
 
         List<TurnoOperadorDia> turnos = caixasDoDia.stream()
                 .map(c -> new TurnoOperadorDia(
                         c.getId(),
+                        normalizarTerminal(c.getTerminalCodigo()),
                         c.getOperador() != null ? c.getOperador().getId() : null,
                         c.getOperador() != null ? c.getOperador().getNome() : "Operador",
                         c.getOperador() != null && c.getOperador().getRole() != null ? c.getOperador().getRole().name() : "FUNCIONARIO",
                         c.getAbertoEm(),
                         c.getFechadoEm(),
                         c.getStatus().name(),
+                        c.getMotivoFechamento(),
                         c.getQuantidadeVendas() != null ? c.getQuantidadeVendas() : 0,
                         c.getQuantidadeCancelamentos() != null ? c.getQuantidadeCancelamentos() : 0,
                         c.getTotalVendidoBruto().setScale(2, RoundingMode.HALF_UP),
@@ -2193,12 +2354,12 @@ public class PdvService {
                 caixasFechados.isEmpty() && !caixasDoDia.isEmpty() ? "Aguardando fechamento" : fmtBrl(conferidoDin),
                 fmtBrl(difGaveta),
                 caixasFechados.isEmpty() && !caixasDoDia.isEmpty()
-                        ? "Ainda há caixa(s) em aberto aguardando conferência de fechamento."
+                        ? "Ainda há turno(s) em aberto aguardando conferência de fechamento."
                         : (difGaveta.compareTo(BigDecimal.ZERO) == 0
                         ? "Todas as gavetas fechadas bateram exato (sem sobra nem falta)."
                         : (difGaveta.compareTo(BigDecimal.ZERO) > 0
-                        ? "Sobra acumulada em dinheiro de " + fmtBrl(difGaveta) + " nos caixas fechados."
-                        : "Falta acumulada em dinheiro de " + fmtBrl(difGaveta.abs()) + " nos caixas fechados."))
+                        ? "Sobra acumulada em dinheiro de " + fmtBrl(difGaveta) + " nos turnos fechados."
+                        : "Falta acumulada em dinheiro de " + fmtBrl(difGaveta.abs()) + " nos turnos fechados."))
         ));
 
         // 3. Integridade Matemática: Bruto - Descontos = Líquido
@@ -2230,18 +2391,19 @@ public class PdvService {
                         : semNota + " venda(s) concluída(s) sem NFC-e/NF-e emitida nesta data."
         ));
 
-        // 5. Turnos de Operadores (Entrada vs Saída)
+        // 5. Turnos de Operadores (Entrada vs Saída / Trocas de Turno)
         long abertosQtd = caixasDoDia.stream().filter(c -> c.getStatus() == StatusCaixa.ABERTO).count();
+        long trocasTurnoQtd = caixasDoDia.stream().filter(c -> "TROCA_TURNO".equalsIgnoreCase(c.getMotivoFechamento())).count();
         String stTurnos = abertosQtd == 0 ? "OK" : "ATENCAO";
         consistencias.add(new ConsistenciaItem(
                 "TURNOS_OPERADORES",
-                "Rotina de Operadores (Entradas × Saídas/Fechamentos)",
+                "Rotina de Operadores (Entradas × Saídas / Trocas de Turno)",
                 stTurnos,
                 caixasDoDia.size() + " entrada(s)",
-                caixasFechados.size() + " saída(s)",
+                caixasFechados.size() + " saída(s)" + (trocasTurnoQtd > 0 ? " (" + trocasTurnoQtd + " troca)" : ""),
                 abertosQtd + " aberto(s)",
                 abertosQtd == 0
-                        ? "Todos os operadores do dia registraram saída e fechamento de caixa."
+                        ? "Todos os turnos de operadores do dia foram encerrados corretamente."
                         : abertosQtd + " operador(es) ainda com caixa aberto nesta data."
         ));
 
@@ -2270,9 +2432,9 @@ public class PdvService {
                 diaResp.status(),
                 diaResp.codigoReducao() != null ? diaResp.codigoReducao() : "Pendente",
                 "REDUZIDO".equals(diaResp.status())
-                        ? "Dia encerrado com Redução Z " + diaResp.codigoReducao() + " por " + diaResp.reduzidoPorNome() + "."
+                        ? "Dia encerrado com Redução Z " + (diaResp.codigoReducao() != null ? diaResp.codigoReducao() : "")
                         : ("ABERTO".equals(diaResp.status())
-                        ? "Dia aberto por " + diaResp.abertoPorNome() + ". Aguardando fechamento dos caixas e Redução Z ao fim do expediente."
+                        ? "Terminal(is) com dia aberto aguardando fechamento dos turnos e Redução Z ao fim do expediente."
                         : "Nenhuma abertura de dia operacional registrada nesta data.")
         ));
 
@@ -2285,6 +2447,7 @@ public class PdvService {
                 .map(l -> new PdvAuditLogResponse(
                         l.getId(),
                         l.getSessaoCaixaId(),
+                        normalizarTerminal(l.getTerminalCodigo()),
                         l.getPedidoId(),
                         l.getOperadorNome(),
                         l.getOperadorRole(),
@@ -2295,13 +2458,17 @@ public class PdvService {
                 ))
                 .toList();
 
-        List<DiaOperacionalResponse> historico = pdvDiaOperacionalRepository.findTop60ByOrderByDataOperacionalDesc()
-                .stream()
-                .map(d -> montarDiaOperacionalResponse(d.getDataOperacional()))
+        List<PdvDiaOperacional> histRaw = filtrarTerminal
+                ? pdvDiaOperacionalRepository.findTop60ByTerminalCodigoOrderByDataOperacionalDesc(terminalFiltro)
+                : pdvDiaOperacionalRepository.findTop60ByOrderByDataOperacionalDescTerminalCodigoAsc();
+        List<DiaOperacionalResponse> historico = histRaw.stream()
+                .map(d -> montarDiaOperacionalResponse(d.getDataOperacional(), normalizarTerminal(d.getTerminalCodigo())))
                 .toList();
 
         return new PdvConsistenciaDiaResponse(
                 data,
+                terminalFiltro,
+                terminaisResumo,
                 diaResp,
                 statusGeral,
                 totalOk,
@@ -2314,25 +2481,74 @@ public class PdvService {
         );
     }
 
-    private DiaOperacionalResponse montarDiaOperacionalResponse(LocalDate data) {
+    private DiaOperacionalResponse montarDiaOperacionalResponse(LocalDate data, String terminalOuTodos) {
         LocalDateTime dtInicio = data.atStartOfDay();
         LocalDateTime dtFim = data.atTime(LocalTime.MAX);
-        PdvDiaOperacional dia = pdvDiaOperacionalRepository.findByDataOperacional(data).orElse(null);
-        List<CaixaSessao> caixasDoDia = caixaSessaoRepository.findByAbertoEmBetweenOrderByAbertoEmDesc(dtInicio, dtFim);
+        boolean todos = "TODOS".equalsIgnoreCase(terminalOuTodos);
+        String term = todos ? "TODOS" : normalizarTerminal(terminalOuTodos);
+
+        List<CaixaSessao> caixasDoDia = todos
+                ? caixaSessaoRepository.findByAbertoEmBetweenOrderByAbertoEmDesc(dtInicio, dtFim)
+                : caixaSessaoRepository.findByTerminalCodigoAndAbertoEmBetweenOrderByAbertoEmDesc(term, dtInicio, dtFim);
         int abertos = (int) caixasDoDia.stream().filter(c -> c.getStatus() == StatusCaixa.ABERTO).count();
         int fechados = (int) caixasDoDia.stream().filter(c -> c.getStatus() == StatusCaixa.FECHADO).count();
 
-        List<LocalDate> pendentesAnteriores = pdvDiaOperacionalRepository.findByStatusOrderByDataOperacionalAsc("ABERTO")
+        List<LocalDate> pendentesAnteriores = (todos
+                ? pdvDiaOperacionalRepository.findByStatusOrderByDataOperacionalAsc("ABERTO")
+                : pdvDiaOperacionalRepository.findByTerminalCodigoAndStatusOrderByDataOperacionalAsc(term, "ABERTO"))
                 .stream()
                 .map(PdvDiaOperacional::getDataOperacional)
                 .filter(d -> d.isBefore(LocalDate.now()))
+                .distinct()
                 .toList();
 
-        if (dia == null) {
-            // Se não existe registro oficial ainda, verifica se há movimentações legadas na data
-            PdvResumoDiarioResponse.ResumoGeral r = obterResumoDiarioPdv(data, data, null, null).resumo();
+        if (todos) {
+            List<PdvDiaOperacional> diasNaData = pdvDiaOperacionalRepository.findByDataOperacionalOrderByTerminalCodigoAsc(data);
+            PdvResumoDiarioResponse.ResumoGeral r = obterResumoDiarioPdv(data, data, null, null, "TODOS").resumo();
+            BigDecimal somaDif = caixasDoDia.stream()
+                    .map(c -> c.getDiferencaFechamento() != null ? c.getDiferencaFechamento() : BigDecimal.ZERO)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
+            String statusConsolidado;
+            if (diasNaData.isEmpty()) {
+                statusConsolidado = "NAO_ABERTO";
+            } else if (diasNaData.stream().allMatch(d -> "REDUZIDO".equalsIgnoreCase(d.getStatus()))) {
+                statusConsolidado = "REDUZIDO";
+            } else {
+                statusConsolidado = "ABERTO";
+            }
+            String codsRz = diasNaData.stream()
+                    .map(PdvDiaOperacional::getCodigoReducao)
+                    .filter(s -> s != null && !s.isBlank())
+                    .reduce((a, b) -> a + " / " + b)
+                    .orElse(null);
+            PdvDiaOperacional primeiro = diasNaData.isEmpty() ? null : diasNaData.get(0);
             return new DiaOperacionalResponse(
-                    null, data, "NAO_ABERTO",
+                    null, "TODOS", data, statusConsolidado,
+                    primeiro != null && primeiro.getAbertoPor() != null ? primeiro.getAbertoPor().getNome() : null,
+                    primeiro != null ? primeiro.getAbertoEm() : null,
+                    null,
+                    "REDUZIDO".equals(statusConsolidado) && primeiro != null && primeiro.getReduzidoPor() != null ? primeiro.getReduzidoPor().getNome() : null,
+                    "REDUZIDO".equals(statusConsolidado) && primeiro != null ? primeiro.getReduzidoEm() : null,
+                    codsRz,
+                    null,
+                    abertos, fechados,
+                    (int) r.quantidadeVendas(), (int) r.quantidadeCancelamentos(), (int) r.quantidadeDevolucoes(),
+                    (int) r.totalNotasEmitidas(),
+                    r.totalVendasBruto(), r.totalDescontos(), r.totalVendasLiquido(),
+                    r.totalDinheiro(), r.totalPix(), r.totalDebito(), r.totalCredito(),
+                    r.totalSangrias(), r.totalSuprimentos(), somaDif,
+                    pendentesAnteriores
+            );
+        }
+
+        PdvDiaOperacional dia = pdvDiaOperacionalRepository
+                .findByDataOperacionalAndTerminalCodigo(data, term)
+                .orElse(null);
+
+        if (dia == null) {
+            PdvResumoDiarioResponse.ResumoGeral r = obterResumoDiarioPdv(data, data, null, null, term).resumo();
+            return new DiaOperacionalResponse(
+                    null, term, data, "NAO_ABERTO",
                     null, null, null,
                     null, null, null, null,
                     abertos, fechados,
@@ -2347,7 +2563,7 @@ public class PdvService {
 
         if ("REDUZIDO".equalsIgnoreCase(dia.getStatus())) {
             return new DiaOperacionalResponse(
-                    dia.getId(), dia.getDataOperacional(), "REDUZIDO",
+                    dia.getId(), term, dia.getDataOperacional(), "REDUZIDO",
                     dia.getAbertoPor() != null ? dia.getAbertoPor().getNome() : null,
                     dia.getAbertoEm(), dia.getObservacaoAbertura(),
                     dia.getReduzidoPor() != null ? dia.getReduzidoPor().getNome() : null,
@@ -2364,14 +2580,14 @@ public class PdvService {
             );
         }
 
-        // Dia ABERTO -> números ao vivo do dia
-        PdvResumoDiarioResponse.ResumoGeral r = obterResumoDiarioPdv(data, data, null, null).resumo();
+        // Dia ABERTO -> números ao vivo do terminal
+        PdvResumoDiarioResponse.ResumoGeral r = obterResumoDiarioPdv(data, data, null, null, term).resumo();
         BigDecimal somaDif = caixasDoDia.stream()
                 .map(c -> c.getDiferencaFechamento() != null ? c.getDiferencaFechamento() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
 
         return new DiaOperacionalResponse(
-                dia.getId(), dia.getDataOperacional(), "ABERTO",
+                dia.getId(), term, dia.getDataOperacional(), "ABERTO",
                 dia.getAbertoPor() != null ? dia.getAbertoPor().getNome() : null,
                 dia.getAbertoEm(), dia.getObservacaoAbertura(),
                 null, null, null, null,

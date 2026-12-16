@@ -20,7 +20,7 @@ import java.time.LocalDateTime;
 @Table(
         name = "pdv_dias_operacionais",
         indexes = {
-                @Index(name = "idx_pdv_dia_data", columnList = "data_operacional", unique = true),
+                @Index(name = "idx_pdv_dia_data_terminal", columnList = "data_operacional, terminal_codigo", unique = true),
                 @Index(name = "idx_pdv_dia_status", columnList = "status")
         }
 )
@@ -30,8 +30,11 @@ public class PdvDiaOperacional {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "data_operacional", nullable = false, unique = true)
+    @Column(name = "data_operacional", nullable = false)
     private LocalDate dataOperacional;
+
+    @Column(name = "terminal_codigo", nullable = false, length = 20, columnDefinition = "varchar(20) default 'PDV-01'")
+    private String terminalCodigo = "PDV-01";
 
     @Column(nullable = false, length = 20)
     private String status = "ABERTO"; // ABERTO | REDUZIDO
@@ -116,12 +119,17 @@ public class PdvDiaOperacional {
         if (this.dataOperacional == null) {
             this.dataOperacional = LocalDate.now();
         }
+        if (this.terminalCodigo == null || this.terminalCodigo.isBlank()) {
+            this.terminalCodigo = "PDV-01";
+        }
     }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public LocalDate getDataOperacional() { return dataOperacional; }
     public void setDataOperacional(LocalDate dataOperacional) { this.dataOperacional = dataOperacional; }
+    public String getTerminalCodigo() { return terminalCodigo; }
+    public void setTerminalCodigo(String terminalCodigo) { this.terminalCodigo = terminalCodigo; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public Usuario getAbertoPor() { return abertoPor; }

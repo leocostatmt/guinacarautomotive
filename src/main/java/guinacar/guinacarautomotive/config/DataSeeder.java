@@ -133,6 +133,43 @@ public class DataSeeder implements CommandLineRunner {
             stmt.execute("ALTER TABLE IF EXISTS itens_pedido ADD COLUMN IF NOT EXISTS desconto_item numeric(12,2) DEFAULT 0");
             stmt.execute("UPDATE itens_pedido SET desconto_item = 0 WHERE desconto_item IS NULL");
 
+            // Multi-PDV (PDV-01, PDV-02) + Troca de Turno: colunas seguras e migração de índice único por (data, terminal)
+            stmt.execute("ALTER TABLE IF EXISTS caixas_sessoes ADD COLUMN IF NOT EXISTS terminal_codigo varchar(20) NOT NULL DEFAULT 'PDV-01'");
+            stmt.execute("UPDATE caixas_sessoes SET terminal_codigo = 'PDV-01' WHERE terminal_codigo IS NULL OR terminal_codigo = ''");
+            stmt.execute("ALTER TABLE IF EXISTS caixas_sessoes ADD COLUMN IF NOT EXISTS motivo_fechamento varchar(30)");
+
+            stmt.execute("ALTER TABLE IF EXISTS pdv_audit_logs ADD COLUMN IF NOT EXISTS terminal_codigo varchar(20) DEFAULT 'PDV-01'");
+            stmt.execute("UPDATE pdv_audit_logs SET terminal_codigo = 'PDV-01' WHERE terminal_codigo IS NULL OR terminal_codigo = ''");
+
+            stmt.execute("ALTER TABLE IF EXISTS pdv_dias_operacionais ADD COLUMN IF NOT EXISTS terminal_codigo varchar(20) NOT NULL DEFAULT 'PDV-01'");
+            stmt.execute("UPDATE pdv_dias_operacionais SET terminal_codigo = 'PDV-01' WHERE terminal_codigo IS NULL OR terminal_codigo = ''");
+            stmt.execute("DROP INDEX IF EXISTS idx_pdv_dia_data");
+            stmt.execute("""
+                    DO $$
+                    DECLARE
+                        r record;
+                    BEGIN
+                        IF to_regclass('public.pdv_dias_operacionais') IS NOT NULL THEN
+                            FOR r IN
+                                SELECT c.conname
+                                FROM pg_constraint c
+                                WHERE c.conrelid = 'pdv_dias_operacionais'::regclass
+                                  AND c.contype = 'u'
+                                  AND array_length(c.conkey, 1) = 1
+                                  AND EXISTS (
+                                      SELECT 1 FROM pg_attribute a
+                                      WHERE a.attrelid = c.conrelid
+                                        AND a.attnum = c.conkey[1]
+                                        AND a.attname = 'data_operacional'
+                                  )
+                            LOOP
+                                EXECUTE format('ALTER TABLE pdv_dias_operacionais DROP CONSTRAINT IF EXISTS %I', r.conname);
+                            END LOOP;
+                        END IF;
+                    END $$;
+                    """);
+            stmt.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_pdv_dia_data_terminal ON pdv_dias_operacionais (data_operacional, terminal_codigo)");
+
             log.info("Constraints de enum e colunas incrementais de schema sincronizadas com sucesso.");
         } catch (Exception e) {
             log.warn("Não foi possível atualizar constraints de enum automaticamente: {}", e.getMessage());

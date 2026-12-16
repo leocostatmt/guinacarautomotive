@@ -10,12 +10,32 @@ public final class PdvRotinaDTOs {
     private PdvRotinaDTOs() {
     }
 
-    public record AbrirDiaRequest(String observacao) {}
+    public record AbrirDiaRequest(String terminalCodigo, String observacao) {}
 
-    public record ReduzirDiaRequest(LocalDate data, String observacao) {}
+    public record ReduzirDiaRequest(LocalDate data, String terminalCodigo, String observacao) {}
+
+    public record TerminalStatusResponse(
+            String terminalCodigo, // PDV-01 | PDV-02
+            String terminalNome,   // PDV 1  | PDV 2
+            LocalDate dataOperacional,
+            String diaStatus,      // NAO_ABERTO | ABERTO | REDUZIDO
+            String abertoPorNome,
+            LocalDateTime abertoEm,
+            String codigoReducao,
+            boolean caixaAberto,
+            Long sessaoAbertaId,
+            Long operadorAtualId,
+            String operadorAtualNome,
+            LocalDateTime operadorAtualDesde,
+            int turnosRealizadosHoje,
+            int vendasHoje,
+            BigDecimal totalVendidoHoje,
+            List<LocalDate> diasAnterioresPendentes
+    ) {}
 
     public record DiaOperacionalResponse(
             Long id,
+            String terminalCodigo,
             LocalDate dataOperacional,
             String status, // NAO_ABERTO | ABERTO | REDUZIDO
             String abertoPorNome,
@@ -56,12 +76,14 @@ public final class PdvRotinaDTOs {
 
     public record TurnoOperadorDia(
             Long sessaoCaixaId,
+            String terminalCodigo,
             Long operadorId,
             String operadorNome,
             String operadorRole,
             LocalDateTime entradaEm,
             LocalDateTime saidaEm,
             String status,
+            String motivoFechamento,
             int quantidadeVendas,
             int quantidadeCancelamentos,
             BigDecimal totalVendidoBruto,
@@ -73,6 +95,8 @@ public final class PdvRotinaDTOs {
 
     public record PdvConsistenciaDiaResponse(
             LocalDate data,
+            String terminalFiltro, // TODOS | PDV-01 | PDV-02
+            List<TerminalStatusResponse> terminaisResumo,
             DiaOperacionalResponse diaOperacional,
             String statusGeralConsistencia, // CONSISTENTE | ATENCAO | DIVERGENCIA
             int totalOk,

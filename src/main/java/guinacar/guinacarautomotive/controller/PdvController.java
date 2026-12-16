@@ -12,6 +12,7 @@ import guinacar.guinacarautomotive.dto.pdv.PdvRotinaDTOs.AbrirDiaRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRotinaDTOs.DiaOperacionalResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvRotinaDTOs.PdvConsistenciaDiaResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvRotinaDTOs.ReduzirDiaRequest;
+import guinacar.guinacarautomotive.dto.pdv.PdvRotinaDTOs.TerminalStatusResponse;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AbrirCaixaRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AjustarEstoquePdvRequest;
 import guinacar.guinacarautomotive.dto.pdv.PdvRequests.AlterarStatusProdutoPdvRequest;
@@ -294,11 +295,20 @@ public class PdvController {
         return ResponseEntity.ok(pdvService.consultarStatusPixPdv(paymentId));
     }
 
-    // ---- Rotina Oficial Diária do PDV (Abertura do Dia -> Operadores -> Fechamento -> Redução Z) ----
+    // ---- Rotina Oficial Diária do PDV por Terminal (PDV 1 / PDV 2) ----
+
+    @GetMapping("/rotina/terminais")
+    public ResponseEntity<List<TerminalStatusResponse>> listarStatusTerminais(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate data
+    ) {
+        return ResponseEntity.ok(pdvService.listarStatusTerminais(data));
+    }
 
     @GetMapping("/rotina/hoje")
-    public ResponseEntity<DiaOperacionalResponse> obterRotinaDiaHoje() {
-        return ResponseEntity.ok(pdvService.obterEstadoDiaAtual());
+    public ResponseEntity<DiaOperacionalResponse> obterRotinaDiaHoje(
+            @RequestParam(required = false, defaultValue = "PDV-01") String terminal
+    ) {
+        return ResponseEntity.ok(pdvService.obterEstadoDiaAtual(terminal));
     }
 
     @PostMapping("/rotina/abrir-dia")
@@ -306,8 +316,10 @@ public class PdvController {
             @RequestBody(required = false) AbrirDiaRequest request,
             @AuthenticationPrincipal UserDetailsImpl operador
     ) {
+        String terminal = request != null ? request.terminalCodigo() : "PDV-01";
+        String obs = request != null ? request.observacao() : null;
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(pdvService.abrirDiaPdv(operador.getId(), request != null ? request.observacao() : null));
+                .body(pdvService.abrirDiaPdv(operador.getId(), terminal, obs));
     }
 
     @PostMapping("/rotina/reduzir-dia")
@@ -316,16 +328,18 @@ public class PdvController {
             @AuthenticationPrincipal UserDetailsImpl operador
     ) {
         LocalDate data = request != null ? request.data() : null;
+        String terminal = request != null ? request.terminalCodigo() : "PDV-01";
         String obs = request != null ? request.observacao() : null;
-        return ResponseEntity.ok(pdvService.executarReducaoDia(operador.getId(), data, obs));
+        return ResponseEntity.ok(pdvService.executarReducaoDia(operador.getId(), data, terminal, obs));
     }
 
     @GetMapping("/rotina/consistencia")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<PdvConsistenciaDiaResponse> obterLogEConsistenciaDia(
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate data
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate data,
+            @RequestParam(required = false, defaultValue = "TODOS") String terminal
     ) {
-        return ResponseEntity.ok(pdvService.obterLogEConsistenciaDia(data));
+        return ResponseEntity.ok(pdvService.obterLogEConsistenciaDia(data, terminal));
     }
 
     // ---- Resumo Diário & Relatórios Consolidados PDV (Admin) ----
@@ -336,9 +350,10 @@ public class PdvController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicio,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim,
             @RequestParam(required = false) Long operadorId,
-            @RequestParam(required = false) String busca
+            @RequestParam(required = false) String busca,
+            @RequestParam(required = false, defaultValue = "TODOS") String terminal
     ) {
-        return ResponseEntity.ok(pdvService.obterResumoDiarioPdv(dataInicio, dataFim, operadorId, busca));
+        return ResponseEntity.ok(pdvService.obterResumoDiarioPdv(dataInicio, dataFim, operadorId, busca, terminal));
     }
 
     // ---- Logs de Auditoria ----

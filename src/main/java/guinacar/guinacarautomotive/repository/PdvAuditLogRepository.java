@@ -16,6 +16,8 @@ public interface PdvAuditLogRepository extends JpaRepository<PdvAuditLog, Long> 
 
     List<PdvAuditLog> findByCriadoEmBetweenOrderByCriadoEmAsc(LocalDateTime inicio, LocalDateTime fim);
 
+    List<PdvAuditLog> findByTerminalCodigoAndCriadoEmBetweenOrderByCriadoEmAsc(String terminalCodigo, LocalDateTime inicio, LocalDateTime fim);
+
     @Query("""
             SELECT l FROM PdvAuditLog l
             WHERE (:acao IS NULL OR :acao = '' OR l.acao = :acao)

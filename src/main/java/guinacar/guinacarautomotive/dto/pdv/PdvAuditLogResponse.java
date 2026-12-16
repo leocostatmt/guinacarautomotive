@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 public record PdvAuditLogResponse(
         Long id,
         Long sessaoCaixaId,
+        String terminalCodigo,
         Long pedidoId,
         String operadorNome,
         String operadorRole,

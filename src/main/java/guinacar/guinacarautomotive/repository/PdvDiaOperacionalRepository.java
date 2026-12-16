@@ -11,11 +11,20 @@ import java.util.Optional;
 public interface PdvDiaOperacionalRepository extends JpaRepository<PdvDiaOperacional, Long> {
 
     @EntityGraph(attributePaths = {"abertoPor", "reduzidoPor"})
-    Optional<PdvDiaOperacional> findByDataOperacional(LocalDate dataOperacional);
+    Optional<PdvDiaOperacional> findByDataOperacionalAndTerminalCodigo(LocalDate dataOperacional, String terminalCodigo);
 
     @EntityGraph(attributePaths = {"abertoPor", "reduzidoPor"})
-    List<PdvDiaOperacional> findTop60ByOrderByDataOperacionalDesc();
+    List<PdvDiaOperacional> findByDataOperacionalOrderByTerminalCodigoAsc(LocalDate dataOperacional);
+
+    @EntityGraph(attributePaths = {"abertoPor", "reduzidoPor"})
+    List<PdvDiaOperacional> findTop60ByOrderByDataOperacionalDescTerminalCodigoAsc();
+
+    @EntityGraph(attributePaths = {"abertoPor", "reduzidoPor"})
+    List<PdvDiaOperacional> findTop60ByTerminalCodigoOrderByDataOperacionalDesc(String terminalCodigo);
 
     @EntityGraph(attributePaths = {"abertoPor", "reduzidoPor"})
     List<PdvDiaOperacional> findByStatusOrderByDataOperacionalAsc(String status);
+
+    @EntityGraph(attributePaths = {"abertoPor", "reduzidoPor"})
+    List<PdvDiaOperacional> findByTerminalCodigoAndStatusOrderByDataOperacionalAsc(String terminalCodigo, String status);
 }

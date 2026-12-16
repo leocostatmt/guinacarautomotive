@@ -5,11 +5,11 @@ import java.util.List;
 
 public record PdvRequests() {
 
-    public record AbrirCaixaRequest(BigDecimal saldoInicial, String observacao) {}
+    public record AbrirCaixaRequest(BigDecimal saldoInicial, String observacao, String terminalCodigo) {}
 
     public record MovimentacaoCaixaRequest(String tipo, BigDecimal valor, String motivo) {}
 
-    public record FecharCaixaRequest(BigDecimal saldoInformado, String observacao) {}
+    public record FecharCaixaRequest(BigDecimal saldoInformado, String observacao, Boolean trocaTurno) {}
 
     public record ClienteRapidoRequest(String nome, String cpf, String telefone, String email) {}
 

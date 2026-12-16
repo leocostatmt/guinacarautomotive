@@ -184,11 +184,14 @@ export function printCashCloseReport(sessao) {
   const difLabel =
     dif === 0 ? 'BATEU EXATO' : dif > 0 ? `SOBRA (+${formatCurrency(dif)})` : `FALTA (${formatCurrency(dif)})`
 
+  const terminalLabel = sessao.terminalCodigo === 'PDV-02' ? 'PDV 2' : 'PDV 1'
+  const tipoSaida = sessao.motivoFechamento === 'TROCA_TURNO' ? 'TROCA DE TURNO' : 'ENCERRAMENTO DE TURNO'
+
   const html = `<!doctype html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
-  <title>Fechamento Caixa #${sessao.id}</title>
+  <title>Fechamento ${terminalLabel} · Caixa #${sessao.id}</title>
   <style>
     @page { size: 80mm auto; margin: 3mm; }
     body { font-family: 'Courier New', monospace; width: 74mm; margin: 0 auto; font-size: 11px; color: #000; }
@@ -202,8 +205,10 @@ export function printCashCloseReport(sessao) {
 </head>
 <body>
   <div class="center bold" style="font-size:13px;">GUINACAR AUTOPEÇAS</div>
-  <div class="center bold">RESUMO DE FECHAMENTO DE CAIXA #${sessao.id}</div>
+  <div class="center bold">${terminalLabel} · FECHAMENTO DE TURNO #${sessao.id}</div>
+  <div class="center">${tipoSaida}</div>
   <div class="hr"></div>
+  <div><strong>Terminal:</strong> ${terminalLabel} (${escapeHtml(sessao.terminalCodigo || 'PDV-01')})</div>
   <div><strong>Operador:</strong> ${escapeHtml(sessao.operadorNome)}</div>
   <div><strong>Abertura:</strong> ${fmtDate(sessao.abertoEm)}</div>
   <div><strong>Fechamento:</strong> ${fmtDate(sessao.fechadoEm)}</div>
@@ -362,11 +367,13 @@ export function printReducaoZReport(dia) {
     ? String(dia.dataOperacional).split('-').reverse().join('/')
     : new Date().toLocaleDateString('pt-BR')
 
+  const terminalLabel = dia.terminalCodigo === 'PDV-02' ? 'PDV 2' : dia.terminalCodigo === 'TODOS' ? 'TODOS OS PDVs' : 'PDV 1'
+
   const html = `<!doctype html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
-  <title>Redução Z ${escapeHtml(dia.codigoReducao || dataBr)}</title>
+  <title>Redução Z ${terminalLabel} ${escapeHtml(dia.codigoReducao || dataBr)}</title>
   <style>
     @page { size: 80mm auto; margin: 3mm; }
     body { font-family: 'Courier New', monospace; width: 74mm; margin: 0 auto; font-size: 11px; color: #000; }
@@ -380,9 +387,10 @@ export function printReducaoZReport(dia) {
 </head>
 <body>
   <div class="center bold" style="font-size:13px;">GUINACAR AUTOPEÇAS</div>
-  <div class="center bold">REDUÇÃO Z / ENCERRAMENTO DIÁRIO PDV</div>
+  <div class="center bold">REDUÇÃO Z · ${terminalLabel}</div>
   <div class="center">${escapeHtml(dia.codigoReducao || 'EM ANDAMENTO')} · DATA: ${dataBr}</div>
   <div class="hr"></div>
+  <div><strong>Terminal:</strong> ${terminalLabel}</div>
   <div><strong>Abertura do Dia:</strong> ${fmtDate(dia.abertoEm)} (${escapeHtml(dia.abertoPorNome || '—')})</div>
   <div><strong>Redução Z:</strong> ${fmtDate(dia.reduzidoEm)} (${escapeHtml(dia.reduzidoPorNome || '—')})</div>
   <div><strong>Caixas no Dia:</strong> ${Number(dia.caixasFechadosNoDia || 0)} fechado(s)</div>

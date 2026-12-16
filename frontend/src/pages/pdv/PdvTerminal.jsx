@@ -49,12 +49,18 @@ import {
 import { useAuth } from '../../context/AuthContext'
 import LiveClock from '../../components/LiveClock'
 import { adminFetch } from '../../services/adminApi'
+import { API_BASE_URL } from '../../services/api'
 import { formatCurrency } from '../../utils/formatCurrency'
 import { printPdvReceipt, printCashCloseReport, printPdvQuote, printReducaoZReport, buildQuoteWhatsAppUrl } from '../../utils/pdvReceipt'
 import { isPdvSoundEnabled, setPdvSoundEnabled, playBeepSuccess, playBeepError, playBeepCash } from '../../utils/pdvSound'
 import './PdvTerminal.css'
 
 const HELD_SALES_KEY = 'guinacar_pdv_held_sales'
+const TERMINAL_STORAGE_KEY = 'guinacar_pdv_terminal'
+
+function getTerminalLabel(code) {
+  return code === 'PDV-02' ? 'PDV 2' : 'PDV 1'
+}
 
 const CANCEL_REASONS = [
   'Cliente desistiu da compra',
@@ -169,12 +175,21 @@ function calcItemPricing(item) {
 }
 
 export default function PdvTerminal() {
-  const { user } = useAuth()
+  const { user, login } = useAuth()
   const isAdmin = user?.role === 'ADMIN'
   const searchInputRef = useRef(null)
   const discountInputRef = useRef(null)
   const consultInputRef = useRef(null)
 
+  const [selectedTerminal, setSelectedTerminal] = useState(() => {
+    try {
+      const saved = localStorage.getItem(TERMINAL_STORAGE_KEY)
+      return saved === 'PDV-02' ? 'PDV-02' : 'PDV-01'
+    } catch {
+      return 'PDV-01'
+    }
+  })
+  const [terminaisStatus, setTerminaisStatus] = useState([])
   const [loadingCaixa, setLoadingCaixa] = useState(true)
   const [sessao, setSessao] = useState(null)
   const [historicoCaixas, setHistoricoCaixas] = useState([])
@@ -237,11 +252,19 @@ export default function PdvTerminal() {
   const [returnQtys, setReturnQtys] = useState({})
   const [processingSaleAction, setProcessingSaleAction] = useState(false)
 
-  // Modal Fechamento de Caixa
+  // Modal Fechamento de Caixa / Saída de Operador / Troca de Turno
   const [closeModalOpen, setCloseModalOpen] = useState(false)
+  const [closeMode, setCloseMode] = useState('TROCA_TURNO') // TROCA_TURNO | ENCERRAR
   const [saldoConferido, setSaldoConferido] = useState('')
   const [obsFechamento, setObsFechamento] = useState('')
   const [closingCaixa, setClosingCaixa] = useState(false)
+
+  // Modal Troca Rápida de Operador (Login no mesmo PDV mantendo o Dia Aberto)
+  const [switchOpModalOpen, setSwitchOpModalOpen] = useState(false)
+  const [switchOpEmail, setSwitchOpEmail] = useState('')
+  const [switchOpSenha, setSwitchOpSenha] = useState('')
+  const [switchingOp, setSwitchingOp] = useState(false)
+  const [previousOpName, setPreviousOpName] = useState('')
 
   // Modal Consulta de Estoque, Aplicações & Ajuste Rápido (F9)
   const [stockModalOpen, setStockModalOpen] = useState(false)
@@ -311,23 +334,46 @@ export default function PdvTerminal() {
   const [lastSaleNota, setLastSaleNota] = useState(null)
   const [emittingNota, setEmittingNota] = useState(false)
 
-  const loadCaixaAtual = useCallback(async () => {
+  const handleSelectTerminal = (code) => {
+    const clean = code === 'PDV-02' ? 'PDV-02' : 'PDV-01'
+    setSelectedTerminal(clean)
+    try {
+      localStorage.setItem(TERMINAL_STORAGE_KEY, clean)
+    } catch {
+      // ignora
+    }
+  }
+
+  const loadCaixaAtual = useCallback(async (terminalOverride = null) => {
+    const term = terminalOverride || selectedTerminal
     setLoadingCaixa(true)
     try {
-      const [atual, hist, rotina] = await Promise.all([
+      const [atual, hist, terminais] = await Promise.all([
         adminFetch('/api/pdv/caixa/atual'),
         adminFetch('/api/pdv/caixa/historico'),
-        adminFetch('/api/pdv/rotina/hoje').catch(() => null),
+        adminFetch('/api/pdv/rotina/terminais').catch(() => []),
       ])
-      setSessao(atual?.aberto ? atual.sessao : null)
+      const activeSessao = atual?.aberto ? atual.sessao : null
+      const effectiveTerm = activeSessao?.terminalCodigo || term
+      if (activeSessao?.terminalCodigo && activeSessao.terminalCodigo !== selectedTerminal) {
+        setSelectedTerminal(activeSessao.terminalCodigo)
+        try {
+          localStorage.setItem(TERMINAL_STORAGE_KEY, activeSessao.terminalCodigo)
+        } catch {
+          // ignora
+        }
+      }
+      const rotina = await adminFetch('/api/pdv/rotina/hoje', { params: { terminal: effectiveTerm } }).catch(() => null)
+      setSessao(activeSessao)
       setHistoricoCaixas(Array.isArray(hist) ? hist : [])
+      setTerminaisStatus(Array.isArray(terminais) ? terminais : [])
       if (rotina) setRotinaDia(rotina)
     } catch (err) {
       toast.error(err.message || 'Erro ao carregar estado do caixa')
     } finally {
       setLoadingCaixa(false)
     }
-  }, [])
+  }, [selectedTerminal])
 
   const handleAbrirDiaPdv = async (e) => {
     if (e) e.preventDefault()
@@ -335,12 +381,16 @@ export default function PdvTerminal() {
     try {
       const dia = await adminFetch('/api/pdv/rotina/abrir-dia', {
         method: 'POST',
-        body: { observacao: obsDia.trim() || null },
+        body: {
+          terminalCodigo: selectedTerminal,
+          observacao: obsDia.trim() || null,
+        },
       })
       setRotinaDia(dia)
       setObsDia('')
       playBeepCash()
-      toast.success('Dia Operacional do PDV aberto! Agora registre a Entrada de Operador.')
+      toast.success(`Dia Operacional do ${getTerminalLabel(selectedTerminal)} aberto! Agora registre a Entrada de Operador.`)
+      loadCaixaAtual(selectedTerminal)
     } catch (err) {
       toast.error(err.message || 'Erro ao abrir Dia Operacional do PDV')
     } finally {
@@ -350,9 +400,10 @@ export default function PdvTerminal() {
 
   const handleExecutarReducaoZ = async (dataAlvo = null) => {
     const labelData = dataAlvo ? String(dataAlvo).split('-').reverse().join('/') : 'hoje'
+    const labelTerm = getTerminalLabel(selectedTerminal)
     if (
       !window.confirm(
-        `Confirma executar a Redução Z (encerramento definitivo do dia ${labelData})? Após a Redução Z não será possível abrir novos caixas nesta data.`
+        `Confirma executar a Redução Z do ${labelTerm} (encerramento definitivo do dia ${labelData})? Após a Redução Z não será possível abrir novos turnos no ${labelTerm} nesta data.`
       )
     ) {
       return
@@ -363,18 +414,61 @@ export default function PdvTerminal() {
         method: 'POST',
         body: {
           data: dataAlvo || null,
+          terminalCodigo: selectedTerminal,
           observacao: obsReducao.trim() || null,
         },
       })
       playBeepCash()
-      toast.success(`Redução Z ${dia.codigoReducao} concluída com sucesso!`)
+      toast.success(`Redução Z ${dia.codigoReducao} (${labelTerm}) concluída com sucesso!`)
       printReducaoZReport(dia)
       setObsReducao('')
-      loadCaixaAtual()
+      loadCaixaAtual(selectedTerminal)
     } catch (err) {
       toast.error(err.message || 'Não foi possível executar a Redução Z')
     } finally {
       setProcessandoRotina(false)
+    }
+  }
+
+  const handleSwitchOperatorSubmit = async (e) => {
+    e.preventDefault()
+    if (!switchOpEmail.trim() || !switchOpSenha) {
+      toast.error('Informe e-mail e senha do próximo operador.')
+      return
+    }
+    setSwitchingOp(true)
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: switchOpEmail.trim(),
+          senha: switchOpSenha,
+        }),
+      })
+      if (!resp.ok) {
+        toast.error('E-mail ou senha do operador incorretos.')
+        return
+      }
+      const data = await resp.json()
+      const role = data?.usuario?.role
+      if (role !== 'ADMIN' && role !== 'FUNCIONARIO') {
+        toast.error('Esta conta é de cliente. Apenas Funcionários e Administradores podem operar o PDV.')
+        return
+      }
+      login(data.token, data.usuario)
+      setSwitchOpModalOpen(false)
+      setSwitchOpEmail('')
+      setSwitchOpSenha('')
+      setPreviousOpName('')
+      playBeepSuccess()
+      toast.success(
+        `Troca de turno concluída! Bem-vindo(a), ${data.usuario.nome}. Informe o fundo de troco para iniciar seu turno no ${getTerminalLabel(selectedTerminal)}.`
+      )
+    } catch {
+      toast.error('Não foi possível conectar para autenticar o operador.')
+    } finally {
+      setSwitchingOp(false)
     }
   }
 
@@ -393,7 +487,7 @@ export default function PdvTerminal() {
   useEffect(() => {
     loadCaixaAtual()
     loadPickups('')
-  }, [loadCaixaAtual, loadPickups])
+  }, [loadCaixaAtual, loadPickups, user?.id])
 
   const loadProducts = useCallback(async (q = '') => {
     setSearching(true)
@@ -913,13 +1007,15 @@ export default function PdvTerminal() {
       const opened = await adminFetch('/api/pdv/caixa/abrir', {
         method: 'POST',
         body: {
+          terminalCodigo: selectedTerminal,
           saldoInicial: Number(String(saldoInicial).replace(',', '.')) || 0,
           observacao: obsAbertura.trim() || null,
         },
       })
       setSessao(opened)
       setObsAbertura('')
-      toast.success(`Caixa #${opened.id} aberto com sucesso!`)
+      playBeepCash()
+      toast.success(`${getTerminalLabel(opened.terminalCodigo)} · Caixa #${opened.id} aberto com sucesso!`)
       setTimeout(() => searchInputRef.current?.focus(), 150)
     } catch (err) {
       toast.error(err.message || 'Erro ao abrir caixa')
@@ -956,6 +1052,8 @@ export default function PdvTerminal() {
       toast.error('Informe o valor conferido em dinheiro na gaveta.')
       return
     }
+    const isTrocaTurno = closeMode === 'TROCA_TURNO'
+    const opAnterior = user?.nome || 'Operador'
     setClosingCaixa(true)
     try {
       const closed = await adminFetch('/api/pdv/caixa/fechar', {
@@ -963,15 +1061,26 @@ export default function PdvTerminal() {
         body: {
           saldoInformado: Number(String(saldoConferido).replace(',', '.')),
           observacao: obsFechamento.trim() || null,
+          trocaTurno: isTrocaTurno,
         },
       })
-      toast.success(`Caixa #${closed.id} fechado com sucesso!`)
+      toast.success(
+        isTrocaTurno
+          ? `Turno de ${opAnterior} encerrado no ${getTerminalLabel(closed.terminalCodigo)}! Entre com o próximo operador.`
+          : `${getTerminalLabel(closed.terminalCodigo)} · Caixa #${closed.id} fechado com sucesso!`
+      )
       printCashCloseReport(closed)
       setCloseModalOpen(false)
       setSaldoConferido('')
       setObsFechamento('')
       clearCurrentSale()
-      loadCaixaAtual()
+      await loadCaixaAtual(closed.terminalCodigo || selectedTerminal)
+      if (isTrocaTurno) {
+        setPreviousOpName(opAnterior)
+        setSwitchOpEmail('')
+        setSwitchOpSenha('')
+        setSwitchOpModalOpen(true)
+      }
     } catch (err) {
       toast.error(err.message || 'Erro ao fechar caixa')
     } finally {
@@ -1401,15 +1510,24 @@ export default function PdvTerminal() {
           <div className="pdv-brand">
             <FaCashRegister style={{ color: 'var(--red)' }} />
             <span>GUINACAR PDV</span>
-            <span className="pdv-brand-pill">BALCÃO</span>
+            <span
+              className="pdv-brand-pill"
+              style={{
+                background: (sessao?.terminalCodigo || selectedTerminal) === 'PDV-02' ? '#2563eb' : 'var(--red)',
+              }}
+            >
+              {getTerminalLabel(sessao?.terminalCodigo || selectedTerminal)}
+            </span>
           </div>
 
           {sessao ? (
             <span className="pdv-status-chip is-open mono">
-              ● CAIXA #{sessao.id} ABERTO · Gaveta: {formatCurrency(Number(sessao.saldoEsperadoDinheiro))}
+              ● {getTerminalLabel(sessao.terminalCodigo)} · CAIXA #{sessao.id} ABERTO · Gaveta: {formatCurrency(Number(sessao.saldoEsperadoDinheiro))}
             </span>
           ) : (
-            <span className="pdv-status-chip is-closed mono">● CAIXA FECHADO</span>
+            <span className="pdv-status-chip is-closed mono">
+              ● {getTerminalLabel(selectedTerminal)} · CAIXA FECHADO
+            </span>
           )}
 
           <span className="mono" style={{ fontSize: '0.74rem', color: 'var(--gray)' }}>
@@ -1467,13 +1585,30 @@ export default function PdvTerminal() {
                 type="button"
                 className="pdv-top-btn is-danger"
                 onClick={() => {
+                  setCloseMode('TROCA_TURNO')
                   setSaldoConferido(isAdmin ? Number(sessao.saldoEsperadoDinheiro || 0).toFixed(2) : '')
                   setCloseModalOpen(true)
                 }}
               >
-                <FaLock /> Fechar / Saída
+                <FaLock /> Saída / Troca Turno
               </button>
             </>
+          )}
+          {!sessao && (
+            <button
+              type="button"
+              className="pdv-top-btn"
+              style={{ borderColor: 'rgba(59, 130, 246, 0.55)', color: '#93c5fd' }}
+              onClick={() => {
+                setPreviousOpName(user?.nome || '')
+                setSwitchOpEmail('')
+                setSwitchOpSenha('')
+                setSwitchOpModalOpen(true)
+              }}
+              title="Entrar com outro operador neste computador (Troca de Turno)"
+            >
+              <FaExchangeAlt /> Trocar Operador
+            </button>
           )}
           <Link to={isAdmin ? '/admin' : '/admin/pedidos'} className="pdv-top-btn">
             <FaArrowLeft /> Painel Admin
@@ -1486,9 +1621,117 @@ export default function PdvTerminal() {
         <div style={{ padding: 40, maxWidth: 900, margin: '0 auto', width: '100%' }}>
           <div className="skeleton" style={{ height: 280 }} />
         </div>
-      ) : !sessao ? (
-        <div style={{ maxWidth: 1020, width: '100%', margin: '18px auto 0', padding: '0 16px' }}>
-          {/* Stepper Visual da Rotina Diária Oficial do PDV */}
+      ) : !sessao ? (() => {
+        const activeTermInfo = terminaisStatus.find((t) => t.terminalCodigo === selectedTerminal) || null
+        const ocupadoPorOutro = Boolean(
+          activeTermInfo?.caixaAberto && activeTermInfo?.operadorAtualId !== user?.id
+        )
+        const outroTerminalCodigo = selectedTerminal === 'PDV-01' ? 'PDV-02' : 'PDV-01'
+        const terminalLabel = getTerminalLabel(selectedTerminal)
+
+        return (
+        <div style={{ maxWidth: 1120, width: '100%', margin: '16px auto 0', padding: '0 16px 24px' }}>
+          {/* SELETOR DE TERMINAL FÍSICO (PDV 1 / PDV 2) */}
+          <div className="panel" style={{ padding: '14px 16px', marginBottom: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+              <div>
+                <span className="eyebrow" style={{ marginBottom: 2 }}>Passo Inicial · Escolha do Terminal</span>
+                <strong style={{ fontSize: '0.96rem', color: '#fff' }}>
+                  Selecione em qual PDV o operador <span style={{ color: '#4ade80' }}>{user?.nome}</span> vai trabalhar
+                </strong>
+              </div>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                style={{ borderColor: 'rgba(59, 130, 246, 0.55)', color: '#93c5fd' }}
+                onClick={() => {
+                  setPreviousOpName(user?.nome || '')
+                  setSwitchOpEmail('')
+                  setSwitchOpSenha('')
+                  setSwitchOpModalOpen(true)
+                }}
+              >
+                <FaExchangeAlt /> Trocar Operador (Troca de Turno)
+              </button>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
+              {['PDV-01', 'PDV-02'].map((code) => {
+                const info = terminaisStatus.find((t) => t.terminalCodigo === code)
+                const isSelected = selectedTerminal === code
+                const label = getTerminalLabel(code)
+                const statusDia = info?.diaStatus || 'NAO_ABERTO'
+                const accent = code === 'PDV-02' ? '#3b82f6' : '#e0122a'
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => handleSelectTerminal(code)}
+                    style={{
+                      textAlign: 'left',
+                      padding: '14px 16px',
+                      borderRadius: 8,
+                      cursor: 'pointer',
+                      border: isSelected ? `2px solid ${accent}` : '1px solid var(--line)',
+                      background: isSelected
+                        ? code === 'PDV-02'
+                          ? 'rgba(37, 99, 235, 0.14)'
+                          : 'rgba(224, 18, 42, 0.12)'
+                        : 'var(--surface-2)',
+                      color: '#fff',
+                      transition: 'all 0.15s ease',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <FaCashRegister style={{ color: accent, fontSize: '1.1rem' }} />
+                        <strong style={{ fontSize: '1.05rem', letterSpacing: '0.04em' }}>{label}</strong>
+                        {isSelected && (
+                          <span className="admin-badge admin-badge-green" style={{ fontSize: '0.62rem' }}>
+                            SELECIONADO
+                          </span>
+                        )}
+                      </div>
+                      <span
+                        className={`admin-badge ${
+                          statusDia === 'REDUZIDO'
+                            ? 'admin-badge-blue'
+                            : statusDia === 'ABERTO'
+                              ? 'admin-badge-green'
+                              : 'admin-badge-amber'
+                        }`}
+                      >
+                        {statusDia === 'NAO_ABERTO' ? 'DIA NÃO ABERTO' : `DIA ${statusDia}`}
+                      </span>
+                    </div>
+
+                    <div className="mono" style={{ fontSize: '0.75rem', color: info?.caixaAberto ? '#fde68a' : '#a1a1aa' }}>
+                      {info?.caixaAberto ? (
+                        <>
+                          ● Em operação por <strong style={{ color: '#fff' }}>{info.operadorAtualNome}</strong> (Caixa #{info.sessaoAbertaId})
+                        </>
+                      ) : statusDia === 'REDUZIDO' ? (
+                        <>✓ Encerrado hoje · Redução Z {info?.codigoReducao || ''}</>
+                      ) : (
+                        <>● Terminal livre · Pronto para {statusDia === 'ABERTO' ? 'entrada de operador' : 'abertura do dia'}</>
+                      )}
+                    </div>
+
+                    <div className="mono" style={{ fontSize: '0.7rem', color: 'var(--gray)', display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+                      <span>Turnos hoje: <strong style={{ color: '#e4e4e7' }}>{info?.turnosRealizadosHoje || 0}</strong></span>
+                      <span>Vendas: <strong style={{ color: '#e4e4e7' }}>{info?.vendasHoje || 0}</strong></span>
+                      <span>Total: <strong style={{ color: '#4ade80' }}>{formatCurrency(Number(info?.totalVendidoHoje || 0))}</strong></span>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Stepper Visual da Rotina Diária Oficial do PDV Selecionado */}
           {rotinaDia && (
             <div
               className="panel mono"
@@ -1504,16 +1747,17 @@ export default function PdvTerminal() {
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <strong style={{ color: '#fff', paddingRight: 4 }}>[{terminalLabel}]</strong>
                 <span style={{ color: rotinaDia.status !== 'NAO_ABERTO' ? '#4ade80' : '#fbbf24', fontWeight: 700 }}>
                   {rotinaDia.status !== 'NAO_ABERTO' ? '✓' : '1.'} Abertura do Dia
                 </span>
                 <span style={{ color: 'var(--gray)' }}>→</span>
                 <span style={{ color: rotinaDia.status === 'ABERTO' ? '#60a5fa' : rotinaDia.status === 'REDUZIDO' ? '#4ade80' : 'var(--gray)', fontWeight: 700 }}>
-                  {rotinaDia.status === 'REDUZIDO' ? '✓' : '2.'} Entrada / Saída de Operadores
+                  {rotinaDia.status === 'REDUZIDO' ? '✓' : '2.'} Entrada / Troca de Operadores
                 </span>
                 <span style={{ color: 'var(--gray)' }}>→</span>
                 <span style={{ color: rotinaDia.status === 'REDUZIDO' ? '#4ade80' : 'var(--gray)', fontWeight: 700 }}>
-                  {rotinaDia.status === 'REDUZIDO' ? '✓' : '3.'} Fechamento dos Caixas
+                  {rotinaDia.status === 'REDUZIDO' ? '✓' : '3.'} Fechamento dos Turnos
                 </span>
                 <span style={{ color: 'var(--gray)' }}>→</span>
                 <span style={{ color: rotinaDia.status === 'REDUZIDO' ? '#4ade80' : 'var(--gray)', fontWeight: 700 }}>
@@ -1529,12 +1773,12 @@ export default function PdvTerminal() {
                       : 'admin-badge-amber'
                 }`}
               >
-                DIA: {rotinaDia.status === 'NAO_ABERTO' ? 'AGUARDANDO ABERTURA' : rotinaDia.status}
+                {terminalLabel}: {rotinaDia.status === 'NAO_ABERTO' ? 'AGUARDANDO ABERTURA' : rotinaDia.status}
               </span>
             </div>
           )}
 
-          {/* Alerta se houver dias anteriores abertos pendentes de Redução Z */}
+          {/* Alerta se houver dias anteriores abertos pendentes de Redução Z neste terminal */}
           {rotinaDia?.diasAnterioresPendentes?.length > 0 && (
             <div
               className="panel mono"
@@ -1554,7 +1798,7 @@ export default function PdvTerminal() {
             >
               <span>
                 <FaExclamationTriangle style={{ marginRight: 6 }} />
-                Dia(s) anterior(es) pendente(s) de Redução Z:{' '}
+                {terminalLabel} possui dia(s) anterior(es) pendente(s) de Redução Z:{' '}
                 <strong>{rotinaDia.diasAnterioresPendentes.map((d) => String(d).split('-').reverse().join('/')).join(', ')}</strong>
               </span>
               <button
@@ -1563,19 +1807,46 @@ export default function PdvTerminal() {
                 disabled={processandoRotina}
                 onClick={() => handleExecutarReducaoZ(rotinaDia.diasAnterioresPendentes[0])}
               >
-                Reduzir Dia {String(rotinaDia.diasAnterioresPendentes[0]).split('-').reverse().join('/')}
+                Reduzir {terminalLabel} ({String(rotinaDia.diasAnterioresPendentes[0]).split('-').reverse().join('/')})
               </button>
             </div>
           )}
 
           <div className="pdv-open-wrap" style={{ margin: 0, padding: 0 }}>
-            {rotinaDia?.status === 'NAO_ABERTO' ? (
-              <form className="pdv-open-card panel" onSubmit={handleAbrirDiaPdv}>
-                <span className="eyebrow">Etapa 1 · Rotina Diária</span>
-                <h2>Abrir Dia Operacional do PDV</h2>
+            {ocupadoPorOutro ? (
+              <div className="pdv-open-card panel" style={{ borderColor: 'rgba(245, 158, 11, 0.5)' }}>
+                <span className="eyebrow" style={{ color: '#fbbf24' }}>Terminal em Operação</span>
+                <h2>{terminalLabel} ocupado por outro operador</h2>
                 <p>
-                  Antes da entrada dos operadores no caixa, execute a <strong>Abertura Oficial do Dia</strong> ({String(rotinaDia.dataOperacional).split('-').reverse().join('/')}).
-                  Todos os movimentos de entrada, vendas, sangrias, saídas e Redução Z ficarão auditados na Central Admin.
+                  No momento, o <strong>{terminalLabel}</strong> está em operação por{' '}
+                  <strong>{activeTermInfo.operadorAtualNome}</strong> (Caixa #{activeTermInfo.sessaoAbertaId}).
+                  Para assumir este caixa, o operador atual deve registrar a <strong>Saída / Troca de Turno</strong> — ou você pode trabalhar no{' '}
+                  <strong>{getTerminalLabel(outroTerminalCodigo)}</strong> agora mesmo.
+                </p>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => handleSelectTerminal(outroTerminalCodigo)}
+                  >
+                    <FaCashRegister /> Ir para o {getTerminalLabel(outroTerminalCodigo)}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => loadCaixaAtual(selectedTerminal)}
+                  >
+                    Atualizar Status
+                  </button>
+                </div>
+              </div>
+            ) : rotinaDia?.status === 'NAO_ABERTO' ? (
+              <form className="pdv-open-card panel" onSubmit={handleAbrirDiaPdv}>
+                <span className="eyebrow">Etapa 1 · Rotina Diária · {terminalLabel}</span>
+                <h2>Abrir Dia Operacional do {terminalLabel}</h2>
+                <p>
+                  Antes da entrada dos operadores no <strong>{terminalLabel}</strong>, execute a <strong>Abertura Oficial do Dia</strong> ({String(rotinaDia.dataOperacional).split('-').reverse().join('/')}).
+                  Cada PDV possui controle diário, turnos e Redução Z independentes auditados na Central Admin.
                 </p>
 
                 <div className="form-field">
@@ -1584,42 +1855,46 @@ export default function PdvTerminal() {
                     id="pdv-obs-dia"
                     value={obsDia}
                     onChange={(e) => setObsDia(e.target.value)}
-                    placeholder="Ex: Expediente normal · Loja Matriz"
+                    placeholder={`Ex: Expediente normal · ${terminalLabel}`}
                   />
                 </div>
 
                 <button type="submit" className="btn btn-primary btn-block" disabled={processandoRotina}>
-                  <FaCheckCircle /> {processandoRotina ? 'Abrindo dia...' : 'Abrir Dia do PDV Agora'}
+                  <FaCheckCircle /> {processandoRotina ? 'Abrindo dia...' : `Abrir Dia do ${terminalLabel} Agora`}
                 </button>
               </form>
             ) : rotinaDia?.status === 'REDUZIDO' ? (
               <div className="pdv-open-card panel">
-                <span className="eyebrow" style={{ color: '#4ade80' }}>Etapa 4 Concluída · Redução Z</span>
-                <h2>Dia Operacional Encerrado</h2>
+                <span className="eyebrow" style={{ color: '#4ade80' }}>Etapa 4 Concluída · Redução Z ({terminalLabel})</span>
+                <h2>Dia do {terminalLabel} Encerrado</h2>
                 <p>
-                  O PDV de hoje foi fechado e reduzido oficialmente sob o código <strong className="mono">{rotinaDia.codigoReducao}</strong> por{' '}
+                  O <strong>{terminalLabel}</strong> foi fechado e reduzido oficialmente sob o código <strong className="mono">{rotinaDia.codigoReducao}</strong> por{' '}
                   <strong>{rotinaDia.reduzidoPorNome}</strong>.
                 </p>
                 <div className="mono" style={{ padding: 12, borderRadius: 6, background: 'var(--surface-2)', border: '1px solid var(--line)', fontSize: '0.78rem', lineHeight: 1.7 }}>
                   <div>Vendas concluídas: <strong>{rotinaDia.quantidadeVendas}</strong></div>
                   <div>Total Líquido do Dia: <strong style={{ color: '#4ade80' }}>{formatCurrency(Number(rotinaDia.totalLiquido || 0))}</strong></div>
                   <div>Notas Fiscais Emitidas: <strong>{rotinaDia.quantidadeNotasEmitidas}</strong></div>
-                  <div>Caixas Fechados: <strong>{rotinaDia.caixasFechadosNoDia}</strong></div>
+                  <div>Turnos Fechados: <strong>{rotinaDia.caixasFechadosNoDia}</strong></div>
                 </div>
                 <button
                   type="button"
                   className="btn btn-primary btn-block"
                   onClick={() => printReducaoZReport(rotinaDia)}
                 >
-                  <FaPrint /> Imprimir Relatório Redução Z (80mm)
+                  <FaPrint /> Imprimir Relatório Redução Z ({terminalLabel})
                 </button>
               </div>
             ) : (
               <form className="pdv-open-card panel" onSubmit={handleAbrirCaixa}>
-                <span className="eyebrow">Etapa 2 · Entrada de Operador</span>
-                <h2>Entrada de Operador / Abrir Caixa</h2>
+                <span className="eyebrow">Etapa 2 · Entrada de Operador · {terminalLabel}</span>
+                <h2>Entrada no {terminalLabel} / Abrir Turno</h2>
                 <p>
-                  Dia aberto por <strong>{rotinaDia?.abertoPorNome || 'Equipe'}</strong>. Informe o fundo de troco da gaveta para registrar sua <strong>Entrada de Operador</strong> e iniciar as vendas.
+                  Dia do <strong>{terminalLabel}</strong> aberto por <strong>{rotinaDia?.abertoPorNome || 'Equipe'}</strong>
+                  {rotinaDia?.caixasFechadosNoDia > 0
+                    ? ` (${rotinaDia.caixasFechadosNoDia} turno(s) anterior(es) já realizado(s) hoje neste terminal)`
+                    : ''}.
+                  Informe o fundo de troco da gaveta para iniciar o turno de <strong>{user?.nome}</strong>.
                 </p>
 
                 <div className="form-field">
@@ -1637,18 +1912,18 @@ export default function PdvTerminal() {
                 </div>
 
                 <div className="form-field">
-                  <label htmlFor="pdv-obs-ini">Terminal / Observação de entrada (opcional)</label>
+                  <label htmlFor="pdv-obs-ini">Turno / Observação de entrada (opcional)</label>
                   <ReasonPresets options={OPEN_CAIXA_OBS} value={obsAbertura} onSelect={setObsAbertura} />
                   <input
                     id="pdv-obs-ini"
                     value={obsAbertura}
                     onChange={(e) => setObsAbertura(e.target.value)}
-                    placeholder="Ex: Turno manhã · Caixa 01"
+                    placeholder={`Ex: Turno tarde · ${terminalLabel}`}
                   />
                 </div>
 
                 <button type="submit" className="btn btn-primary btn-block" disabled={abrindoCaixa}>
-                  <FaCashRegister /> {abrindoCaixa ? 'Registrando entrada...' : 'Registrar Entrada e Abrir Caixa'}
+                  <FaCashRegister /> {abrindoCaixa ? 'Registrando entrada...' : `Entrar no ${terminalLabel} e Iniciar Vendas`}
                 </button>
               </form>
             )}
@@ -1657,10 +1932,10 @@ export default function PdvTerminal() {
               {/* Card de Encerramento / Redução Z ao fim do expediente */}
               {rotinaDia?.status === 'ABERTO' && (
                 <div className="pdv-open-card panel" style={{ borderColor: 'rgba(59, 130, 246, 0.35)' }}>
-                  <span className="eyebrow" style={{ color: '#60a5fa' }}>Etapa 4 · Fim do Expediente</span>
-                  <h2>Redução Z / Encerramento do Dia</h2>
+                  <span className="eyebrow" style={{ color: '#60a5fa' }}>Etapa 4 · Fim do Expediente ({terminalLabel})</span>
+                  <h2>Redução Z / Encerramento do {terminalLabel}</h2>
                   <div className="mono" style={{ fontSize: '0.76rem', color: 'var(--gray)', lineHeight: 1.6 }}>
-                    Caixas abertos hoje: <strong style={{ color: rotinaDia.caixasAbertosNoDia > 0 ? '#fbbf24' : '#4ade80' }}>{rotinaDia.caixasAbertosNoDia}</strong> ·{' '}
+                    Turnos abertos no {terminalLabel}: <strong style={{ color: rotinaDia.caixasAbertosNoDia > 0 ? '#fbbf24' : '#4ade80' }}>{rotinaDia.caixasAbertosNoDia}</strong> ·{' '}
                     Fechados: <strong style={{ color: '#fff' }}>{rotinaDia.caixasFechadosNoDia}</strong> ·{' '}
                     Vendido hoje: <strong style={{ color: '#4ade80' }}>{formatCurrency(Number(rotinaDia.totalLiquido || 0))}</strong>
                   </div>
@@ -1668,7 +1943,7 @@ export default function PdvTerminal() {
                     <input
                       value={obsReducao}
                       onChange={(e) => setObsReducao(e.target.value)}
-                      placeholder="Observação da Redução Z (opcional)"
+                      placeholder={`Observação da Redução Z do ${terminalLabel} (opcional)`}
                     />
                   </div>
                   <button
@@ -1677,14 +1952,14 @@ export default function PdvTerminal() {
                     style={{ borderColor: '#3b82f6', color: '#93c5fd' }}
                     disabled={processandoRotina || rotinaDia.caixasAbertosNoDia > 0}
                     onClick={() => handleExecutarReducaoZ(null)}
-                    title={rotinaDia.caixasAbertosNoDia > 0 ? 'Feche todos os caixas abertos antes de reduzir o dia' : 'Executar Redução Z do dia'}
+                    title={rotinaDia.caixasAbertosNoDia > 0 ? `Feche o turno aberto no ${terminalLabel} antes de reduzir o dia` : `Executar Redução Z do ${terminalLabel}`}
                   >
                     <FaLock />{' '}
                     {rotinaDia.caixasAbertosNoDia > 0
-                      ? `Aguardando fechamento de ${rotinaDia.caixasAbertosNoDia} caixa(s)`
+                      ? `Aguardando saída do operador no ${terminalLabel}`
                       : processandoRotina
                         ? 'Executando Redução Z...'
-                        : 'Executar Redução Z e Encerrar Dia'}
+                        : `Executar Redução Z do ${terminalLabel}`}
                   </button>
                 </div>
               )}
@@ -1693,10 +1968,10 @@ export default function PdvTerminal() {
                 <span className="eyebrow">Histórico Recente</span>
                 <h2>Últimos Turnos / Fechamentos</h2>
                 {historicoCaixas.length === 0 ? (
-                  <p>Nenhum caixa anterior registrado ainda.</p>
+                  <p>Nenhum turno anterior registrado ainda.</p>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    {historicoCaixas.slice(0, 5).map((cx) => (
+                    {historicoCaixas.slice(0, 6).map((cx) => (
                       <div
                         key={cx.id}
                         style={{
@@ -1712,9 +1987,16 @@ export default function PdvTerminal() {
                         }}
                       >
                         <div>
+                          <span
+                            className={`admin-badge ${cx.terminalCodigo === 'PDV-02' ? 'admin-badge-blue' : 'admin-badge-red'}`}
+                            style={{ marginRight: 6, fontSize: '0.62rem', padding: '2px 6px' }}
+                          >
+                            {getTerminalLabel(cx.terminalCodigo)}
+                          </span>
                           <strong className="mono">Caixa #{cx.id}</strong> · {cx.operadorNome}
-                          <div className="mono" style={{ color: 'var(--gray)', fontSize: '0.72rem' }}>
+                          <div className="mono" style={{ color: 'var(--gray)', fontSize: '0.72rem', marginTop: 2 }}>
                             {formatDateTime(cx.abertoEm)} · {cx.quantidadeVendas} venda(s)
+                            {cx.motivoFechamento === 'TROCA_TURNO' ? ' · Troca de Turno' : ''}
                           </div>
                         </div>
                         <div className="mono" style={{ textAlign: 'right' }}>
@@ -1731,7 +2013,8 @@ export default function PdvTerminal() {
             </div>
           </div>
         </div>
-      ) : (
+        )
+      })() : (
         <>
           <main className="pdv-main">
             {/* COLUNA ESQUERDA: BUSCA + CATÁLOGO RÁPIDO */}
@@ -2942,17 +3225,63 @@ export default function PdvTerminal() {
         </div>
       )}
 
-      {/* ==================== MODAL FECHAMENTO DE CAIXA ==================== */}
+      {/* ==================== MODAL FECHAMENTO DE CAIXA / TROCA DE TURNO ==================== */}
       {closeModalOpen && sessao && (
         <div className="admin-modal-backdrop" onClick={() => !closingCaixa && setCloseModalOpen(false)}>
-          <div className="admin-modal panel" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
+          <div className="admin-modal panel" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-head">
-              <h2>Fechamento de Caixa #{sessao.id}</h2>
+              <h2>
+                Saída de Operador · {getTerminalLabel(sessao.terminalCodigo)} (Caixa #{sessao.id})
+              </h2>
               <button type="button" className="admin-modal-close" onClick={() => setCloseModalOpen(false)}>
                 <FaTimes />
               </button>
             </div>
             <form onSubmit={handleFecharCaixa} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {/* Escolha do Tipo de Saída: Troca de Turno vs Encerramento do Turno */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={() => setCloseMode('TROCA_TURNO')}
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    border: closeMode === 'TROCA_TURNO' ? '2px solid #3b82f6' : '1px solid var(--line)',
+                    background: closeMode === 'TROCA_TURNO' ? 'rgba(37, 99, 235, 0.16)' : 'var(--surface-2)',
+                    color: '#fff',
+                  }}
+                >
+                  <strong style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', color: closeMode === 'TROCA_TURNO' ? '#93c5fd' : '#fff' }}>
+                    <FaExchangeAlt /> Troca de Turno
+                  </strong>
+                  <span style={{ display: 'block', fontSize: '0.7rem', color: 'var(--gray)', marginTop: 3 }}>
+                    Fecha seu turno e já abre o login para outro operador assumir o {getTerminalLabel(sessao.terminalCodigo)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCloseMode('ENCERRAR')}
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    border: closeMode === 'ENCERRAR' ? '2px solid var(--red)' : '1px solid var(--line)',
+                    background: closeMode === 'ENCERRAR' ? 'rgba(224, 18, 42, 0.14)' : 'var(--surface-2)',
+                    color: '#fff',
+                  }}
+                >
+                  <strong style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', color: closeMode === 'ENCERRAR' ? '#f87171' : '#fff' }}>
+                    <FaLock /> Encerrar Turno
+                  </strong>
+                  <span style={{ display: 'block', fontSize: '0.7rem', color: 'var(--gray)', marginTop: 3 }}>
+                    Fecha o caixa e volta à tela de rotina (para Redução Z no fim do expediente)
+                  </span>
+                </button>
+              </div>
+
               {isAdmin ? (
                 <div className="pdv-totals-box" style={{ background: 'var(--surface-2)', borderColor: 'var(--line)' }}>
                   <div className="pdv-total-line mono"><span>Fundo de troco inicial</span><span>{formatCurrency(Number(sessao.saldoInicial))}</span></div>
@@ -3036,8 +3365,106 @@ export default function PdvTerminal() {
                 <button type="button" className="btn btn-outline" onClick={() => setCloseModalOpen(false)}>
                   Cancelar
                 </button>
-                <button type="submit" className="btn btn-primary" disabled={closingCaixa}>
-                  <FaLock /> {closingCaixa ? 'Fechando...' : 'Fechar Caixa e Imprimir Resumo'}
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  style={closeMode === 'TROCA_TURNO' ? { background: '#2563eb', borderColor: '#3b82f6' } : undefined}
+                  disabled={closingCaixa}
+                >
+                  {closeMode === 'TROCA_TURNO' ? <FaExchangeAlt /> : <FaLock />}{' '}
+                  {closingCaixa
+                    ? 'Fechando turno...'
+                    : closeMode === 'TROCA_TURNO'
+                      ? 'Fechar Turno e Trocar Operador'
+                      : 'Fechar Caixa e Imprimir Resumo'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL TROCA RÁPIDA DE OPERADOR (TROCA DE TURNO) ==================== */}
+      {switchOpModalOpen && (
+        <div className="admin-modal-backdrop" onClick={() => !switchingOp && setSwitchOpModalOpen(false)}>
+          <div className="admin-modal panel" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <div className="admin-modal-head">
+              <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <FaExchangeAlt style={{ color: '#60a5fa' }} /> Troca de Turno · {getTerminalLabel(selectedTerminal)}
+              </h2>
+              <button
+                type="button"
+                className="admin-modal-close"
+                disabled={switchingOp}
+                onClick={() => setSwitchOpModalOpen(false)}
+              >
+                <FaTimes />
+              </button>
+            </div>
+            <form onSubmit={handleSwitchOperatorSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div
+                className="mono"
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: 6,
+                  border: '1px solid rgba(59, 130, 246, 0.35)',
+                  background: 'rgba(37, 99, 235, 0.1)',
+                  fontSize: '0.76rem',
+                  color: '#dbeafe',
+                  lineHeight: 1.5,
+                }}
+              >
+                {previousOpName && (
+                  <div>Operador anterior: <strong>{previousOpName}</strong> (turno encerrado)</div>
+                )}
+                <div>
+                  Terminal selecionado: <strong>{getTerminalLabel(selectedTerminal)}</strong> · O Dia Operacional permanece <strong>ABERTO</strong> para o próximo operador continuar vendendo.
+                </div>
+              </div>
+
+              <div className="form-field" style={{ marginBottom: 0 }}>
+                <label htmlFor="switch-op-email">E-mail do próximo operador *</label>
+                <input
+                  id="switch-op-email"
+                  type="email"
+                  required
+                  autoFocus
+                  value={switchOpEmail}
+                  onChange={(e) => setSwitchOpEmail(e.target.value)}
+                  placeholder="operador@guinacar.com.br"
+                  disabled={switchingOp}
+                />
+              </div>
+
+              <div className="form-field" style={{ marginBottom: 0 }}>
+                <label htmlFor="switch-op-senha">Senha do operador *</label>
+                <input
+                  id="switch-op-senha"
+                  type="password"
+                  required
+                  value={switchOpSenha}
+                  onChange={(e) => setSwitchOpSenha(e.target.value)}
+                  placeholder="••••••••"
+                  disabled={switchingOp}
+                />
+              </div>
+
+              <div className="admin-modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  disabled={switchingOp}
+                  onClick={() => setSwitchOpModalOpen(false)}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  style={{ background: '#2563eb', borderColor: '#3b82f6' }}
+                  disabled={switchingOp}
+                >
+                  <FaCheckCircle /> {switchingOp ? 'Autenticando...' : `Assumir ${getTerminalLabel(selectedTerminal)}`}
                 </button>
               </div>
             </form>

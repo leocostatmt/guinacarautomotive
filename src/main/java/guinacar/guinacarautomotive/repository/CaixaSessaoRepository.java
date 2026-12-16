@@ -15,6 +15,9 @@ public interface CaixaSessaoRepository extends JpaRepository<CaixaSessao, Long> 
     Optional<CaixaSessao> findFirstByOperadorIdAndStatusOrderByAbertoEmDesc(Long operadorId, StatusCaixa status);
 
     @EntityGraph(attributePaths = {"operador", "fechadoPor"})
+    Optional<CaixaSessao> findFirstByTerminalCodigoAndStatusOrderByAbertoEmDesc(String terminalCodigo, StatusCaixa status);
+
+    @EntityGraph(attributePaths = {"operador", "fechadoPor"})
     Optional<CaixaSessao> findWithOperadorById(Long id);
 
     @EntityGraph(attributePaths = {"operador", "fechadoPor"})
@@ -25,6 +28,9 @@ public interface CaixaSessaoRepository extends JpaRepository<CaixaSessao, Long> 
 
     @EntityGraph(attributePaths = {"operador", "fechadoPor"})
     List<CaixaSessao> findByAbertoEmBetweenOrderByAbertoEmDesc(LocalDateTime inicio, LocalDateTime fim);
+
+    @EntityGraph(attributePaths = {"operador", "fechadoPor"})
+    List<CaixaSessao> findByTerminalCodigoAndAbertoEmBetweenOrderByAbertoEmDesc(String terminalCodigo, LocalDateTime inicio, LocalDateTime fim);
 
     @EntityGraph(attributePaths = {"operador", "fechadoPor"})
     List<CaixaSessao> findByStatusOrderByAbertoEmDesc(StatusCaixa status);

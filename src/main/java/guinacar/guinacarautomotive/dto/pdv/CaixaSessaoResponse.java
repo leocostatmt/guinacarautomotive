@@ -6,6 +6,7 @@ import java.util.List;
 
 public record CaixaSessaoResponse(
         Long id,
+        String terminalCodigo,
         Long operadorId,
         String operadorNome,
         String status,
@@ -25,6 +26,7 @@ public record CaixaSessaoResponse(
         Integer quantidadeCancelamentos,
         String observacaoAbertura,
         String observacaoFechamento,
+        String motivoFechamento,
         LocalDateTime abertoEm,
         LocalDateTime fechadoEm,
         String fechadoPorNome,

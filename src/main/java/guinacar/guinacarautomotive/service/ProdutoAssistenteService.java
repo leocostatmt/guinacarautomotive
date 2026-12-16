@@ -21,6 +21,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -165,19 +166,22 @@ public class ProdutoAssistenteService {
             return baseLocal;
         }
 
+        String ultimoErroGemini = null;
         try {
             AssistenteProdutoResponse iaResp = consultarGemini(request, baseLocal, categorias, montadoras, modelos);
             if (iaResp != null) {
                 return iaResp;
             }
         } catch (Exception ex) {
-            log.warn("Falha ao consultar Gemini API (usando Motor Local como fallback): {}", ex.getMessage());
+            ultimoErroGemini = resumirErroSeguro(ex);
+            log.warn("Falha ao consultar Gemini API (usando Motor Local como fallback): {}", ultimoErroGemini);
         }
 
+        String detalheErro = !isBlank(ultimoErroGemini) ? " [Motivo: " + ultimoErroGemini + "]" : "";
         return new AssistenteProdutoResponse(
                 "MOTOR_LOCAL",
                 "Motor Local Autopeças (fallback)",
-                "A IA do Google estava temporariamente indisponível ou atingiu o limite gratuito do minuto. Os campos foram preenchidos com o Motor Inteligente Local — confira NCM/CEST e aplicações antes de salvar.",
+                "A IA do Google falhou ou atingiu o limite gratuito" + detalheErro + ". Os campos foram preenchidos com o Motor Inteligente Local — confira NCM/CEST e aplicações antes de salvar.",
                 baseLocal.name(),
                 baseLocal.manufacturer(),
                 baseLocal.categoryId(),
@@ -320,44 +324,88 @@ public class ProdutoAssistenteService {
                 resumoVeiculos
         );
 
-        String url = "https://generativelanguage.googleapis.com/v1beta/models/" + geminiModel + ":generateContent?key=" + geminiApiKey;
-
-        // 1ª tentativa: Gemini com Google Search Grounding (permite consultar códigos SKU/OEM/EAN reais na web, ex: SK315S, 7894325010621)
-        Map<String, Object> parsed = null;
-        boolean usouGoogleSearch = false;
-        try {
-            Map<String, Object> bodyComBusca = Map.of(
-                    "contents", List.of(Map.of(
-                            "parts", List.of(Map.of("text", prompt))
-                    )),
-                    "tools", List.of(Map.of("google_search", Map.of())),
-                    "generationConfig", Map.of(
-                            "temperature", 0.1
-                    )
-            );
-            String textoBusca = chamarGeminiTexto(url, bodyComBusca);
-            if (!isBlank(textoBusca)) {
-                parsed = JsonParserFactory.getJsonParser().parseMap(extrairBlocoJson(textoBusca));
-                usouGoogleSearch = true;
+        // Cadeia de modelos gratuitos (tenta o configurado e faz fallback automático p/ modelos rápidos caso haja 429/503/404)
+        List<String> modelosParaTentar = new ArrayList<>();
+        modelosParaTentar.add(geminiModel);
+        for (String alt : List.of("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash")) {
+            if (!modelosParaTentar.contains(alt)) {
+                modelosParaTentar.add(alt);
             }
-        } catch (Exception exBusca) {
-            log.info("Gemini com Google Search indisponível ou retornou resposta não-JSON ({}), tentando modo JSON padrão.", exBusca.getMessage());
         }
 
-        // 2ª tentativa (fallback): Gemini em modo JSON estruturado padrão
+        Map<String, Object> parsed = null;
+        boolean usouGoogleSearch = false;
+        String modeloUsado = geminiModel;
+        Exception ultimoErro = null;
+
+        for (String modeloAtual : modelosParaTentar) {
+            String url = "https://generativelanguage.googleapis.com/v1beta/models/" + modeloAtual + ":generateContent";
+
+            // 1ª tentativa no modelo: com Google Search Grounding (consulta SKU/OEM/EAN reais na web, ex: SK315S, 7894325010621)
+            try {
+                Map<String, Object> bodyComBusca = Map.of(
+                        "contents", List.of(Map.of(
+                                "parts", List.of(Map.of("text", prompt))
+                        )),
+                        "tools", List.of(Map.of("google_search", Map.of())),
+                        "generationConfig", Map.of(
+                                "temperature", 0.1
+                        )
+                );
+                String textoBusca = chamarGeminiTexto(url, bodyComBusca);
+                if (!isBlank(textoBusca)) {
+                    parsed = JsonParserFactory.getJsonParser().parseMap(extrairBlocoJson(textoBusca));
+                    usouGoogleSearch = true;
+                    modeloUsado = modeloAtual;
+                    break;
+                }
+            } catch (RestClientResponseException exHttp) {
+                ultimoErro = exHttp;
+                String bodyErr = exHttp.getResponseBodyAsString();
+                log.info("Gemini ({} + Google Search) retornou HTTP {}: {}", modeloAtual, exHttp.getStatusCode().value(), truncar(bodyErr, 220));
+                if (isErroChaveInvalida(exHttp)) {
+                    throw exHttp;
+                }
+            } catch (Exception exBusca) {
+                ultimoErro = exBusca;
+                log.info("Gemini ({} + Google Search) falhou ({}), tentando modo JSON padrão.", modeloAtual, exBusca.getMessage());
+            }
+
+            // 2ª tentativa no modelo: modo JSON estruturado padrão
+            try {
+                Map<String, Object> bodyPadrao = Map.of(
+                        "contents", List.of(Map.of(
+                                "parts", List.of(Map.of("text", prompt))
+                        )),
+                        "generationConfig", Map.of(
+                                "temperature", 0.2,
+                                "responseMimeType", "application/json"
+                        )
+                );
+                String textoPadrao = chamarGeminiTexto(url, bodyPadrao);
+                if (!isBlank(textoPadrao)) {
+                    parsed = JsonParserFactory.getJsonParser().parseMap(extrairBlocoJson(textoPadrao));
+                    usouGoogleSearch = false;
+                    modeloUsado = modeloAtual;
+                    break;
+                }
+            } catch (RestClientResponseException exHttp) {
+                ultimoErro = exHttp;
+                log.warn("Gemini ({} JSON) retornou HTTP {}: {}", modeloAtual, exHttp.getStatusCode().value(), truncar(exHttp.getResponseBodyAsString(), 220));
+                if (isErroChaveInvalida(exHttp)) {
+                    throw exHttp;
+                }
+            } catch (Exception exPadrao) {
+                ultimoErro = exPadrao;
+                log.warn("Gemini ({} JSON) falhou: {}", modeloAtual, exPadrao.getMessage());
+            }
+        }
+
         if (parsed == null) {
-            Map<String, Object> bodyPadrao = Map.of(
-                    "contents", List.of(Map.of(
-                            "parts", List.of(Map.of("text", prompt))
-                    )),
-                    "generationConfig", Map.of(
-                            "temperature", 0.2,
-                            "responseMimeType", "application/json"
-                    )
-            );
-            String textoPadrao = chamarGeminiTexto(url, bodyPadrao);
-            if (isBlank(textoPadrao)) return null;
-            parsed = JsonParserFactory.getJsonParser().parseMap(extrairBlocoJson(textoPadrao));
+            if (ultimoErro != null) {
+                throw new RuntimeException(resumirErroSeguro(ultimoErro), ultimoErro);
+            }
+            return null;
         }
 
         String catSlug = str(parsed.get("categoriaSlug"));
@@ -434,8 +482,8 @@ public class ProdutoAssistenteService {
 
         return new AssistenteProdutoResponse(
                 "GEMINI_AI",
-                usouGoogleSearch ? geminiModel + " + Web" : geminiModel,
-                "Preenchido com Google Gemini IA (" + (usouGoogleSearch ? geminiModel + " com busca web" : geminiModel) + "). Confira NCM, CEST, preço e aplicações antes de salvar.",
+                usouGoogleSearch ? modeloUsado + " + Web" : modeloUsado,
+                "Preenchido com Google Gemini IA (" + (usouGoogleSearch ? modeloUsado + " com busca web" : modeloUsado) + "). Confira NCM, CEST, preço e aplicações antes de salvar.",
                 truncar(name, 150),
                 truncar(manufacturer, 100),
                 catResolvida != null ? catResolvida.getId() : null,
@@ -460,6 +508,7 @@ public class ProdutoAssistenteService {
     private String chamarGeminiTexto(String url, Map<String, Object> body) {
         Map<String, Object> apiResp = restClient.post()
                 .uri(url)
+                .header("x-goog-api-key", geminiApiKey)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(body)
                 .retrieve()
@@ -473,10 +522,43 @@ public class ProdutoAssistenteService {
         if (parts == null || parts.isEmpty()) return "";
         StringBuilder sb = new StringBuilder();
         for (Map<String, Object> p : parts) {
+            // Ignora partes internas de raciocínio ("thought": true) do Gemini 2.5
+            if (Boolean.TRUE.equals(p.get("thought"))) continue;
             String t = str(p.get("text"));
             if (!t.isBlank()) sb.append(t).append("\n");
         }
         return sb.toString().trim();
+    }
+
+    private boolean isErroChaveInvalida(RestClientResponseException ex) {
+        int code = ex.getStatusCode().value();
+        String body = ex.getResponseBodyAsString();
+        String upper = body != null ? body.toUpperCase(Locale.ROOT) : "";
+        return code == 401 || code == 403 || upper.contains("API_KEY_INVALID") || upper.contains("API KEY NOT VALID");
+    }
+
+    private String resumirErroSeguro(Exception ex) {
+        if (ex instanceof RestClientResponseException httpEx) {
+            int status = httpEx.getStatusCode().value();
+            String body = httpEx.getResponseBodyAsString();
+            String msg = "";
+            if (!isBlank(body)) {
+                try {
+                    Map<String, Object> errMap = JsonParserFactory.getJsonParser().parseMap(body);
+                    Object errObj = errMap.get("error");
+                    if (errObj instanceof Map<?, ?> em) {
+                        msg = firstNonBlank(str(em.get("status")), str(em.get("message")));
+                    }
+                } catch (Exception ignored) {
+                    msg = truncar(body.replaceAll("\\s+", " "), 110);
+                }
+            }
+            return "HTTP " + status + (!isBlank(msg) ? " - " + truncar(msg, 100) : "");
+        }
+        String raw = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+        // Remove qualquer possível trecho de chave da mensagem
+        raw = raw.replaceAll("key=[^&\\s]+", "key=***").replaceAll("AIza[0-9A-Za-z_-]+", "AIza***");
+        return truncar(raw, 120);
     }
 
     // ==================== MOTOR INTELIGENTE LOCAL DE AUTOPEÇAS (R$ 0,00) ====================
@@ -816,7 +898,7 @@ public class ProdutoAssistenteService {
             return existente;
         }
 
-        // 2. Localiza ou cria a Montadora de forma segura
+        // 2. Localiza ou cria a Montadora de forma segura (evita conflito de slug/nome único)
         Montadora montadora = null;
         for (Montadora m : montadoras) {
             if (m.getName() == null) continue;
@@ -829,14 +911,29 @@ public class ProdutoAssistenteService {
         if (montadora == null) {
             String slugBase = gerarSlugSimples(montLimpa);
             if (slugBase.isEmpty()) return null;
-            Montadora novaMont = new Montadora();
-            novaMont.setName(truncar(montLimpa, 100));
-            novaMont.setSlug(truncar(slugBase, 80));
-            montadora = montadoraRepository.save(novaMont);
+            montadora = montadoraRepository.findBySlug(slugBase)
+                    .or(() -> montadoraRepository.findByNameIgnoreCase(montLimpa))
+                    .orElse(null);
+            if (montadora == null) {
+                Montadora novaMont = new Montadora();
+                novaMont.setName(truncar(montLimpa, 100));
+                novaMont.setSlug(truncar(slugBase, 80));
+                montadora = montadoraRepository.save(novaMont);
+            }
             montadoras.add(montadora);
         }
 
-        // 3. Cria o ModeloVeiculo vinculado à Montadora para não descartar aplicações reais sugeridas pela IA
+        // 3. Verifica novamente se o modelo já existe no banco antes de salvar
+        final Long montId = montadora.getId();
+        for (ModeloVeiculo m : modeloVeiculoRepository.findByMontadoraId(montId)) {
+            if (m.getNome() != null && normalizar(m.getNome()).equals(modNorm)) {
+                if (modelos.stream().noneMatch(ex -> ex.getId().equals(m.getId()))) {
+                    modelos.add(m);
+                }
+                return m;
+            }
+        }
+
         ModeloVeiculo novoModelo = new ModeloVeiculo();
         novoModelo.setMontadora(montadora);
         novoModelo.setNome(truncar(modLimpo, 100));

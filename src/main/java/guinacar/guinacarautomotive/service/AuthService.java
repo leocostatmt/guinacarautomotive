@@ -17,13 +17,16 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
-import java.util.UUID;
+import java.util.Base64;
+import java.util.Locale;
 
 @Service
 public class AuthService {
 
     private static final int TOKEN_RECUPERACAO_VALIDADE_MINUTOS = 30;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
@@ -52,12 +55,13 @@ public class AuthService {
             throw new RegraNegocioException("As senhas não coincidem");
         }
 
+        String emailNormalizado = normalizarEmail(request.email());
         String cpfNormalizado = request.cpf().replaceAll("\\D", "");
         String telefoneNormalizado = request.telefone().replaceAll("\\D", "");
 
         cpfValidator.validarOuLancar(cpfNormalizado);
 
-        if (usuarioRepository.existsByEmail(request.email())) {
+        if (usuarioRepository.existsByEmailIgnoreCase(emailNormalizado)) {
             throw new RegraNegocioException("Este e-mail já está cadastrado");
         }
         if (usuarioRepository.existsByCpf(cpfNormalizado)) {
@@ -66,8 +70,8 @@ public class AuthService {
         passwordPolicyValidator.validar(request.senha());
 
         Usuario usuario = new Usuario();
-        usuario.setNome(request.nome());
-        usuario.setEmail(request.email());
+        usuario.setNome(request.nome().trim());
+        usuario.setEmail(emailNormalizado);
         usuario.setSenha(passwordEncoder.encode(request.senha()));
         usuario.setCpf(cpfNormalizado);
         usuario.setTelefone(telefoneNormalizado);
@@ -79,7 +83,8 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public AuthResponse login(LoginRequest request) {
-        Usuario usuario = usuarioRepository.findByEmail(request.email())
+        String emailNormalizado = normalizarEmail(request.email());
+        Usuario usuario = usuarioRepository.findByEmailIgnoreCase(emailNormalizado)
                 .orElseThrow(CredenciaisInvalidasException::new);
 
         if (!usuario.isAtivo() || !passwordEncoder.matches(request.senha(), usuario.getSenha())) {
@@ -92,11 +97,14 @@ public class AuthService {
 
     @Transactional
     public void recuperarSenha(RecuperarSenhaRequest request) {
-        // Sempre "sucede" silenciosamente mesmo se o e-mail não existir,
-        // pra não revelar quais e-mails estão cadastrados. O front-end
-        // (ForgotPassword.jsx) já assume essa resposta genérica.
-        usuarioRepository.findByEmail(request.email()).ifPresent(usuario -> {
-            String token = UUID.randomUUID().toString();
+        // Sempre "sucede" silenciosamente mesmo se o e-mail não existir ou estiver inativo,
+        // pra não revelar quais contas estão cadastradas ou bloqueadas.
+        String emailNormalizado = normalizarEmail(request.email());
+        usuarioRepository.findByEmailIgnoreCase(emailNormalizado).ifPresent(usuario -> {
+            if (!usuario.isAtivo()) {
+                return;
+            }
+            String token = gerarTokenSeguro();
             usuario.setTokenRecuperacaoSenha(token);
             usuario.setTokenRecuperacaoExpiracao(LocalDateTime.now().plusMinutes(TOKEN_RECUPERACAO_VALIDADE_MINUTOS));
             usuarioRepository.save(usuario);
@@ -108,6 +116,10 @@ public class AuthService {
     public void redefinirSenha(RedefinirSenhaRequest request) {
         Usuario usuario = usuarioRepository.findByTokenRecuperacaoSenha(request.token())
                 .orElseThrow(() -> new RegraNegocioException("Token de recuperação inválido"));
+
+        if (!usuario.isAtivo()) {
+            throw new RegraNegocioException("Conta desativada. Entre em contato com o suporte.");
+        }
 
         if (usuario.getTokenRecuperacaoExpiracao() == null
                 || usuario.getTokenRecuperacaoExpiracao().isBefore(LocalDateTime.now())) {
@@ -124,9 +136,19 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public UsuarioResponse buscarPorEmail(String email) {
-        Usuario usuario = usuarioRepository.findByEmail(email)
+        Usuario usuario = usuarioRepository.findByEmailIgnoreCase(normalizarEmail(email))
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário não encontrado"));
         return toUsuarioResponse(usuario);
+    }
+
+    private String normalizarEmail(String email) {
+        return email != null ? email.trim().toLowerCase(Locale.ROOT) : "";
+    }
+
+    private String gerarTokenSeguro() {
+        byte[] bytes = new byte[32];
+        SECURE_RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     private UsuarioResponse toUsuarioResponse(Usuario usuario) {

@@ -20,6 +20,8 @@ import guinacar.guinacarautomotive.repository.CategoriaRepository;
 import guinacar.guinacarautomotive.repository.FornecedorRepository;
 import guinacar.guinacarautomotive.repository.ModeloVeiculoRepository;
 import guinacar.guinacarautomotive.repository.ProdutoRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -44,6 +46,8 @@ import java.util.Set;
 @Service
 public class NfeImportService {
 
+    private static final Logger log = LoggerFactory.getLogger(NfeImportService.class);
+    private static final long MAX_XML_SIZE_BYTES = 5L * 1024 * 1024; // 5 MB máximo
     private static final Set<String> CFOPS_ST = Set.of("5401", "5402", "5403", "5405", "6401", "6402", "6403", "6404");
     private static final Set<String> CSTS_ST = Set.of("10", "30", "60", "70", "500");
     private static final BigDecimal DEFAULT_MARKUP = new BigDecimal("60"); // +60% sobre custo por padrao
@@ -72,6 +76,9 @@ public class NfeImportService {
     public NfePreviewResponse lerXmlNfe(MultipartFile file, BigDecimal markupPercentual) {
         if (file == null || file.isEmpty()) {
             throw new RegraNegocioException("Envie um arquivo XML de NF-e válido.");
+        }
+        if (file.getSize() > MAX_XML_SIZE_BYTES) {
+            throw new RegraNegocioException("O arquivo XML excede o tamanho máximo permitido (5 MB).");
         }
         String originalName = file.getOriginalFilename() != null ? file.getOriginalFilename().toLowerCase(Locale.ROOT) : "";
         if (!originalName.endsWith(".xml")) {
@@ -437,12 +444,16 @@ public class NfeImportService {
             factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
             factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
             factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
             factory.setXIncludeAware(false);
             factory.setExpandEntityReferences(false);
             DocumentBuilder builder = factory.newDocumentBuilder();
             return builder.parse(is);
         } catch (Exception e) {
-            throw new RegraNegocioException("Não foi possível ler o arquivo XML da NF-e: " + e.getMessage());
+            log.warn("Falha ou bloqueio de segurança ao ler XML de NF-e: {}", e.getMessage());
+            throw new RegraNegocioException(
+                    "Não foi possível processar o arquivo XML. Verifique se é um XML oficial de NF-e sem declarações externas.");
         }
     }
 

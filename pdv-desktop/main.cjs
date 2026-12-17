@@ -4,9 +4,50 @@ const path = require('path')
 
 const DEFAULT_PROD_URL = 'https://guinacarautomotive.vercel.app/pdv'
 const DEFAULT_LOCAL_URL = 'http://localhost:5175/pdv'
+const ALLOWED_PDV_URLS = new Set([DEFAULT_PROD_URL, DEFAULT_LOCAL_URL])
+const TRUSTED_APP_ORIGINS = new Set([
+  'https://guinacarautomotive.vercel.app',
+  'http://localhost:5175',
+])
 
 let mainWindow = null
 let splashWindow = null
+
+function escapeHtml(str = '') {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function isTrustedAppUrl(urlStr) {
+  if (!urlStr || typeof urlStr !== 'string') return false
+  if (urlStr.startsWith('file://')) {
+    return urlStr.endsWith('/offline.html') || urlStr.endsWith('\\offline.html')
+  }
+  try {
+    return TRUSTED_APP_ORIGINS.has(new URL(urlStr).origin)
+  } catch {
+    return false
+  }
+}
+
+function assertTrustedIpcSender(event) {
+  const senderUrl = event?.senderFrame?.url || ''
+  if (!isTrustedAppUrl(senderUrl)) {
+    throw new Error('Origem IPC não autorizada')
+  }
+}
+
+function sanitizePrintHtml(rawHtml) {
+  return String(rawHtml || '')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '')
+    .replace(/<(object|embed|applet|link|meta\s+http-equiv\s*=\s*["']?refresh)\b[^>]*>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+}
 
 function getConfigPath() {
   return path.join(app.getPath('userData'), 'pdv-config.json')
@@ -21,14 +62,28 @@ function loadConfig() {
   try {
     const raw = fs.readFileSync(getConfigPath(), 'utf8')
     const parsed = JSON.parse(raw)
-    return { ...defaults, ...parsed }
+    const pdvUrl = ALLOWED_PDV_URLS.has(parsed.pdvUrl) ? parsed.pdvUrl : DEFAULT_PROD_URL
+    const printerName = typeof parsed.printerName === 'string' ? parsed.printerName.slice(0, 160) : ''
+    const silentPrint = parsed.silentPrint !== undefined ? Boolean(parsed.silentPrint) : true
+    return { pdvUrl, printerName, silentPrint }
   } catch {
     return defaults
   }
 }
 
-function saveConfig(partial) {
-  const next = { ...loadConfig(), ...partial }
+function saveConfig(partial = {}) {
+  const current = loadConfig()
+  const sanitized = {}
+  if (partial.pdvUrl !== undefined && ALLOWED_PDV_URLS.has(partial.pdvUrl)) {
+    sanitized.pdvUrl = partial.pdvUrl
+  }
+  if (partial.printerName !== undefined && typeof partial.printerName === 'string') {
+    sanitized.printerName = partial.printerName.slice(0, 160)
+  }
+  if (partial.silentPrint !== undefined) {
+    sanitized.silentPrint = Boolean(partial.silentPrint)
+  }
+  const next = { ...current, ...sanitized }
   try {
     fs.mkdirSync(path.dirname(getConfigPath()), { recursive: true })
     fs.writeFileSync(getConfigPath(), JSON.stringify(next, null, 2), 'utf8')
@@ -102,7 +157,13 @@ async function printHtmlDocument(html, options = {}) {
       finish({ ok: false, error: desc || 'Falha ao preparar documento de impressao' })
     })
 
-    const dataUrl = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`
+    printWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    printWin.webContents.on('will-navigate', (navEvent) => {
+      navEvent.preventDefault()
+    })
+
+    const safeHtml = sanitizePrintHtml(html)
+    const dataUrl = `data:text/html;charset=utf-8,${encodeURIComponent(safeHtml)}`
     printWin.loadURL(dataUrl)
   })
 }
@@ -123,8 +184,8 @@ async function printThermalTestPage() {
       GuinaCar PDV Desktop (.exe)
     </div>
     <div class="hr"></div>
-    <div>Data/Hora: ${now}</div>
-    <div>Impressora: ${cfg.printerName || 'Padrão do Windows'}</div>
+    <div>Data/Hora: ${escapeHtml(now)}</div>
+    <div>Impressora: ${escapeHtml(cfg.printerName || 'Padrão do Windows')}</div>
     <div>Modo Silencioso: ${cfg.silentPrint ? 'ATIVADO' : 'DESATIVADO'}</div>
     <div class="hr"></div>
     <div class="c"><strong>IMPRESSÃO OK!</strong><br/>Pronto para operar o balcão.</div>
@@ -315,7 +376,8 @@ function createMainWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
+      webSecurity: true,
     },
   })
 
@@ -336,28 +398,43 @@ function createMainWindow() {
     }
   })
 
-  // Links externos (DANFE PDF, WhatsApp, etc.) abrem no navegador padrao do Windows
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
-      const targetOrigin = getBaseOrigin(url)
-      const appOrigin = getBaseOrigin(loadConfig().pdvUrl)
-      if (targetOrigin !== appOrigin) {
-        shell.openExternal(url)
-        return { action: 'deny' }
+  // Bloqueia navegação da janela principal para domínios externos não confiáveis
+  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    if (!isTrustedAppUrl(targetUrl)) {
+      event.preventDefault()
+      if (targetUrl.startsWith('https://') || targetUrl.startsWith('http://')) {
+        shell.openExternal(targetUrl)
       }
     }
-    return { action: 'allow' }
+  })
+
+  // Links externos (DANFE PDF, WhatsApp, etc.) abrem no navegador padrão; protocolos inseguros são bloqueados
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (!url || url === 'about:blank') {
+      return { action: 'allow' }
+    }
+    if (url.startsWith('https://') || url.startsWith('http://')) {
+      const targetOrigin = getBaseOrigin(url)
+      const appOrigin = getBaseOrigin(loadConfig().pdvUrl)
+      if (targetOrigin === appOrigin && TRUSTED_APP_ORIGINS.has(targetOrigin)) {
+        return { action: 'allow' }
+      }
+      shell.openExternal(url)
+    }
+    return { action: 'deny' }
   })
 
   mainWindow.loadURL(cfg.pdvUrl)
 }
 
-// IPC handlers
-ipcMain.handle('pdv:print-html', async (_event, { html, options }) => {
+// IPC handlers protegidos por validação de origem confiável
+ipcMain.handle('pdv:print-html', async (event, { html, options }) => {
+  assertTrustedIpcSender(event)
   return printHtmlDocument(html, options)
 })
 
-ipcMain.handle('pdv:get-printers', async () => {
+ipcMain.handle('pdv:get-printers', async (event) => {
+  assertTrustedIpcSender(event)
   if (!mainWindow || mainWindow.isDestroyed()) return []
   try {
     return await mainWindow.webContents.getPrintersAsync()
@@ -366,15 +443,20 @@ ipcMain.handle('pdv:get-printers', async () => {
   }
 })
 
-ipcMain.handle('pdv:get-config', () => loadConfig())
+ipcMain.handle('pdv:get-config', (event) => {
+  assertTrustedIpcSender(event)
+  return loadConfig()
+})
 
-ipcMain.handle('pdv:save-config', (_event, partial) => {
+ipcMain.handle('pdv:save-config', (event, partial) => {
+  assertTrustedIpcSender(event)
   const updated = saveConfig(partial || {})
   buildAppMenu()
   return updated
 })
 
-ipcMain.handle('pdv:retry-connection', () => {
+ipcMain.handle('pdv:retry-connection', (event) => {
+  assertTrustedIpcSender(event)
   const cfg = loadConfig()
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.loadURL(cfg.pdvUrl)

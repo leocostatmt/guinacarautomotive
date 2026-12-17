@@ -18,6 +18,8 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -60,12 +62,31 @@ public class SecurityConfig {
         http
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .headers(headers -> headers
+                        .contentTypeOptions(cto -> {})
+                        .frameOptions(frame -> frame.deny())
+                        .referrerPolicy(ref -> ref.policy(
+                                ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+                        .httpStrictTransportSecurity(hsts -> hsts
+                                .includeSubDomains(true)
+                                .maxAgeInSeconds(31536000))
+                        .contentSecurityPolicy(csp -> csp
+                                .policyDirectives("default-src 'none'; img-src 'self' data:; frame-ancestors 'none'"))
+                        .addHeaderWriter(new StaticHeadersWriter(
+                                "Permissions-Policy",
+                                "camera=(), microphone=(), geolocation=(), payment=()"))
+                )
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/error").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/health", "/api/veiculos/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/contato", "/api/newsletter").permitAll()
-                        .requestMatchers("/api/auth/**").permitAll()
+                        // Apenas rotas públicas de autenticação ficam abertas; /api/auth/me exige JWT válido
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/auth/login",
+                                "/api/auth/cadastro",
+                                "/api/auth/recuperar-senha",
+                                "/api/auth/redefinir-senha").permitAll()
                         .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/produtos/**", "/api/categorias/**", "/api/marcas/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/cupons/validar", "/api/frete/cotar").permitAll()
@@ -74,8 +95,46 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/produtos/**", "/api/categorias/**", "/api/marcas/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/produtos/**", "/api/categorias/**", "/api/marcas/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/produtos/**", "/api/categorias/**", "/api/marcas/**").hasRole("ADMIN")
-                        .requestMatchers("/api/admin/dashboard/**", "/api/admin/relatorios/**", "/api/admin/usuarios/**").hasRole("ADMIN")
-                        .requestMatchers("/api/admin/pedidos/**", "/api/admin/produtos/**", "/api/admin/categorias/**", "/api/admin/montadoras/**", "/api/admin/aplicacoes/**", "/api/admin/uploads/**", "/api/admin/fornecedores/resumo", "/api/admin/notas-fiscais", "/api/admin/notas-fiscais/emitir", "/api/admin/notas-fiscais/status-integracao", "/api/admin/notas-fiscais/pedido/**", "/api/admin/notas-fiscais/*/consultar").hasAnyRole("ADMIN", "FUNCIONARIO")
+                        // Rotas sensíveis estritamente ADMIN (reforçadas em profundidade além do @PreAuthorize)
+                        .requestMatchers(
+                                "/api/admin/dashboard/**",
+                                "/api/admin/relatorios/**",
+                                "/api/admin/usuarios/**",
+                                "/api/admin/exportar/**",
+                                "/api/admin/notas-fiscais/*/cancelar",
+                                "/api/admin/notas-fiscais/inutilizar",
+                                "/api/admin/notas-fiscais/xml-lote",
+                                "/api/admin/notas-fiscais/auditoria-catalogo/corrigir-todos",
+                                "/api/pdv/auditoria",
+                                "/api/pdv/relatorio-diario",
+                                "/api/pdv/rotina/consistencia"
+                        ).hasRole("ADMIN")
+                        // Rotas operacionais permitidas para ADMIN e FUNCIONARIO
+                        .requestMatchers(
+                                "/api/admin/pedidos/**",
+                                "/api/admin/produtos/**",
+                                "/api/admin/categorias/**",
+                                "/api/admin/montadoras/**",
+                                "/api/admin/aplicacoes/**",
+                                "/api/admin/uploads/**",
+                                "/api/admin/fornecedores/resumo",
+                                "/api/admin/notas-fiscais",
+                                "/api/admin/notas-fiscais/status-integracao",
+                                "/api/admin/notas-fiscais/monitor",
+                                "/api/admin/notas-fiscais/vendas-sem-nota",
+                                "/api/admin/notas-fiscais/pedido/**",
+                                "/api/admin/notas-fiscais/pre-validar/**",
+                                "/api/admin/notas-fiscais/emitir",
+                                "/api/admin/notas-fiscais/*/reemitir",
+                                "/api/admin/notas-fiscais/*/consultar",
+                                "/api/admin/notas-fiscais/*/eventos",
+                                "/api/admin/notas-fiscais/*/xml",
+                                "/api/admin/notas-fiscais/sincronizar-processando",
+                                "/api/admin/notas-fiscais/corrigir-produto/**",
+                                "/api/admin/notas-fiscais/corrigir-pedido/**",
+                                "/api/admin/notas-fiscais/auditoria-catalogo",
+                                "/api/admin/notas-fiscais/inutilizacoes"
+                        ).hasAnyRole("ADMIN", "FUNCIONARIO")
                         .requestMatchers("/api/pdv/**").hasAnyRole("ADMIN", "FUNCIONARIO")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
@@ -114,7 +173,11 @@ public class SecurityConfig {
         if (value == null) {
             return "";
         }
-        return value.replace("\\", "\\\\").replace("\"", "\\\"");
+        return value.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\r", "")
+                .replace("\n", "")
+                .replace("\t", "");
     }
 
     private CorsConfigurationSource corsConfigurationSource() {
@@ -125,8 +188,19 @@ public class SecurityConfig {
                 .toList();
         config.setAllowedOriginPatterns(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("*"));
+        config.setAllowedHeaders(List.of(
+                "Authorization",
+                "Content-Type",
+                "Accept",
+                "Origin",
+                "X-Requested-With"
+        ));
+        config.setExposedHeaders(List.of(
+                "Content-Disposition",
+                "Retry-After"
+        ));
         config.setAllowCredentials(true);
+        config.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);

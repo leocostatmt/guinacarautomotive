@@ -22,6 +22,7 @@ import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -70,6 +71,10 @@ public class MelhorEnvioService {
         this.userAgent = userAgent;
         this.webhookSecret = webhookSecret != null ? webhookSecret.trim() : "";
         this.restClient = RestClient.builder().build();
+        if (!this.token.isBlank() && this.webhookSecret.isBlank()) {
+            log.warn("[SEGURANÇA] MELHORENVIO_TOKEN está ativo sem MELHORENVIO_WEBHOOK_SECRET configurado. "
+                    + "Configure o segredo HMAC para autenticar webhooks de rastreamento.");
+        }
     }
 
     public boolean isIntegracaoAtiva() {
@@ -484,7 +489,10 @@ public class MelhorEnvioService {
             for (byte b : digest) {
                 hex.append(String.format("%02x", b));
             }
-            return signatureHeader.equals(expectedBase64) || signatureHeader.equalsIgnoreCase(hex.toString());
+            byte[] providedBytes = signatureHeader.trim().getBytes(StandardCharsets.UTF_8);
+            byte[] providedLowerBytes = signatureHeader.trim().toLowerCase().getBytes(StandardCharsets.UTF_8);
+            return MessageDigest.isEqual(providedBytes, expectedBase64.getBytes(StandardCharsets.UTF_8))
+                    || MessageDigest.isEqual(providedLowerBytes, hex.toString().getBytes(StandardCharsets.UTF_8));
         } catch (Exception e) {
             return false;
         }

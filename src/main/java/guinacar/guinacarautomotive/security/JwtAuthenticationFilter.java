@@ -42,7 +42,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        String token = authHeader.substring(7);
+        String token = authHeader.substring(7).trim();
+        if (token.isEmpty() || token.length() > 4096) {
+            filterChain.doFilter(request, response);
+            return;
+        }
 
         try {
             String email = jwtService.extrairEmail(token);
@@ -50,7 +54,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails userDetails = userDetailsService.loadUserByUsername(email);
 
-                if (jwtService.tokenValido(token, email)) {
+                // Bloqueia imediatamente contas desativadas/demitidas mesmo com JWT ainda não expirado
+                if (userDetails.isEnabled()
+                        && userDetails.isAccountNonLocked()
+                        && userDetails.isAccountNonExpired()
+                        && userDetails.isCredentialsNonExpired()
+                        && jwtService.tokenValido(token, userDetails.getUsername())) {
                     UsernamePasswordAuthenticationToken authToken =
                             new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
                     authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
@@ -58,8 +67,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 }
             }
         } catch (Exception e) {
-            // Token ausente/inválido/expirado: segue sem autenticar.
-            // A rota protegida responde 401/403 adiante (ver SecurityConfig).
+            // Token ausente/inválido/expirado ou usuário desativado: garante contexto limpo.
+            SecurityContextHolder.clearContext();
         }
 
         filterChain.doFilter(request, response);

@@ -1,6 +1,8 @@
 package guinacar.guinacarautomotive.controller;
 
 import guinacar.guinacarautomotive.exception.RegraNegocioException;
+import guinacar.guinacarautomotive.security.ImageMagicBytesValidator;
+import guinacar.guinacarautomotive.security.ImageMagicBytesValidator.DetectedImage;
 import guinacar.guinacarautomotive.service.CloudStorageService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
@@ -11,6 +13,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -21,16 +25,11 @@ import java.util.Set;
 @PreAuthorize("hasAnyRole('ADMIN', 'FUNCIONARIO')")
 public class AdminUploadController {
 
+    private static final int MAX_FILES_PER_REQUEST = 10;
+    private static final long MAX_FILE_SIZE_BYTES = 10L * 1024 * 1024;
+
     private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
             "image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"
-    );
-
-    private static final Map<String, String> EXT_BY_MIME = Map.of(
-            "image/jpeg", ".jpg",
-            "image/jpg", ".jpg",
-            "image/png", ".png",
-            "image/webp", ".webp",
-            "image/gif", ".gif"
     );
 
     private final CloudStorageService cloudStorageService;
@@ -47,6 +46,9 @@ public class AdminUploadController {
         if (files == null || files.length == 0) {
             throw new RegraNegocioException("Selecione ao menos uma imagem para enviar");
         }
+        if (files.length > MAX_FILES_PER_REQUEST) {
+            throw new RegraNegocioException("Envie no máximo " + MAX_FILES_PER_REQUEST + " imagens por vez.");
+        }
 
         List<String> urls = new ArrayList<>();
         for (MultipartFile file : files) {
@@ -56,12 +58,14 @@ public class AdminUploadController {
             if (!ALLOWED_CONTENT_TYPES.contains(contentType)) {
                 throw new RegraNegocioException("Formato de imagem não suportado. Use JPG, PNG, WEBP ou GIF.");
             }
-            if (file.getSize() > 10L * 1024 * 1024) {
+            if (file.getSize() > MAX_FILE_SIZE_BYTES) {
                 throw new RegraNegocioException("Cada imagem deve ter no máximo 10 MB.");
             }
 
-            String ext = EXT_BY_MIME.getOrDefault(contentType, ".jpg");
-            String url = cloudStorageService.salvarImagemProduto(file, ext, contentType, request);
+            // Validação de assinatura binária real (magic bytes): bloqueia HTML/SVG/JS disfarçados de imagem
+            DetectedImage detected = validarAssinaturaBinaria(file);
+            String url = cloudStorageService.salvarImagemProduto(
+                    file, detected.extension(), detected.contentType(), request);
             urls.add(url);
         }
 
@@ -74,5 +78,20 @@ public class AdminUploadController {
                 "url", urls.get(0),
                 "storage", cloudStorageService.isCloudStorageAtivo() ? "CLOUD_R2_S3" : "LOCAL"
         ));
+    }
+
+    private DetectedImage validarAssinaturaBinaria(MultipartFile file) {
+        byte[] header = new byte[16];
+        try (InputStream is = file.getInputStream()) {
+            int read = is.read(header);
+            if (read < 12) {
+                throw new RegraNegocioException("Arquivo de imagem corrompido ou inválido.");
+            }
+        } catch (IOException e) {
+            throw new RegraNegocioException("Não foi possível ler o arquivo enviado.");
+        }
+        return ImageMagicBytesValidator.detect(header)
+                .orElseThrow(() -> new RegraNegocioException(
+                        "Conteúdo do arquivo não corresponde a uma imagem válida (JPG, PNG, WEBP ou GIF)."));
     }
 }

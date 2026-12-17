@@ -7,6 +7,7 @@ function escapeHtml(str = '') {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
 }
 
 function fmtDate(iso) {
@@ -57,6 +58,11 @@ function dispatchThermalHtml(html, blockedMsg) {
   if (!win) {
     if (blockedMsg) toast.error(blockedMsg)
     return
+  }
+  try {
+    win.opener = null
+  } catch {
+    // ignore
   }
   win.document.write(html)
   win.document.close()
@@ -131,7 +137,7 @@ export function printPdvReceipt(sale, { isReprint = false, notaFiscal = null } =
 
   <div class="hr"></div>
   <div><strong>CUPOM:</strong> ${escapeHtml(sale.numeroCupom || `#${sale.id}`)}</div>
-  <div><strong>DATA:</strong> ${fmtDate(sale.criadoEm)}</div>
+  <div><strong>DATA:</strong> ${escapeHtml(fmtDate(sale.criadoEm))}</div>
   <div><strong>OPERADOR:</strong> ${escapeHtml(sale.vendedorNome || 'Balcão')}</div>
   <div><strong>CLIENTE:</strong> ${escapeHtml(sale.clienteNome || 'Consumidor Final')}</div>
   ${sale.cpfNota ? `<div><strong>CPF/CNPJ:</strong> ${escapeHtml(fmtCpf(sale.cpfNota))}</div>` : ''}
@@ -191,7 +197,7 @@ export function printCashCloseReport(sessao) {
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
-  <title>Fechamento ${terminalLabel} · Caixa #${sessao.id}</title>
+  <title>Fechamento ${escapeHtml(terminalLabel)} · Caixa #${escapeHtml(sessao.id)}</title>
   <style>
     @page { size: 80mm auto; margin: 3mm; }
     body { font-family: 'Courier New', monospace; width: 74mm; margin: 0 auto; font-size: 11px; color: #000; }
@@ -205,14 +211,14 @@ export function printCashCloseReport(sessao) {
 </head>
 <body>
   <div class="center bold" style="font-size:13px;">GUINACAR AUTOPEÇAS</div>
-  <div class="center bold">${terminalLabel} · FECHAMENTO DE TURNO #${sessao.id}</div>
-  <div class="center">${tipoSaida}</div>
+  <div class="center bold">${escapeHtml(terminalLabel)} · FECHAMENTO DE TURNO #${escapeHtml(sessao.id)}</div>
+  <div class="center">${escapeHtml(tipoSaida)}</div>
   <div class="hr"></div>
-  <div><strong>Terminal:</strong> ${terminalLabel} (${escapeHtml(sessao.terminalCodigo || 'PDV-01')})</div>
+  <div><strong>Terminal:</strong> ${escapeHtml(terminalLabel)} (${escapeHtml(sessao.terminalCodigo || 'PDV-01')})</div>
   <div><strong>Operador:</strong> ${escapeHtml(sessao.operadorNome)}</div>
-  <div><strong>Abertura:</strong> ${fmtDate(sessao.abertoEm)}</div>
-  <div><strong>Fechamento:</strong> ${fmtDate(sessao.fechadoEm)}</div>
-  <div><strong>Vendas:</strong> ${sessao.quantidadeVendas} · <strong>Cancelamentos:</strong> ${sessao.quantidadeCancelamentos}</div>
+  <div><strong>Abertura:</strong> ${escapeHtml(fmtDate(sessao.abertoEm))}</div>
+  <div><strong>Fechamento:</strong> ${escapeHtml(fmtDate(sessao.fechadoEm))}</div>
+  <div><strong>Vendas:</strong> ${Number(sessao.quantidadeVendas || 0)} · <strong>Cancelamentos:</strong> ${Number(sessao.quantidadeCancelamentos || 0)}</div>
   <div class="hr"></div>
   <table>
     <tr><td>Fundo de Troco Inicial</td><td class="right">${formatCurrency(Number(sessao.saldoInicial))}</td></tr>
@@ -229,7 +235,7 @@ export function printCashCloseReport(sessao) {
     <tr><td>(-) Estornos Dinheiro</td><td class="right">${formatCurrency(Number(sessao.totalEstornosDinheiro))}</td></tr>
     <tr class="bold"><td>Esperado na Gaveta</td><td class="right">${formatCurrency(Number(sessao.saldoEsperadoDinheiro))}</td></tr>
     <tr class="bold"><td>Conferido na Gaveta</td><td class="right">${formatCurrency(Number(sessao.saldoInformadoFechamento || 0))}</td></tr>
-    <tr class="bold"><td>Resultado</td><td class="right">${difLabel}</td></tr>
+    <tr class="bold"><td>Resultado</td><td class="right">${escapeHtml(difLabel)}</td></tr>
   </table>
   ${sessao.observacaoFechamento ? `<div class="hr"></div><div><strong>Obs:</strong> ${escapeHtml(sessao.observacaoFechamento)}</div>` : ''}
   <div class="hr"></div>
@@ -300,8 +306,8 @@ export function printPdvQuote(quote) {
 
   <div class="hr"></div>
   <div><strong>CÓDIGO:</strong> ${escapeHtml(quote.codigo || `#${quote.id}`)}</div>
-  <div><strong>DATA:</strong> ${fmtDate(quote.criadoEm)}</div>
-  <div><strong>VÁLIDO ATÉ:</strong> ${fmtDate(quote.validoAte)}</div>
+  <div><strong>DATA:</strong> ${escapeHtml(fmtDate(quote.criadoEm))}</div>
+  <div><strong>VÁLIDO ATÉ:</strong> ${escapeHtml(fmtDate(quote.validoAte))}</div>
   <div><strong>ATENDENTE:</strong> ${escapeHtml(quote.operadorNome || 'Balcão')}</div>
   <div><strong>CLIENTE:</strong> ${escapeHtml(quote.clienteNome || 'Cliente Balcão')}</div>
   ${quote.clienteTelefone ? `<div><strong>FONE:</strong> ${escapeHtml(quote.clienteTelefone)}</div>` : ''}
@@ -373,7 +379,7 @@ export function printReducaoZReport(dia) {
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
-  <title>Redução Z ${terminalLabel} ${escapeHtml(dia.codigoReducao || dataBr)}</title>
+  <title>Redução Z ${escapeHtml(terminalLabel)} ${escapeHtml(dia.codigoReducao || dataBr)}</title>
   <style>
     @page { size: 80mm auto; margin: 3mm; }
     body { font-family: 'Courier New', monospace; width: 74mm; margin: 0 auto; font-size: 11px; color: #000; }
@@ -387,12 +393,12 @@ export function printReducaoZReport(dia) {
 </head>
 <body>
   <div class="center bold" style="font-size:13px;">GUINACAR AUTOPEÇAS</div>
-  <div class="center bold">REDUÇÃO Z · ${terminalLabel}</div>
-  <div class="center">${escapeHtml(dia.codigoReducao || 'EM ANDAMENTO')} · DATA: ${dataBr}</div>
+  <div class="center bold">REDUÇÃO Z · ${escapeHtml(terminalLabel)}</div>
+  <div class="center">${escapeHtml(dia.codigoReducao || 'EM ANDAMENTO')} · DATA: ${escapeHtml(dataBr)}</div>
   <div class="hr"></div>
-  <div><strong>Terminal:</strong> ${terminalLabel}</div>
-  <div><strong>Abertura do Dia:</strong> ${fmtDate(dia.abertoEm)} (${escapeHtml(dia.abertoPorNome || '—')})</div>
-  <div><strong>Redução Z:</strong> ${fmtDate(dia.reduzidoEm)} (${escapeHtml(dia.reduzidoPorNome || '—')})</div>
+  <div><strong>Terminal:</strong> ${escapeHtml(terminalLabel)}</div>
+  <div><strong>Abertura do Dia:</strong> ${escapeHtml(fmtDate(dia.abertoEm))} (${escapeHtml(dia.abertoPorNome || '—')})</div>
+  <div><strong>Redução Z:</strong> ${escapeHtml(fmtDate(dia.reduzidoEm))} (${escapeHtml(dia.reduzidoPorNome || '—')})</div>
   <div><strong>Caixas no Dia:</strong> ${Number(dia.caixasFechadosNoDia || 0)} fechado(s)</div>
   <div class="hr"></div>
   <table>
@@ -414,7 +420,7 @@ export function printReducaoZReport(dia) {
   <table>
     <tr><td>(+) Suprimentos</td><td class="right">${formatCurrency(Number(dia.totalSuprimentos || 0))}</td></tr>
     <tr><td>(-) Sangrias</td><td class="right">${formatCurrency(Number(dia.totalSangrias || 0))}</td></tr>
-    <tr class="bold"><td>Consistência Gavetas</td><td class="right">${difLabel}</td></tr>
+    <tr class="bold"><td>Consistência Gavetas</td><td class="right">${escapeHtml(difLabel)}</td></tr>
   </table>
   ${dia.observacaoReducao ? `<div class="hr"></div><div><strong>Obs:</strong> ${escapeHtml(dia.observacaoReducao)}</div>` : ''}
   <div class="hr"></div>

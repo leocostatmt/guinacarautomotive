@@ -26,6 +26,7 @@ import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -81,6 +82,10 @@ public class MercadoPagoService {
         this.notificationUrl = notificationUrl != null ? notificationUrl.trim() : "";
         this.allowSimulatedConfirmation = allowSimulatedConfirmation;
         this.restClient = RestClient.builder().baseUrl(MP_BASE_URL).build();
+        if (!this.accessToken.isBlank() && this.webhookSecret.isBlank()) {
+            log.warn("[SEGURANÇA] MERCADOPAGO_ACCESS_TOKEN está ativo sem MERCADOPAGO_WEBHOOK_SECRET configurado. "
+                    + "Configure o segredo de webhook para validação HMAC-SHA256 das notificações.");
+        }
     }
 
     public boolean isAtivo() {
@@ -300,7 +305,7 @@ public class MercadoPagoService {
             log.info("Webhook Mercado Pago ignorado: access-token não configurado");
             return;
         }
-        if (isBlank(dataId)) {
+        if (isBlank(dataId) || !dataId.trim().matches("^[a-zA-Z0-9_-]{1,64}$")) {
             return;
         }
 
@@ -488,7 +493,7 @@ public class MercadoPagoService {
      * Consulta em tempo real o status de um pagamento PIX gerado no PDV (anti-golpe).
      */
     public Map<String, Object> consultarStatusPagamentoPdv(String paymentId) {
-        if (isBlank(paymentId)) {
+        if (isBlank(paymentId) || !paymentId.trim().matches("^[a-zA-Z0-9_-]{1,64}$")) {
             return Map.of("paymentId", "", "status", "unknown", "approved", false);
         }
         if (!isAtivo() || paymentId.startsWith("PDV-PIX-")) {
@@ -563,7 +568,9 @@ public class MercadoPagoService {
             for (byte b : digest) {
                 hex.append(String.format("%02x", b));
             }
-            return hex.toString().equalsIgnoreCase(v1);
+            byte[] expected = hex.toString().getBytes(StandardCharsets.UTF_8);
+            byte[] provided = v1.toLowerCase().getBytes(StandardCharsets.UTF_8);
+            return MessageDigest.isEqual(expected, provided);
         } catch (Exception e) {
             return false;
         }

@@ -31,6 +31,7 @@ import { useAuth } from '../context/AuthContext'
 import { validateCoupon, quoteShipping, fetchPaymentConfig } from '../services/productsApi'
 import { API_BASE_URL } from '../services/api'
 import { formatCurrency } from '../utils/formatCurrency'
+import { safeExternalUrl } from '../utils/safeUrl'
 import './Checkout.css'
 
 const PENDING_COUPON_KEY = 'guinacar_pending_coupon'
@@ -1019,9 +1020,9 @@ export default function Checkout() {
                       <FaCopy /> Copiar linha digitável
                     </button>
                   )}
-                  {createdOrder.pagamento?.boletoUrl && (
+                  {safeExternalUrl(createdOrder.pagamento?.boletoUrl) && (
                     <a
-                      href={createdOrder.pagamento.boletoUrl}
+                      href={safeExternalUrl(createdOrder.pagamento.boletoUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="btn btn-primary"

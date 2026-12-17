@@ -196,15 +196,23 @@ public class PdvController {
     }
 
     @GetMapping("/vendas/{id}")
-    public ResponseEntity<PdvVendaResponse> obterVendaDetalhe(@PathVariable("id") Long id) {
-        return ResponseEntity.ok(pdvService.obterVendaDetalhe(id));
+    public ResponseEntity<PdvVendaResponse> obterVendaDetalhe(
+            @PathVariable("id") Long id,
+            @AuthenticationPrincipal UserDetailsImpl operador
+    ) {
+        boolean isAdmin = operador.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        return ResponseEntity.ok(pdvService.obterVendaDetalhe(operador.getId(), isAdmin, id));
     }
 
     @GetMapping("/caixa/{sessaoId}/vendas")
     public ResponseEntity<List<PdvVendaResponse>> listarVendasPorSessao(
-            @PathVariable("sessaoId") Long sessaoId
+            @PathVariable("sessaoId") Long sessaoId,
+            @AuthenticationPrincipal UserDetailsImpl operador
     ) {
-        return ResponseEntity.ok(pdvService.listarVendasPorSessao(sessaoId));
+        boolean isAdmin = operador.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        return ResponseEntity.ok(pdvService.listarVendasPorSessao(operador.getId(), isAdmin, sessaoId));
     }
 
     @PostMapping("/vendas/{id}/cancelar")
@@ -364,6 +372,7 @@ public class PdvController {
     // ---- Logs de Auditoria ----
 
     @GetMapping("/auditoria")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<PageResponse<PdvAuditLogResponse>> listarAuditoria(
             @RequestParam(required = false) String acao,
             @RequestParam(required = false) Long sessaoId,

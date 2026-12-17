@@ -154,6 +154,9 @@ public class CloudStorageService {
         try {
             Files.createDirectories(pastaDestino);
             Path destino = pastaDestino.resolve(nomeArquivo).normalize();
+            if (!destino.startsWith(pastaDestino)) {
+                throw new RegraNegocioException("Caminho de destino inválido para o arquivo enviado.");
+            }
             Files.copy(file.getInputStream(), destino, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             throw new RegraNegocioException("Falha ao salvar a imagem enviada");
@@ -170,7 +173,12 @@ public class CloudStorageService {
         String forwardedProto = request.getHeader("X-Forwarded-Proto");
         String forwardedHost = request.getHeader("X-Forwarded-Host");
         if (forwardedProto != null && !forwardedProto.isBlank() && forwardedHost != null && !forwardedHost.isBlank()) {
-            return forwardedProto.split(",")[0].trim() + "://" + forwardedHost.split(",")[0].trim();
+            String proto = forwardedProto.split(",")[0].trim().toLowerCase();
+            String host = forwardedHost.split(",")[0].trim();
+            if (("http".equals(proto) || "https".equals(proto))
+                    && host.matches("^[a-zA-Z0-9.-]+(:[0-9]{1,5})?$")) {
+                return proto + "://" + host;
+            }
         }
         return request.getScheme() + "://" + request.getServerName()
                 + ((request.getServerPort() == 80 || request.getServerPort() == 443)

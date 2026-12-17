@@ -91,7 +91,7 @@ public final class SpreadsheetExporter {
         List<String> headers = sheet.headers();
         for (int i = 0; i < headers.size(); i++) {
             if (i > 0) sb.append(';');
-            sb.append(csvEscape(headers.get(i)));
+            sb.append(csvEscape(neutralizarFormula(headers.get(i))));
         }
         sb.append("\r\n");
 
@@ -102,13 +102,34 @@ public final class SpreadsheetExporter {
                 String val = switch (cell.type()) {
                     case CURRENCY, DECIMAL -> cell.numericValue() != null ? decFmt.format(cell.numericValue()) : "";
                     case INTEGER -> cell.numericValue() != null ? intFmt.format(cell.numericValue()) : "";
-                    case TEXT -> cell.textValue() != null ? cell.textValue() : "";
+                    case TEXT -> neutralizarFormula(cell.textValue() != null ? cell.textValue() : "");
                 };
                 sb.append(csvEscape(val));
             }
             sb.append("\r\n");
         }
         return sb.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Neutraliza CSV / Excel Formula Injection (OWASP) prefixando células de texto que
+     * começam com '=', '+', '-', '@', TAB ou CR com apóstrofo simples, sem alterar células numéricas.
+     */
+    public static String neutralizarFormula(String value) {
+        if (value == null || value.isEmpty()) {
+            return "";
+        }
+        int idx = 0;
+        while (idx < value.length() && value.charAt(idx) == ' ') {
+            idx++;
+        }
+        if (idx < value.length()) {
+            char first = value.charAt(idx);
+            if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
+                return "'" + value;
+            }
+        }
+        return value;
     }
 
     private static String csvEscape(String value) {
@@ -284,7 +305,7 @@ public final class SpreadsheetExporter {
         for (int c = 0; c < colCount; c++) {
             String ref = colName(c) + "1";
             sb.append("<c r=\"").append(ref).append("\" t=\"inlineStr\" s=\"1\"><is><t>")
-              .append(xmlEscape(headers.get(c)))
+              .append(xmlEscape(neutralizarFormula(headers.get(c))))
               .append("</t></is></c>");
         }
         sb.append("</row>");
@@ -298,7 +319,7 @@ public final class SpreadsheetExporter {
                 String ref = colName(c) + rowNum;
                 Cell cell = c < row.size() && row.get(c) != null ? row.get(c) : Cell.text("");
                 if (cell.type() == CellType.TEXT || cell.numericValue() == null) {
-                    String txt = cell.textValue() != null ? cell.textValue() : "";
+                    String txt = neutralizarFormula(cell.textValue() != null ? cell.textValue() : "");
                     sb.append("<c r=\"").append(ref).append("\" t=\"inlineStr\" s=\"0\"><is><t>")
                       .append(xmlEscape(txt))
                       .append("</t></is></c>");

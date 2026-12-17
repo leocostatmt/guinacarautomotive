@@ -965,9 +965,20 @@ public class PdvService {
     // ==================== LISTAR VENDAS DO TURNO / CANCELAR / TROCA-DEVOLUÇÃO ====================
 
     @Transactional(readOnly = true)
-    public PdvVendaResponse obterVendaDetalhe(Long pedidoId) {
+    public PdvVendaResponse obterVendaDetalhe(Long operadorId, boolean isAdmin, Long pedidoId) {
         Pedido pedido = pedidoRepository.findWithDetailsById(pedidoId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Venda não encontrada."));
+        if (!isAdmin) {
+            boolean ehBalcao = pedido.getCanalVenda() == CanalVenda.BALCAO;
+            boolean mesmoOperador = (pedido.getVendedor() != null && operadorId.equals(pedido.getVendedor().getId()))
+                    || (pedido.getSessaoCaixa() != null
+                        && pedido.getSessaoCaixa().getOperador() != null
+                        && operadorId.equals(pedido.getSessaoCaixa().getOperador().getId()));
+            if (!ehBalcao || !mesmoOperador) {
+                throw new org.springframework.security.access.AccessDeniedException(
+                        "Você não tem permissão para consultar esta venda.");
+            }
+        }
         return toVendaResponse(pedido);
     }
 
@@ -985,7 +996,15 @@ public class PdvService {
     }
 
     @Transactional(readOnly = true)
-    public List<PdvVendaResponse> listarVendasPorSessao(Long sessaoId) {
+    public List<PdvVendaResponse> listarVendasPorSessao(Long operadorId, boolean isAdmin, Long sessaoId) {
+        if (!isAdmin) {
+            CaixaSessao sessao = caixaSessaoRepository.findById(sessaoId)
+                    .orElseThrow(() -> new RecursoNaoEncontradoException("Sessão de caixa não encontrada."));
+            if (sessao.getOperador() == null || !operadorId.equals(sessao.getOperador().getId())) {
+                throw new org.springframework.security.access.AccessDeniedException(
+                        "Você só pode visualizar vendas das suas próprias sessões de caixa.");
+            }
+        }
         return pedidoRepository.findBySessaoCaixaIdOrderByCriadoEmDesc(sessaoId)
                 .stream()
                 .map(this::toVendaResponse)
@@ -1057,6 +1076,9 @@ public class PdvService {
         Pedido pedido = pedidoRepository.findWithDetailsById(pedidoId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Venda não encontrada."));
 
+        if (pedido.getCanalVenda() != CanalVenda.BALCAO) {
+            throw new RegraNegocioException("Esta venda não pertence ao PDV de Balcão. Gerencie em Admin > Pedidos.");
+        }
         if (pedido.getStatus() == StatusPedido.CANCELADO || pedido.getStatus() == StatusPedido.DEVOLVIDO) {
             throw new RegraNegocioException("Esta venda já foi cancelada ou totalmente devolvida.");
         }
@@ -1446,13 +1468,11 @@ public class PdvService {
     }
 
     private Usuario validarCredenciaisGerente(String emailRaw, String senhaRaw) {
-        Usuario admin = usuarioRepository.findByEmail(emailRaw.trim().toLowerCase())
-                .orElseThrow(() -> new RegraNegocioException("Credenciais de gerente inválidas."));
-        if (!admin.isAtivo() || admin.getRole() != Role.ADMIN) {
-            throw new RegraNegocioException("Apenas usuários com perfil ADMIN podem autorizar esta operação.");
-        }
-        if (!passwordEncoder.matches(senhaRaw, admin.getSenha())) {
-            throw new RegraNegocioException("Senha do administrador incorreta.");
+        String email = emailRaw != null ? emailRaw.trim().toLowerCase() : "";
+        Usuario admin = usuarioRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new RegraNegocioException("Credenciais de administrador inválidas."));
+        if (!admin.isAtivo() || admin.getRole() != Role.ADMIN || !passwordEncoder.matches(senhaRaw, admin.getSenha())) {
+            throw new RegraNegocioException("Credenciais de administrador inválidas.");
         }
         return admin;
     }

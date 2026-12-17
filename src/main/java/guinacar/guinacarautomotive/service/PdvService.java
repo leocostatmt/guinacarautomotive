@@ -1651,9 +1651,10 @@ public class PdvService {
         LocalDateTime dtFim = fim.atTime(LocalTime.MAX);
 
         List<Pedido> vendasPeriodo = pedidoRepository.findVendasBalcaoNoPeriodo(dtInicio, dtFim);
+        List<CaixaSessao> todosCaixasPeriodo = caixaSessaoRepository.findByAbertoEmBetweenOrderByAbertoEmDesc(dtInicio, dtFim);
         List<CaixaSessao> caixasPeriodo = filtrarTerminal
-                ? caixaSessaoRepository.findByTerminalCodigoAndAbertoEmBetweenOrderByAbertoEmDesc(terminalFiltro, dtInicio, dtFim)
-                : caixaSessaoRepository.findByAbertoEmBetweenOrderByAbertoEmDesc(dtInicio, dtFim);
+                ? todosCaixasPeriodo.stream().filter(c -> terminalFiltro.equals(normalizarTerminal(c.getTerminalCodigo()))).toList()
+                : todosCaixasPeriodo;
 
         // Lista de operadores disponíveis para filtro (todos funcionários/admins ativos + operadores presentes no período)
         Map<Long, PdvResumoDiarioResponse.OperadorOpcao> operadoresMap = new LinkedHashMap<>();
@@ -1870,15 +1871,39 @@ public class PdvService {
                 }
             }
 
-            int qtdItens = p.getItens() != null
-                    ? p.getItens().stream().mapToInt(i -> i.getQuantidade() != null ? i.getQuantidade() : 0).sum()
-                    : 0;
+            String termPedido = p.getSessaoCaixa() != null
+                    ? normalizarTerminal(p.getSessaoCaixa().getTerminalCodigo())
+                    : "PDV-01";
+
+            List<PdvResumoDiarioResponse.ItemVendaDetalhe> itensDet = new ArrayList<>();
+            int qtdItens = 0;
+            if (p.getItens() != null) {
+                for (ItemPedido item : p.getItens()) {
+                    int qItem = item.getQuantidade() != null ? item.getQuantidade() : 0;
+                    qtdItens += qItem;
+                    BigDecimal precoUn = item.getPrecoUnitario() != null ? item.getPrecoUnitario().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
+                    BigDecimal descItem = item.getDescontoItem() != null ? item.getDescontoItem().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
+                    BigDecimal subItem = precoUn.multiply(BigDecimal.valueOf(qItem)).subtract(descItem).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+                    itensDet.add(new PdvResumoDiarioResponse.ItemVendaDetalhe(
+                            item.getNome(),
+                            item.getProdutoSlug(),
+                            qItem,
+                            precoUn,
+                            descItem,
+                            subItem
+                    ));
+                }
+            }
+
+            String clienteCpf = !isBlank(p.getCpfNota()) ? p.getCpfNota()
+                    : (p.getUsuario() != null && !CONSUMIDOR_FINAL_EMAIL.equalsIgnoreCase(p.getUsuario().getEmail()) ? p.getUsuario().getCpf() : null);
 
             vendasLinhas.add(new PdvResumoDiarioResponse.VendaDetalheLinha(
                     p.getId(),
                     p.getCriadoEm(),
                     p.getCriadoEm() != null ? p.getCriadoEm().format(horaFmt) : "—",
                     p.getSessaoCaixa() != null ? p.getSessaoCaixa().getId() : null,
+                    termPedido,
                     p.getNumeroCupomFiscal() != null ? p.getNumeroCupomFiscal() : String.format("#%04d", p.getId()),
                     nf != null ? nf.getId() : null,
                     nf != null ? nf.getModelo() : null,
@@ -1890,7 +1915,10 @@ public class PdvService {
                     opId,
                     opNome,
                     resolverClienteNome(p),
+                    clienteCpf,
+                    p.getObservacaoPdv(),
                     qtdItens,
+                    itensDet,
                     p.getFormaPagamento() != null ? p.getFormaPagamento().name() : "—",
                     p.getDetalhesPagamentoPdv() != null ? p.getDetalhesPagamentoPdv()
                             : (p.getFormaPagamento() != null ? p.getFormaPagamento().name() : "—"),
@@ -1898,6 +1926,86 @@ public class PdvService {
                     pDesc.setScale(2, RoundingMode.HALF_UP),
                     pTot.setScale(2, RoundingMode.HALF_UP),
                     p.getStatus() != null ? p.getStatus().name() : "—"
+            ));
+        }
+
+        // Totais separados por Terminal (PDV 1 e PDV 2) no período selecionado
+        List<PdvResumoDiarioResponse.ResumoPorTerminal> porTerminal = new ArrayList<>();
+        for (String termCod : TERMINAIS_DISPONIVEIS) {
+            List<CaixaSessao> caixasTerm = todosCaixasPeriodo.stream()
+                    .filter(c -> termCod.equals(normalizarTerminal(c.getTerminalCodigo())))
+                    .filter(c -> operadorId == null || (c.getOperador() != null && operadorId.equals(c.getOperador().getId())))
+                    .toList();
+            long tTurnos = caixasTerm.size();
+            long tAbertos = caixasTerm.stream().filter(c -> c.getStatus() == StatusCaixa.ABERTO).count();
+
+            long tVendas = 0;
+            long tItens = 0;
+            long tCanc = 0;
+            long tDev = 0;
+            long tNotas = 0;
+            BigDecimal tBruto = BigDecimal.ZERO;
+            BigDecimal tDesc = BigDecimal.ZERO;
+            BigDecimal tLiq = BigDecimal.ZERO;
+            BigDecimal tDin = BigDecimal.ZERO;
+            BigDecimal tPix = BigDecimal.ZERO;
+            BigDecimal tDeb = BigDecimal.ZERO;
+            BigDecimal tCred = BigDecimal.ZERO;
+
+            for (Pedido p : vendasPeriodo) {
+                String pTerm = p.getSessaoCaixa() != null ? normalizarTerminal(p.getSessaoCaixa().getTerminalCodigo()) : "PDV-01";
+                if (!termCod.equals(pTerm)) continue;
+                if (operadorId != null && !operadorId.equals(resolverOperadorId(p))) continue;
+
+                NotaFiscal nf = notaPorPedido.get(p.getId());
+                if (nf != null && ("AUTORIZADA".equalsIgnoreCase(nf.getStatus()) || "PROCESSANDO".equalsIgnoreCase(nf.getStatus()))) {
+                    tNotas++;
+                }
+
+                if (p.getStatus() == StatusPedido.CANCELADO) {
+                    tCanc++;
+                } else if (p.getStatus() == StatusPedido.DEVOLVIDO) {
+                    tDev++;
+                } else {
+                    tVendas++;
+                    if (p.getItens() != null) {
+                        tItens += p.getItens().stream().mapToInt(i -> i.getQuantidade() != null ? i.getQuantidade() : 0).sum();
+                    }
+                    tBruto = tBruto.add(p.getSubtotal() != null ? p.getSubtotal() : BigDecimal.ZERO);
+                    tDesc = tDesc.add(p.getDesconto() != null ? p.getDesconto() : BigDecimal.ZERO);
+                    tLiq = tLiq.add(p.getTotal() != null ? p.getTotal() : BigDecimal.ZERO);
+
+                    Map<String, BigDecimal> partesPag = extrairPagamentosVenda(p);
+                    for (Map.Entry<String, BigDecimal> entry : partesPag.entrySet()) {
+                        switch (entry.getKey()) {
+                            case "DINHEIRO" -> tDin = tDin.add(entry.getValue());
+                            case "PIX" -> tPix = tPix.add(entry.getValue());
+                            case "CARTAO_DEBITO" -> tDeb = tDeb.add(entry.getValue());
+                            case "CARTAO_CREDITO" -> tCred = tCred.add(entry.getValue());
+                            default -> {}
+                        }
+                    }
+                }
+            }
+            BigDecimal tTicket = tVendas > 0 ? tLiq.divide(BigDecimal.valueOf(tVendas), 2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
+            porTerminal.add(new PdvResumoDiarioResponse.ResumoPorTerminal(
+                    termCod,
+                    nomeTerminal(termCod),
+                    tTurnos,
+                    tAbertos,
+                    tVendas,
+                    tItens,
+                    tCanc,
+                    tDev,
+                    tBruto.setScale(2, RoundingMode.HALF_UP),
+                    tDesc.setScale(2, RoundingMode.HALF_UP),
+                    tLiq.setScale(2, RoundingMode.HALF_UP),
+                    tTicket,
+                    tDin.setScale(2, RoundingMode.HALF_UP),
+                    tPix.setScale(2, RoundingMode.HALF_UP),
+                    tDeb.setScale(2, RoundingMode.HALF_UP),
+                    tCred.setScale(2, RoundingMode.HALF_UP),
+                    tNotas
             ));
         }
 
@@ -2008,7 +2116,9 @@ public class PdvService {
         return new PdvResumoDiarioResponse(
                 ini,
                 fim,
+                terminalFiltro,
                 resumoGeral,
+                porTerminal,
                 new ArrayList<>(operadoresMap.values()),
                 porOperador,
                 vendasLinhas,

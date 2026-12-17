@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('guinacarDesktop', {
   isDesktop: true,
-  version: '1.0.0',
+  version: '1.1.0',
   printHtml: (html, options = {}) => ipcRenderer.invoke('pdv:print-html', { html, options }),
   getPrinters: () => ipcRenderer.invoke('pdv:get-printers'),
   getConfig: () => ipcRenderer.invoke('pdv:get-config'),

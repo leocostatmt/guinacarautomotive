@@ -1669,10 +1669,26 @@ export default function PdvTerminal() {
                   st.num < currentTimelineNum ||
                   (st.num === 5 && rotinaDia?.status === 'REDUZIDO' && wizardStep !== 'TERMINAL')
                 const isActive = st.num === currentTimelineNum && !isDone
+                const canGoBackToTerminal = st.num === 1 && wizardStep !== 'TERMINAL'
                 return (
                   <div
                     key={st.num}
                     className={`pdv-timeline-step ${isDone ? 'is-done' : isActive ? 'is-active' : ''}`}
+                    role={canGoBackToTerminal ? 'button' : undefined}
+                    tabIndex={canGoBackToTerminal ? 0 : undefined}
+                    title={canGoBackToTerminal ? 'Clique para voltar à escolha de PDV' : undefined}
+                    style={canGoBackToTerminal ? { cursor: 'pointer' } : undefined}
+                    onClick={canGoBackToTerminal ? () => setWizardStep('TERMINAL') : undefined}
+                    onKeyDown={
+                      canGoBackToTerminal
+                        ? (e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              setWizardStep('TERMINAL')
+                            }
+                          }
+                        : undefined
+                    }
                   >
                     <div className="pdv-timeline-dot">{isDone ? '✓' : st.num}</div>
                     <span className="pdv-timeline-label">{st.label}</span>
@@ -1926,6 +1942,27 @@ export default function PdvTerminal() {
                   >
                     <FaPrint /> Imprimir Relatório da Redução Z (80mm)
                   </button>
+
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      style={{ flex: '1 1 180px' }}
+                      onClick={() => setWizardStep('TERMINAL')}
+                    >
+                      <FaArrowLeft /> Voltar para Escolha de PDV
+                    </button>
+                    {terminaisStatus.find((t) => t.terminalCodigo === outroTerminalCodigo)?.diaStatus !== 'REDUZIDO' && (
+                      <button
+                        type="button"
+                        className="btn btn-outline"
+                        style={{ flex: '1 1 180px', borderColor: 'rgba(59, 130, 246, 0.5)', color: '#93c5fd' }}
+                        onClick={() => handleSelectTerminal(outroTerminalCodigo, true)}
+                      >
+                        <FaCashRegister /> Usar o {getTerminalLabel(outroTerminalCodigo)}
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <form className="panel pdv-wizard-card" onSubmit={handleAbrirCaixa}>

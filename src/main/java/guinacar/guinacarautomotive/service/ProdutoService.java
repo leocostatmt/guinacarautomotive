@@ -58,6 +58,7 @@ public class ProdutoService {
     private final NotificacaoService notificacaoService;
     private final HistoricoVisualizacaoRepository historicoVisualizacaoRepository;
     private final FornecedorRepository fornecedorRepository;
+    private final FiscalValidationService fiscalValidationService;
 
     public ProdutoService(ProdutoRepository produtoRepository,
             CategoriaRepository categoriaRepository,
@@ -68,7 +69,8 @@ public class ProdutoService {
             PromocaoRepository promocaoRepository,
             NotificacaoService notificacaoService,
             HistoricoVisualizacaoRepository historicoVisualizacaoRepository,
-            FornecedorRepository fornecedorRepository) {
+            FornecedorRepository fornecedorRepository,
+            FiscalValidationService fiscalValidationService) {
         this.produtoRepository = produtoRepository;
         this.categoriaRepository = categoriaRepository;
         this.modeloVeiculoRepository = modeloVeiculoRepository;
@@ -79,6 +81,7 @@ public class ProdutoService {
         this.notificacaoService = notificacaoService;
         this.historicoVisualizacaoRepository = historicoVisualizacaoRepository;
         this.fornecedorRepository = fornecedorRepository;
+        this.fiscalValidationService = fiscalValidationService;
     }
 
     @Transactional
@@ -369,11 +372,11 @@ public class ProdutoService {
         produto.setCodigoBarras(limparOpcional(request.codigoBarras(), 32));
         produto.setNcm(limparOpcional(request.ncm(), 10));
         produto.setCest(limparOpcional(request.cest(), 10));
-        produto.setCfop(limparOpcional(request.cfop(), 6) != null ? limparOpcional(request.cfop(), 6) : "5102");
-        produto.setCsosn(limparOpcional(request.csosn(), 6) != null ? limparOpcional(request.csosn(), 6) : "102");
-        produto.setOrigem(limparOpcional(request.origem(), 2) != null ? limparOpcional(request.origem(), 2) : "0");
-        produto.setUnidadeComercial(limparOpcional(request.unidadeComercial(), 10) != null
-                ? limparOpcional(request.unidadeComercial(), 10).toUpperCase() : "UN");
+        produto.setCfop(limparOpcional(request.cfop(), 6));
+        produto.setCsosn(limparOpcional(request.csosn(), 6));
+        produto.setOrigem(limparOpcional(request.origem(), 2));
+        produto.setUnidadeComercial(limparOpcional(request.unidadeComercial(), 10));
+        fiscalValidationService.sanitizarEValidarProdutoParaCadastro(produto, categoria != null ? categoria.getSlug() : "");
         produto.setPrecoCusto(request.precoCusto());
         produto.setLocalizacaoEstoque(limparOpcional(request.localizacaoEstoque(), 80));
         produto.setDescription(request.description());

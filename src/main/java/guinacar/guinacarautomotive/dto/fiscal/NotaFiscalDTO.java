@@ -1,5 +1,7 @@
 package guinacar.guinacarautomotive.dto.fiscal;
 
+import guinacar.guinacarautomotive.dto.fiscal.FiscalDTOs.DiagnosticoRejeicaoDTO;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
@@ -23,11 +25,16 @@ public record NotaFiscalDTO(
         BigDecimal valorTotal,
         BigDecimal valorTributosAprox,
         String ambiente,
+        String codigoSefaz,
         String mensagemRetorno,
         String motivoCancelamento,
         String emitidaPor,
+        Integer tentativasEmissao,
+        boolean temXmlSalvo,
+        DiagnosticoRejeicaoDTO diagnosticoRejeicao,
         LocalDateTime emitidaEm,
         LocalDateTime canceladaEm,
-        LocalDateTime criadoEm
+        LocalDateTime criadoEm,
+        LocalDateTime atualizadoEm
 ) {
 }

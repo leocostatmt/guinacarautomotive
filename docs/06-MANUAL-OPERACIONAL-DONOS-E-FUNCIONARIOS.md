@@ -1,120 +1,103 @@
 # 06 — Manual Operacional: Donos da GuinaCar e Funcionários
 
-> **Público deste documento:** Proprietários (`ADMIN`) e Equipe de Balcão, Estoque e Expedição (`FUNCIONARIO`)  
-> **Endereço da Loja Online:** `https://guinacarautomotive.vercel.app` *(ou seu domínio próprio `https://guinacar.com.br` após apontamento)*
+> **Público deste documento:** Proprietários (`ADMIN`) e Equipe de Balcão, Caixa, Estoque e Expedição (`FUNCIONARIO`)  
+> **Endereço do Sistema:** `https://guinacarautomotive.vercel.app` · **PDV Balcão:** `/pdv` (ou aplicativo `.exe` instalado nos caixas)
 
 ---
 
-## 1. Como Acessar o Sistema
+## 1. Acesso, Menu ERP e Permissões
 
-1. Acesse a loja online e clique em **Entrar** (menu superior direito) ou acesse diretamente `/login`.
-2. Informe seu **e-mail** e **senha**:
-   - Contas **`ADMIN` (Proprietários)** são direcionadas automaticamente para o **Dashboard (`/admin`)**.
-   - Contas **`FUNCIONARIO` (Equipe)** são direcionadas automaticamente para **Pedidos & Envios (`/admin/pedidos`)**.
-3. **Importante (Segurança):**
-   - **Nunca compartilhe a senha do Administrador** com funcionários — crie uma conta individual para cada colaborador em `/admin/funcionarios`.
-   - **Troque imediatamente a senha inicial** da conta `admin@guinacar.com.br` acessando **Minha Conta (`/minha-conta`) → Alterar Senha** antes de divulgar a loja ao público.
+1. Faça login em `/login` com sua conta individual (**nunca compartilhe a senha do Admin**).
+2. **Navegação Padrão ERP:** o menu lateral esquerdo organiza todas as telas em grupos expansíveis (**Operação & Vendas**, **Catálogo & Comercial**, **Pessoas & Acesso**, **Fiscal & Relatórios**).
+   - Use a caixa **"Buscar tela ou função..."** no topo do menu para encontrar qualquer tela em segundos (ex.: digite `xml`, `clube`, `rejeição`, `caixa`, `fornecedor`).
+   - O topo de cada tela exibe o **caminho de localização (breadcrumb)** (`Central Admin › Módulo › Subaba`) e o **relógio ao vivo de Brasília**.
 
-### Matriz de Permissões: O que cada perfil faz
+### Matriz de Permissões
 
 | Módulo / Ação | Dono (`ADMIN`) | Funcionário (`FUNCIONARIO`) |
 | :--- | :---: | :---: |
-| Dashboard Executivo e Faturamento (`/admin`) | Sim | Não |
-| Relatórios de Vendas (`/admin/relatorios`) | Sim | Não |
-| Fila de Pedidos, Despacho, Rastreio e Romaneio (`/admin/pedidos`) | Sim | Sim |
-| Cadastrar e Editar Produtos, Fotos, Estoque e Aplicações (`/admin/produtos`) | Sim | Sim |
-| Excluir Produto definitivamente | Sim | Não |
-| Criar/Gerenciar Promoções e Cupons (`/admin/promocoes`) | Sim | Não |
-| Gerenciar Clientes e Funcionários (`/admin/clientes`, `/admin/funcionarios`) | Sim | Não |
+| **PDV de Balcão (`/pdv` / `.exe`)** — Vendas, Scanner `[F3]`, Estoque `[F9]`, Orçamentos `[F7]`, Retiradas `[F10]` | Sim (desc. livre) | Sim (desc. até 5%; acima exige senha `ADMIN`) |
+| **Dashboard Executivo, Resumo & Gestão PDV, Relatórios e Planilhas `.xlsx`** | Sim | Não |
+| **Pedidos & Envios E-commerce (`/admin/pedidos`)** | Sim | Sim |
+| **Produtos (`/admin/produtos`)** — Cadastro, IA, Importação XML NF-e, Estoque | Sim | Sim *(sem exclusão)* |
+| **Fornecedores, Promoções/Clube GuinaCar, Cupons, Clientes e Funcionários** | Sim | Não |
+| **Central Fiscal (`/admin/notas-fiscais`)** — Monitor, Emissão, Pré-validação, Correção de Cadastro | Sim | Sim |
+| **Central Fiscal** — Cancelar Nota, Inutilizar Faixa, Saneamento em Lote e Lote XML `.zip` | Sim | Não |
 
 ---
 
-## 2. Manual do Dia a Dia — Equipe & Funcionários
+## 2. Rotina Oficial Diária do PDV de Balcão (`PDV 1` e `PDV 2`)
 
-### 2.1 Como Cadastrar um Produto Completo (`/admin/produtos`)
+O PDV opera com **2 terminais independentes** (`PDV 1` e `PDV 2`) e guia o operador por uma **linha do tempo visual de 5 etapas**:
 
-Clique em **"+ Novo Produto"** (ou no botão de lápis para editar um produto existente). O formulário possui **4 abas**:
-
-#### Aba 1 — Dados Gerais (e Dimensões para Frete!)
-- Preencha **Nome da Peça**, **Fabricante** (ex.: Bosch, Cofap, Moura), **Categoria**, **Preço (R\$)** e **Estoque** real disponível na prateleira.
-- **Peso e Dimensões da Embalagem (muito importante!):** informe o **Peso (kg)**, **Altura**, **Largura** e **Comprimento (cm)** da peça **já dentro da caixa de envio**. O Melhor Envio usa esses dados para calcular o frete exato — se ficar errado, a transportadora cobra diferença de cubagem na postagem.
-- Escreva uma **Descrição** clara destacando diferenciais, conteúdo da caixa (ex.: *"Jogo com 4 pastilhas"* ou *"Unidade lado direito"*) e garantia.
-
-#### Aba 2 — Fotos e Ordem de Exibição
-- Arraste as fotos do computador para a área tracejada (aceita JPG, PNG, WEBP ou GIF até 10 MB cada) — elas são enviadas automaticamente para a nuvem (**Cloudflare R2**).
-- **A foto na posição `#1` é sempre a CAPA** exibida nas vitrines e buscas.
-- Para reorganizar a sequência: arraste os cards, use as setas esquerda/direita, escolha o número da posição no seletor ou clique na estrela **"Definir como Capa"**.
-
-#### Aba 3 — Especificações Técnicas
-- Use os botões de atalho (*Posição, Lado, Material, Código OEM, Garantia, Voltagem, Peso, Aplicação*) ou digite novos pares **Rótulo + Valor**.
-- **Dica de ouro:** sempre que possível inclua o **Código OEM / Referência da peça** — clientes e mecânicos pesquisam muito pelo código original!
-
-#### Aba 4 — Aplicações de Veículos (Compatibilidade)
-- Selecione **Montadora → Modelo → Ano Inicial → Ano Final** *(deixe Ano Final vazio se servir até o modelo "Atual")*.
-- Selecione (opcionalmente) **Motorização**, **Versão** e marque os chips de **Sistemas / Observações técnicas** (ex.: *Com ABS, Câmbio Automático, Direção Elétrica*).
-- Clique em **"+ Adicionar Aplicação"**. Você pode vincular quantos carros forem compatíveis com a peça!
-- Se algum carro, motor ou versão ainda não existir na lista, clique no botão **`+ Novo`** ao lado do campo para cadastrar na hora — ficará salvo para todos os próximos produtos.
-- Ao terminar as 4 abas, clique em **"Cadastrar Produto"** (ou **"Salvar Alterações"**).
+1. **Escolha do Terminal:** ao abrir `/pdv` (ou o `.exe`), selecione em qual caixa vai trabalhar (**PDV 1** ou **PDV 2**).
+2. **Etapa 1 — Abertura do Dia Operacional:** no início do expediente, clique em **"Abrir Dia do PDV"**.
+3. **Etapa 2 — Entrada de Operador:** informe o **Fundo de Troco inicial em dinheiro** na gaveta manual e abra seu turno.
+4. **Etapa 3 — Operação de Vendas & Troca de Turno:**
+   - **Bipar para vender:** passe o leitor de código de barras ou busque por nome/SKU/código.
+   - **Consultar Peça sem lançar na venda (`[F3]`):** abra a lupa de consulta e bipe o produto para ver foto, estoque exato, localização na prateleira, preço, especificações e aplicações.
+   - **Prévia Completa:** clique no olho do item para visualizar custo, margem, fotos e aplicações em pop-up (somente leitura).
+   - **Desconto:** aplique desconto no item individual ou no total (selecionando um motivo pré-cadastrado; acima de 5% para funcionários solicita senha de um `ADMIN`).
+   - **Pagamento (`[F12]`):** Dinheiro (com cálculo de troco), PIX Dinâmico (QR Code Mercado Pago), Cartão Débito/Crédito ou **Pagamento Misto**.
+   - **Troca de Turno:** se outro operador assumir o mesmo caixa durante o dia, clique em **Trocar Operador**, informe a conferência da gaveta do turno que sai e o próximo operador assume o mesmo PDV sem encerrar o dia.
+5. **Etapa 4 — Fechamento do Turno (Saída do Operador):** ao fim do turno, conte o dinheiro da gaveta manual e informe o valor conferido (o sistema calcula automaticamente se bateu exato, sobrou ou faltou).
+6. **Etapa 5 — Redução Z do Dia:** no encerramento do expediente da loja, com todos os turnos fechados, clique em **Executar Redução Z** para selar o movimento do dia e imprimir o resumo consolidado (`RZ-...`).
 
 ---
 
-### 2.2 Rotina Diária de Pedidos e Envios (`/admin/pedidos`)
+## 3. Cadastro Inteligente de Produtos, Markup e Importação de XML NF-e (`/admin/produtos`)
 
-Siga este passo a passo todos os dias pela manhã e à tarde:
+### 3.1 Cadastro com IA + Markup sobre Custo
+1. Clique em **+ Novo Produto** (ou atalho no menu ERP).
+2. Na barra azul de **Preenchimento Inteligente**, digite o nome/código OEM da peça (ex.: *Pastilha de Freio Cobreq N-1234*) e clique em **Preencher com IA**: o sistema consulta o **Google Gemini (Free Tier)** ou o **Motor Local de Autopeças** para sugerir **NCM, CEST, CFOP, CSOSN, especificações técnicas, descrição e aplicações veiculares**.
+3. **Precificação por Markup sobre Custo:** preencha **Preço de Custo** + **Markup (%)** (ou escolha um atalho `30%`, `50%`, `60%`, `100%`) e o preço de venda é calculado limpo em 2 casas decimais (sem valores quebrados).
+4. **Trava Fiscal Automática:** o sistema valida NCM (8 dígitos), CEST (7 dígitos quando ST), CFOP, CSOSN e Origem no momento de salvar, impedindo cadastros quebrados.
 
-1. **Abra a fila de trabalho:** em `/admin/pedidos`, clique na aba **"Fila de Envios do Dia (Prontos p/ Despacho)"**. Aqui aparecem apenas pedidos com pagamento já aprovado (`CONFIRMADO` ou `EM_SEPARACAO`).
-2. **Imprima o Romaneio:** clique no botão **`Romaneio`** na linha do pedido (ou dentro de *Detalhes*). Será aberta uma folha limpa pronta para impressão com:
-   - Número do pedido, dados do cliente e endereço completo;
-   - Transportadora escolhida (ou aviso de *Retirada na Loja Física*);
-   - Tabela com caixa de check (`☐`) de cada peça e quantidade.
-3. **Separe e embale:** mude o status do pedido para **`Em Separação`**, pegue as peças no estoque conferindo o romaneio e embale bem protegido.
-4. **Postagem / Despacho:**
-   - **Envio por transportadora:** gere e imprima a etiqueta no painel do **Melhor Envio**, cole na caixa e leve ao ponto de postagem (Correios/Jadlog).
-   - **Retirada na Loja Física (Barueri/SP):** deixe separado no balcão; ao entregar ao cliente, confira documento com foto e marque o pedido como **`Entregue`**.
-5. **Registre o rastreio no sistema:** clique no botão **`Despachar`**, selecione a **Transportadora**, informe o **Código de Rastreio** oficial da etiqueta e clique em **`Confirmar Despacho`**.
-   - O status muda para **`Enviado`** e o sistema envia automaticamente um e-mail ao cliente com o código de rastreio!
-6. **Entrega concluída:** quando o webhook do Melhor Envio confirmar a entrega (ou após confirmação manual), o pedido muda para **`Entregue`**.
+### 3.2 Importação de XML NF-e de Compra (Caixas → Unidades)
+1. Acesse **Produtos → + Importar XML NF-e** e selecione o arquivo `.xml` enviado pelo fornecedor/distribuidora.
+2. O sistema lê automaticamente o fornecedor (podendo criá-lo na hora), todos os itens, NCM/CEST/EAN e custos.
+3. **Conversão de Caixa para Unidade:** quando o distribuidor fatura em embalagem fechada (`CX`, `FD`, `PCT`, ex.: *Caixa com 12 litros de óleo*), o importador detecta e ativa automaticamente o fracionamento para **venda por unidade (`UN`)**, dividindo o preço de custo por 12 e multiplicando o estoque por 12! Você também pode ajustar o fator ou alternar entre **Unidade / Embalagem** e definir **Markup global ou individual por item**.
 
 ---
 
-### 2.3 Cancelamentos, Trocas e Devoluções
-- Se um pedido precisar ser cancelado **antes do envio**, altere o status para **`Cancelado`** em `/admin/pedidos`.
-- **O que o sistema faz automaticamente ao cancelar:**
-  - Devolve todas as peças ao estoque (`produtos.stock`);
-  - Devolve o uso do cupom (se o pedido ainda não havia sido pago);
-  - Se o pagamento já estava **`APROVADO`** via Mercado Pago, solicita **estorno automático** na API do Mercado Pago e muda o pagamento para **`ESTORNADO`**;
-  - Envia e-mail de aviso ao cliente.
-- Para trocas/devoluções após a entrega (prazo legal de **7 dias corridos** — CDC), consulte as regras publicadas em `/politica-de-trocas`.
+## 4. Pedidos & Envios do E-commerce (`/admin/pedidos`)
+
+As vendas do site ficam **100% separadas** das vendas do PDV de balcão:
+1. Abra **Pedidos & Envios → Fila de Envios do Dia**.
+2. Imprima o **Romaneio de Separação**, separe as peças e altere para **Em Separação**.
+3. Poste pelo Melhor Envio/Correios (ou separe para **Retirada na Loja** — o operador do PDV também consegue dar baixa em `[F10] Retiradas`).
+4. Clique em **Despachar**, informe transportadora e código de rastreio (dispara e-mail automático ao cliente).
+5. Caso o cliente solicite devolução, analise em **Pedidos & Envios → Devoluções Solicitadas**.
 
 ---
 
-## 3. Manual Exclusivo dos Donos da GuinaCar (`ADMIN`)
+## 5. Monitoramento Fiscal em Tempo Real (`/admin/notas-fiscais`)
 
-### 3.1 Dashboard Executivo e Relatórios (`/admin` e `/admin/relatorios`)
-- Acompanhe diariamente o **card de Estoque Baixo (≤ 5 unidades)** no Dashboard para repor peças de giro rápido antes de zerarem na loja.
-- Em **Relatórios (`/admin/relatorios`)**, filtre por 7 dias, 30 dias, 90 dias ou 1 ano para ver receita, faturamento por meio de pagamento (PIX vs Cartão vs Boleto) e ranking de peças campeãs de venda.
-
-### 3.2 Promoções e Cupons (`/admin/promocoes`)
-- **Promoções de Vitrine:** selecione as peças, escolha desconto em `%` ou `R\$`, personalize o selo (ex.: `OFERTA DA SEMANA`, `BLACK FRIDAY`) e defina data/hora de início e fim. Os cards e páginas de produto exibem automaticamente preço riscado, % OFF e contador de economia — ao encerrar a data, o preço volta ao normal sozinho.
-- **Cupons de Desconto:** crie códigos como `GUINA10` ou `BEMVINDO5` com pedido mínimo, teto de desconto e limite de usos (ideal para Instagram, WhatsApp e recompra de oficinas).
-- **Atenção:** o desconto de 5% no PIX é aplicado sobre o valor já descontado pelo cupom.
-
-### 3.3 Gestão de Equipe e Clientes (`/admin/funcionarios` e `/admin/clientes`)
-- Para adicionar um funcionário: acesse `/admin/funcionarios` → **"+ Novo Funcionário"**, preencha nome, e-mail, CPF, telefone, cargo e departamento.
-- Caso um funcionário deixe a empresa, basta clicar no botão de **desativar conta** — o acesso dele ao painel é bloqueado imediatamente sem apagar histórico de pedidos.
+Consulte o guia detalhado no **[Doc 08 — Módulo Fiscal & Monitoramento SEFAZ](./08-MODULO-FISCAL-E-MONITORAMENTO-SEFAZ.md)**. Rotina recomendada:
+1. **Antes de ativar notas fiscais reais:** abra **Saúde Fiscal do Catálogo** e clique em **Corrigir Todos Automaticamente** para deixar **100%** dos produtos prontos para a SEFAZ.
+2. **Acompanhamento diário:** na aba **Monitor em Tempo Real** (atualização ao vivo a cada 5s/10s/30s), acompanhe notas autorizadas, em processamento, canceladas e o feed de eventos.
+3. **Se ocorrer alguma rejeição:** clique no card vermelho **Rejeitadas** (aba **Tratar Rejeições**), leia o diagnóstico SEFAZ automático, clique em **Corrigir Cadastro & Reemitir**, ajuste o produto ou destinatário direto na tela e clique em **Reemitir Nota Agora**.
+4. **Fechamento mensal para o Contador:** clique em **Lote XML (.zip)**, selecione o mês e envie o arquivo compactado (com todos os XMLs salvos no PostgreSQL) para a contabilidade.
 
 ---
 
-## 4. Checklist Oficial de Go-Live (Antes de Abrir para Vendas Reais)
+## 6. Exclusivo para Donos (`ADMIN`): Resumo PDV, Clube GuinaCar e Planilhas
 
-Antes de anunciar a loja nas redes sociais e receber pedidos com dinheiro real no CNPJ `24.642.205/0001-39`, confira cada item abaixo:
+- **Resumo & Gestão PDV (`/admin/pdv-auditoria`):**
+  - *Log de Vendas & Consistência:* confira diariamente as **7 verificações automáticas** de consistência (Vendas × Caixas, Conferência de Gavetas, Integridade de Cupons, Cobertura Fiscal, Turnos, Cancelamentos e Redução Z) filtrando por data e `Todos os PDVs / PDV 1 / PDV 2`.
+  - *Resumo do Dia & Relatórios:* visualize totais separados do **PDV 1** e **PDV 2**, expanda cada venda para ver itens, quantidades e descontos, e analise horários de pico e formas de pagamento.
+- **Clube GuinaCar (`/admin/promocoes`):** marque uma promoção como **Exclusiva Clube GuinaCar**, visualize a prévia do e-mail e dispare ofertas diretamente para os clientes cadastrados ativos.
+- **Relatórios & Planilhas (`/admin/relatorios`):** filtre por canal (**E-commerce**, **Balcão PDV 1/2** ou **Consolidado**) e baixe qualquer módulo em **Excel (`.xlsx`) / CSV** ou o **Backup Completo (13 abas)**.
 
-- [ ] **1. Alterar senha do Admin:** entrar em `/minha-conta` com `admin@guinacar.com.br` e definir uma senha forte exclusiva.
-- [ ] **2. Render no plano pago (`Starter` — ~US\$ 7/mês):** desligar a hibernação do plano Free para o site responder na hora 24h e os webhooks do Mercado Pago nunca expirarem.
-- [ ] **3. Mercado Pago (Produção — CNPJ):** preencher `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_PUBLIC_KEY`, `MERCADOPAGO_WEBHOOK_SECRET`, `MERCADOPAGO_NOTIFICATION_URL` e mudar `ALLOW_SIMULATED_PAYMENT_CONFIRMATION=false` no Render.
-- [ ] **4. Melhor Envio (Produção — CNPJ):** preencher `MELHORENVIO_TOKEN`, `MELHORENVIO_SANDBOX=false`, `MELHORENVIO_ORIGIN_CEP=06445060` e `MELHORENVIO_WEBHOOK_SECRET` no Render.
-- [ ] **5. E-mail Transacional (Resend):** validar o domínio `guinacar.com.br` no Resend e preencher `MAIL_HOST=smtp.resend.com`, `MAIL_PORT=587`, `MAIL_USERNAME=resend`, `MAIL_PASSWORD=re_...` no Render.
-- [ ] **6. Domínio Próprio:** registrar `guinacar.com.br` (Registro.br), apontar `guinacar.com.br` na Vercel, `api.guinacar.com.br` no Render e `cdn.guinacar.com.br` no Cloudflare R2; atualizar `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS` e `VITE_API_URL`.
-- [ ] **7. Cadastro Real das Peças:** revisar preços, estoque real, fotos reais e **peso/dimensões da caixa embalada** de todos os produtos ativos.
-- [ ] **8. Compra Teste Real (R\$ 1–10):** fazer um pedido real no PIX e outro no Cartão para validar baixa de estoque, webhook de aprovação, recebimento de e-mail, romaneio, despacho e estorno.
-- [ ] **9. Processo Fiscal (NF-e):** definir o emissor de NF-e (ex.: Bling, Tiny ou emissor do contador) para emitir a nota fiscal a cada pedido confirmado antes da postagem nos Correios/transportadora.
+---
+
+## 7. Checklist Oficial de Go-Live (Produção)
+
+- [ ] **1. Senha do Admin:** alterar senha inicial de `admin@guinacar.com.br` em `/minha-conta`.
+- [ ] **2. Render Starter (~US\$ 7/mês):** remover hibernação para PDV instantâneo e webhooks confiáveis.
+- [ ] **3. Mercado Pago Produção:** preencher `MERCADOPAGO_*` e `ALLOW_SIMULATED_PAYMENT_CONFIRMATION=false`.
+- [ ] **4. Melhor Envio Produção:** preencher `MELHORENVIO_TOKEN`, `MELHORENVIO_SANDBOX=false` e `MELHORENVIO_WEBHOOK_SECRET`.
+- [ ] **5. E-mail (Resend):** configurar DNS do domínio e `MAIL_*` no Render (ativa também o disparo do Clube GuinaCar).
+- [ ] **6. IA Gemini (Grátis):** manter `GEMINI_API_KEY` configurada no Render para cadastro inteligente de peças.
+- [ ] **7. PDV Desktop `.exe`:** instalar o executável nas máquinas de caixa (PDV 1 e PDV 2) e testar leitor USB + impressora térmica 80mm.
+- [ ] **8. Saúde Fiscal 100%:** executar auditoria em `/admin/notas-fiscais?tab=CATALOGO` (e quando decidir emitir nota real na SEFAZ-SP, configurar `FISCAL_PROVIDER=FOCUS_NFE` + `FOCUS_NFE_TOKEN` + Certificado A1 + CSC).

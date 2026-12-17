@@ -1,26 +1,27 @@
 # Documentação Oficial — GuinaCar Autopeças
 
-Bem-vindo à documentação completa do sistema **GuinaCar Automotive** (E-commerce Full-Stack de Autopeças & Central do Vendedor).
+Bem-vindo à documentação completa do ecossistema **GuinaCar Automotive** (**E-commerce Full-Stack**, **PDV de Balcão Multi-Terminal Web + `.exe`**, **Central Admin ERP** e **Monitoramento Fiscal SEFAZ-SP**).
 
 ---
 
 ## Guia Rápido por Público
 
 ### Para os Donos da GuinaCar (`ADMIN`)
-- Leia primeiro o **[01 — Visão Geral e Funcionalidades](./01-VISAO-GERAL-E-FUNCIONALIDADES.md)** para conhecer todos os recursos da loja e do painel.
-- Use o **[06 — Manual Operacional: Donos e Funcionários](./06-MANUAL-OPERACIONAL-DONOS-E-FUNCIONARIOS.md)** para gestão diária, criação de equipe/promoções/cupons e o **Checklist de Go-Live com CNPJ**.
-- Consulte os custos e limites dos servidores em nuvem no **[02 — Arquitetura, Servidores e Infraestrutura em Nuvem](./02-ARQUITETURA-INFRAESTRUTURA-E-NUVEM.md)**.
-- Planeje a expansão para lojas físicas e aplicativo no **[07 — Arquitetura Omnichannel: E-commerce, App Mobile e PDV de Balcão](./07-ARQUITETURA-OMNICHANNEL-MOBILE-E-PDV.md)**.
+- Leia o **[01 — Visão Geral e Funcionalidades](./01-VISAO-GERAL-E-FUNCIONALIDADES.md)** para conhecer todos os módulos (E-commerce, PDV 1/2, ERP, Clube GuinaCar, IA e Exportações Excel).
+- Use o **[06 — Manual Operacional: Donos e Funcionários](./06-MANUAL-OPERACIONAL-DONOS-E-FUNCIONARIOS.md)** para rotina diária de PDV (Abertura → Turnos → Redução Z), cadastro com IA, importação de XML de compra, gestão de fornecedores e Checklist de Go-Live.
+- Consulte o **[08 — Módulo Fiscal & Monitoramento SEFAZ](./08-MODULO-FISCAL-E-MONITORAMENTO-SEFAZ.md)** para acompanhar notas em tempo real, tratar rejeições, inutilizar numeração e baixar lotes `.zip` de XMLs para o contador.
+- Veja custos e planos em nuvem no **[02 — Arquitetura, Servidores e Infraestrutura em Nuvem](./02-ARQUITETURA-INFRAESTRUTURA-E-NUVEM.md)**.
 
-### Para Funcionários / Equipe de Loja e Estoque (`FUNCIONARIO`)
-- Vá direto para o **[06 — Manual Operacional: Donos e Funcionários](./06-MANUAL-OPERACIONAL-DONOS-E-FUNCIONARIOS.md)** (seção 2: *Cadastro completo de peças com fotos e aplicações veiculares* + *Rotina diária de envios, romaneio e despacho*).
+### Para Funcionários / Operadores de Caixa e Estoque (`FUNCIONARIO`)
+- Vá direto para o **[06 — Manual Operacional: Donos e Funcionários](./06-MANUAL-OPERACIONAL-DONOS-E-FUNCIONARIOS.md)** — cobre passo a passo o **PDV de Balcão (`/pdv`)**, consulta por scanner de código de barras `[F3]`, troca de turno, cadastro de peças, fila de envios e pré-validação fiscal.
 
 ### Para Desenvolvedores e Sustentadores de TI
-- **[02 — Arquitetura, Servidores e Infraestrutura em Nuvem](./02-ARQUITETURA-INFRAESTRUTURA-E-NUVEM.md)** — Vercel, Render, Neon, Cloudflare R2, Docker, CI/CD e Rollback.
-- **[03 — Banco de Dados e Modelo de Dados](./03-BANCO-DE-DADOS-E-MODELO-DE-DADOS.md)** — Diagrama ER, catálogo das 19 tabelas PostgreSQL, HikariCP, `DataSeeder` e comandos de backup/restauração.
-- **[04 — Integrações Externas e Variáveis de Ambiente](./04-INTEGRACOES-E-VARIAVEIS.md)** — Mercado Pago (SDK v2 + Webhooks), Melhor Envio (API v2 + Webhooks), Cloudflare R2 (SigV4), SMTP/Resend, ViaCEP e dicionário completo de variáveis.
-- **[05 — Guia Técnico para Desenvolvedores e Sustentadores](./05-GUIA-TECNICO-DESENVOLVEDORES.md)** — Setup local, estrutura de pastas, segurança (JWT, RBAC, Rate Limit), catálogo completo de endpoints REST e Troubleshooting.
-- **[07 — Arquitetura Omnichannel: E-commerce, App Mobile e PDV de Balcão](./07-ARQUITETURA-OMNICHANNEL-MOBILE-E-PDV.md)** — Evolução para PDV nas lojas físicas (React + Tauri), App Mobile iOS/Android (React Native + Expo), emissão fiscal (NFC-e/NF-e), multi-filial e roadmap em fases.
+- **[02 — Arquitetura, Servidores e Infraestrutura em Nuvem](./02-ARQUITETURA-INFRAESTRUTURA-E-NUVEM.md)** — Vercel, Render, Neon, Cloudflare R2, Electron `.exe`, Docker, CI/CD e Rollback.
+- **[03 — Banco de Dados e Modelo de Dados](./03-BANCO-DE-DADOS-E-MODELO-DE-DADOS.md)** — Diagrama ER, catálogo completo das tabelas PostgreSQL (E-commerce, PDV Multi-Terminal, Fornecedores, Notificações e Fiscal/XML), HikariCP, `DataSeeder` e backup/restore.
+- **[04 — Integrações Externas e Variáveis de Ambiente](./04-INTEGRACOES-E-VARIAVEIS.md)** — Mercado Pago, Melhor Envio, Cloudflare R2, Focus NFe/SEFAZ, Google Gemini IA, SMTP/Resend, ViaCEP e dicionário completo de variáveis.
+- **[05 — Guia Técnico para Desenvolvedores e Sustentadores](./05-GUIA-TECNICO-DESENVOLVEDORES.md)** — Setup local, estrutura de pastas, segurança (JWT, RBAC, Rate Limit), catálogo completo de endpoints REST, testes JUnit e Troubleshooting.
+- **[07 — Arquitetura Omnichannel: E-commerce, PDV de Balcão e App Mobile](./07-ARQUITETURA-OMNICHANNEL-MOBILE-E-PDV.md)** — Estado implementado do PDV Web + Desktop `.exe` (`pdv-desktop/`) e arquitetura do futuro App Mobile.
+- **[08 — Módulo Fiscal Antifalhas & Monitoramento SEFAZ](./08-MODULO-FISCAL-E-MONITORAMENTO-SEFAZ.md)** — Motor `FiscalValidationService`, persistência de XML no PostgreSQL, monitoramento ao vivo, diagnóstico de rejeições e suíte de testes automatizados.
 
 ---
 
@@ -28,10 +29,11 @@ Bem-vindo à documentação completa do sistema **GuinaCar Automotive** (E-comme
 
 | Componente | Endereço / Identificador |
 | :--- | :--- |
-| **Loja Online (Frontend — Vercel)** | `https://guinacarautomotive.vercel.app` |
+| **Loja Online & Central Admin (Vercel)** | `https://guinacarautomotive.vercel.app` |
+| **PDV de Balcão (Web / Electron `.exe`)** | `https://guinacarautomotive.vercel.app/pdv` |
 | **API Backend (Render — Docker)** | `https://guinacar-api.onrender.com` (`GET /api/health`) |
-| **Banco de Dados (Neon — São Paulo)** | Projeto `guinacar-prod` · Database `guinacarautomotive` |
+| **Banco de Dados (Neon — São Paulo)** | Projeto `guinacar-prod` · Database `guinacarautomotive` (Fuso `America/Sao_Paulo`) |
 | **Fotos / CDN (Cloudflare R2)** | Bucket `guinacar-produtos` · `https://pub-f0683d4068754fe1bfe3291c690d4f28.r2.dev` |
 | **Repositório (GitHub)** | `https://github.com/leocostatmt/guinacarautomotive` (branch `main`) |
 
-> **Aviso de Segurança:** nenhuma senha, token de API ou chave secreta está salva nesta documentação ou no Git. Todos os segredos são gerenciados exclusivamente nas *Environment Variables* do Render, da Vercel e no arquivo `.env` local (ignorado pelo `.gitignore`).
+> **Aviso de Segurança:** nenhuma senha, token de API, certificado digital ou chave secreta está salva nesta documentação ou no Git. Todos os segredos são gerenciados exclusivamente nas *Environment Variables* do Render, da Vercel e no arquivo `.env` local (ignorado pelo `.gitignore`).

@@ -10,6 +10,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
 import java.math.BigDecimal;
@@ -75,6 +76,18 @@ public class NotaFiscal {
     @Column(name = "mensagem_retorno", length = 500)
     private String mensagemRetorno;
 
+    @Column(name = "codigo_sefaz", length = 15)
+    private String codigoSefaz;
+
+    @Column(name = "tentativas_emissao")
+    private Integer tentativasEmissao = 1;
+
+    @Column(name = "xml_autorizado", columnDefinition = "TEXT")
+    private String xmlAutorizado;
+
+    @Column(name = "xml_cancelamento", columnDefinition = "TEXT")
+    private String xmlCancelamento;
+
     @Column(name = "motivo_cancelamento", length = 260)
     private String motivoCancelamento;
 
@@ -90,12 +103,25 @@ public class NotaFiscal {
     @Column(name = "criado_em", nullable = false, updatable = false)
     private LocalDateTime criadoEm;
 
+    @Column(name = "atualizado_em")
+    private LocalDateTime atualizadoEm;
+
     public NotaFiscal() {
     }
 
     @PrePersist
     protected void aoCriar() {
-        this.criadoEm = LocalDateTime.now();
+        LocalDateTime agora = LocalDateTime.now();
+        this.criadoEm = agora;
+        this.atualizadoEm = agora;
+        if (this.tentativasEmissao == null || this.tentativasEmissao < 1) {
+            this.tentativasEmissao = 1;
+        }
+    }
+
+    @PreUpdate
+    protected void aoAtualizar() {
+        this.atualizadoEm = LocalDateTime.now();
     }
 
     public Long getId() { return id; }
@@ -130,6 +156,14 @@ public class NotaFiscal {
     public void setAmbiente(String ambiente) { this.ambiente = ambiente; }
     public String getMensagemRetorno() { return mensagemRetorno; }
     public void setMensagemRetorno(String mensagemRetorno) { this.mensagemRetorno = mensagemRetorno; }
+    public String getCodigoSefaz() { return codigoSefaz; }
+    public void setCodigoSefaz(String codigoSefaz) { this.codigoSefaz = codigoSefaz; }
+    public Integer getTentativasEmissao() { return tentativasEmissao != null ? tentativasEmissao : 1; }
+    public void setTentativasEmissao(Integer tentativasEmissao) { this.tentativasEmissao = tentativasEmissao; }
+    public String getXmlAutorizado() { return xmlAutorizado; }
+    public void setXmlAutorizado(String xmlAutorizado) { this.xmlAutorizado = xmlAutorizado; }
+    public String getXmlCancelamento() { return xmlCancelamento; }
+    public void setXmlCancelamento(String xmlCancelamento) { this.xmlCancelamento = xmlCancelamento; }
     public String getMotivoCancelamento() { return motivoCancelamento; }
     public void setMotivoCancelamento(String motivoCancelamento) { this.motivoCancelamento = motivoCancelamento; }
     public String getEmitidaPor() { return emitidaPor; }
@@ -139,4 +173,6 @@ public class NotaFiscal {
     public LocalDateTime getCanceladaEm() { return canceladaEm; }
     public void setCanceladaEm(LocalDateTime canceladaEm) { this.canceladaEm = canceladaEm; }
     public LocalDateTime getCriadoEm() { return criadoEm; }
+    public LocalDateTime getAtualizadoEm() { return atualizadoEm; }
+    public void setAtualizadoEm(LocalDateTime atualizadoEm) { this.atualizadoEm = atualizadoEm; }
 }

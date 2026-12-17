@@ -2,118 +2,128 @@
 
 > **Motor:** PostgreSQL 17 em nuvem (**Neon — AWS São Paulo `sa-east-1`**)  
 > **Database:** `guinacarautomotive` · **Role principal:** `guinacarautomotive_owner`  
+> **Fuso Horário da Aplicação:** `America/Sao_Paulo` (horários gravados e consultados em horário oficial de Brasília)  
 > **Público deste documento:** Desenvolvedores e Sustentadores de Banco de Dados
 
 ---
 
-## 1. Visão Geral e Configuração de Conexão
+## 1. Visão Geral e Pool de Conexões (HikariCP)
 
-O banco de dados possui **19 tabelas relacionais** gerenciadas por **JPA / Hibernate**.
+O schema evoluiu de 19 para **32 tabelas relacionais** gerenciadas por **JPA / Hibernate 7**, unificando **E-commerce**, **PDV Multi-Terminal**, **Fornecedores**, **Clube GuinaCar**, **Notificações** e **Módulo Fiscal com guarda definitiva de XMLs**.
 
-### Pool de Conexões (HikariCP para Nuvem)
-Definido em [application.properties](file:///c:/Software%20Projects/guinacarautomotive/src/main/resources/application.properties) para suportar *scale-to-zero* e *connection pooling* do Neon sem quedas por conexão ociosa:
+### Pool HikariCP otimizado para Neon (`application.properties`)
 - `spring.datasource.url`: `jdbc:postgresql://ep-plain-sun-b6urw7h6-pooler.c-2.sa-east-1.aws.neon.tech/guinacarautomotive?sslmode=require&prepareThreshold=0`
-  - **`sslmode=require`:** criptografia TLS obrigatória.
-  - **`prepareThreshold=0`:** evita conflito de *prepared statements* no PgBouncer do Neon Pooler.
-- `spring.datasource.hikari.maximum-pool-size=5` (`DB_POOL_MAX`)
-- `spring.datasource.hikari.minimum-idle=1`
-- `spring.datasource.hikari.max-lifetime=240000` (4 minutos — renova antes do corte de inatividade do proxy)
-- `spring.datasource.hikari.keepalive-time=60000` (ping a cada 60 segundos)
-- `spring.datasource.hikari.connection-timeout=20000` (20 segundos — tempo suficiente para o Neon acordar do *scale-to-zero*)
+- `maximum-pool-size=5` (`DB_POOL_MAX`), `minimum-idle=1`, `max-lifetime=240000`, `keepalive-time=60000`, `connection-timeout=20000`.
+- **Regra PostgreSQL `timestamp(6)`:** todos os filtros de fim de dia no backend usam `LocalTime.of(23, 59, 59, 999_000_000)` (`23:59:59.999`) — nunca `LocalTime.MAX`, que arredonda para `00:00:00` do dia seguinte no PostgreSQL.
 
 ---
 
-## 2. Diagrama Entidade-Relacionamento (ER)
+## 2. Diagrama Entidade-Relacionamento (ER Unificado)
 
 ```mermaid
 erDiagram
     USUARIOS ||--o{ ENDERECOS : possui
     USUARIOS ||--o{ FAVORITOS : salva
     USUARIOS ||--o{ ITENS_CARRINHO : mantem
+    USUARIOS ||--o{ NOTIFICACOES : recebe
     USUARIOS ||--o{ PEDIDOS : realiza
+    USUARIOS ||--o{ CAIXAS_SESSOES : opera
 
-    PEDIDOS ||--|{ ITENS_PEDIDO : contem
-
+    FORNECEDORES ||--o{ PRODUTOS : fornece
     CATEGORIAS ||--o{ PRODUTOS : classifica
     PRODUTOS ||--o{ PRODUTO_IMAGENS : galeria
     PRODUTOS ||--o{ PRODUTO_SPECS : especificacoes
     PRODUTOS ||--o{ COMPATIBILIDADES : aplica_em
-
     MONTADORAS ||--o{ MODELOS_VEICULO : fabrica
     MODELOS_VEICULO ||--o{ COMPATIBILIDADES : recebe
-
     PROMOCOES }o--o{ PRODUTOS : promocao_produtos
+
+    CAIXAS_SESSOES ||--o{ CAIXAS_MOVIMENTACOES : registra
+    CAIXAS_SESSOES ||--o{ PEDIDOS : vincula_vendas_pdv
+    ORCAMENTOS_PDV ||--|{ ITENS_ORCAMENTO_PDV : contem
+
+    PEDIDOS ||--|{ ITENS_PEDIDO : contem
+    PEDIDOS ||--o{ PEDIDO_EVENTOS : historico
+    PEDIDOS ||--o{ NOTAS_FISCAIS : gera
+    NOTAS_FISCAIS ||--o{ NOTAS_FISCAIS_EVENTOS : auditoria_sefaz
 ```
 
 ---
 
-## 3. Catálogo Completo das 19 Tabelas
+## 3. Catálogo Completo das 32 Tabelas
 
-### 3.1 Contas, Perfis e Relacionamento com o Cliente
+### 3.1 Contas, Perfis, Engajamento e Relacionamento
 | Tabela | Entidade Java | Finalidade e Colunas Principais |
 | :--- | :--- | :--- |
-| **`usuarios`** | `Usuario` | Contas de clientes, funcionários e administradores: `id`, `nome`, `email` (unique), `senha` (BCrypt), `cpf` (unique, 11 dígitos), `telefone`, `role` (`USER` / `FUNCIONARIO` / `ADMIN`), `cargo`, `departamento`, `ativo`, `token_recuperacao_senha`, `token_recuperacao_expiracao`, `criado_em`, `atualizado_em`. |
+| **`usuarios`** | `Usuario` | Contas (`USER`, `FUNCIONARIO`, `ADMIN`): `id`, `nome`, `email` (unique), `senha` (BCrypt), `cpf` (unique), `telefone`, `role`, `cargo`, `departamento`, `ativo`, `token_recuperacao_senha`, `token_recuperacao_expiracao`, `criado_em`, `atualizado_em`. |
 | **`enderecos`** | `Endereco` | Endereços salvos por usuário (`usuario_id` FK): `apelido`, `destinatario`, `cep`, `logradouro`, `numero`, `complemento`, `bairro`, `cidade`, `estado`, `principal`. |
-| **`favoritos`** | `Favorito` | Lista de desejos (`usuario_id` + `produto_slug`, unique composta). |
-| **`itens_carrinho`** | `ItemCarrinho` | Carrinho persistente sincronizado na nuvem (`usuario_id` + `produto_slug`, `nome`, `preco`, `imagem`, `quantidade`). |
-| **`mensagens_contato`** | `MensagemContato` | Mensagens enviadas pela página `/contato`: `nome`, `email`, `mensagem`, `respondida`, `criado_em`. |
-| **`inscritos_newsletter`** | `InscritoNewsletter` | E-mails inscritos no rodapé: `email` (unique), `ativo`, `criado_em`. |
+| **`favoritos`** | `Favorito` | Lista de desejos (`usuario_id` + `produto_slug`). |
+| **`itens_carrinho`** | `ItemCarrinho` | Carrinho persistente sincronizado na nuvem (`usuario_id` + `produto_slug`, `quantidade`). |
+| **`notificacoes`** | `Notificacao` | Central de notificações do usuário (status de pedido, promoções, alertas): `usuario_id`, `tipo`, `titulo`, `mensagem`, `link`, `lida`, `criado_em`. |
+| **`historico_visualizacoes`** | `HistoricoVisualizacao` | Histórico de peças visitadas por usuário para recomendações. |
+| **`historico_buscas`** | `HistoricoBusca` | Termos e veículos buscados por usuário. |
+| **`mensagens_contato`** | `MensagemContato` | Mensagens enviadas pela página `/contato`. |
+| **`inscritos_newsletter`** | `InscritoNewsletter` | E-mails inscritos no rodapé. |
 
-### 3.2 Catálogo Automotivo e Compatibilidade Veicular
+### 3.2 Catálogo Automotivo, Fornecedores e Compatibilidade Veicular
 | Tabela | Entidade Java | Finalidade e Colunas Principais |
 | :--- | :--- | :--- |
-| **`categorias`** | `Categoria` | Categorias de peças (`motor`, `freios`, `suspensao`, etc.): `id`, `slug` (unique), `name`, `icon`. |
-| **`produtos`** | `Produto` | Peças à venda: `id`, `slug` (unique), `name`, `manufacturer`, `description`, `price`, `stock`, `peso_kg` (padrão `1.000`), `altura_cm` (`15`), `largura_cm` (`20`), `comprimento_cm` (`25`), `active`, `image` (capa), `categoria_id` (FK), **`version`** (`@Version` para bloqueio otimista de estoque), `criado_em`, `atualizado_em`. |
-| **`produto_imagens`** | `@ElementCollection` em `Produto` | Galeria ordenada de fotos (`produto_id` FK, `posicao` via `@OrderColumn`, `url`). A posição `0` é sempre a foto de capa. |
-| **`produto_specs`** | `ProdutoSpec` (`@Embeddable`) | Especificações técnicas ordenadas (`produto_id`, `posicao`, `spec_label`, `spec_value`). |
-| **`montadoras`** | `Montadora` | Montadoras automotivas (24 pré-cadastradas: Chevrolet, Volkswagen, Fiat, Porsche, BYD, etc.): `id`, `slug` (unique), `name` (unique). |
-| **`modelos_veiculo`** | `ModeloVeiculo` | Modelos por montadora (236+ pré-cadastrados): `id`, `montadora_id` (FK), `nome` (unique por montadora). |
-| **`opcoes_veiculo`** | `OpcaoVeiculo` | Catálogo padronizado de opções para o seletor de aplicações (107+ pré-cadastradas): `tipo` (`MOTORIZACAO` / `VERSAO` / `SISTEMA`) e `valor`. |
-| **`compatibilidades`** | `Compatibilidade` | Ficha de aplicação de cada peça: `produto_id` (FK), `modelo_id` (FK), `ano_inicio`, `ano_fim` (nulo = "Atual"), `motorizacao`, `versao`, `observacoes_tecnicas`. |
+| **`fornecedores`** | `Fornecedor` | Cadastro de distribuidoras e fabricantes: `razao_social`, `nome_fantasia`, `cnpj`, `inscricao_estadual`, `contato_nome`, `telefone`, `whatsapp`, `email`, `site`, `cidade`, `estado`, `endereco`, `prazo_entrega_dias`, `condicao_pagamento`, `observacoes`, `ativo`. |
+| **`categorias`** | `Categoria` | Categorias de peças (`motor`, `freios`, `suspensao`, `lubrificantes`, etc.). |
+| **`produtos`** | `Produto` | Peças à venda: `id`, `slug` (unique), `name`, `manufacturer`, `sku` (unique), `codigo_barras`, **`ncm`**, **`cest`**, **`cfop`**, **`csosn`**, **`origem`**, **`unidade_comercial`**, **`preco_custo`**, **`localizacao_estoque`**, `price`, `stock`, `peso_kg`, `altura_cm`, `largura_cm`, `comprimento_cm`, `active`, `image`, `categoria_id` (FK), `fornecedor_id` (FK), **`version`** (`@Version` otimista). |
+| **`produto_imagens`** | `@ElementCollection` | Galeria ordenada de fotos (`produto_id`, `posicao`, `url` — posição `0` = capa). |
+| **`produto_specs`** | `ProdutoSpec` | Especificações técnicas ordenadas (`produto_id`, `posicao`, `spec_label`, `spec_value`). |
+| **`montadoras`** | `Montadora` | 24 montadoras automotivas pré-cadastradas. |
+| **`modelos_veiculo`** | `ModeloVeiculo` | 236+ modelos vinculados às montadoras. |
+| **`opcoes_veiculo`** | `OpcaoVeiculo` | 107+ opções padronizadas de `MOTORIZACAO`, `VERSAO` e `SISTEMA`. |
+| **`compatibilidades`** | `Compatibilidade` | Ficha de aplicação veicular de cada peça (`produto_id`, `modelo_id`, `ano_inicio`, `ano_fim`, `motorizacao`, `versao`, `observacoes_tecnicas`). |
 
-### 3.3 Promoções, Cupons e Pedidos
+### 3.3 Promoções, Clube GuinaCar, Cupons e Pedidos
 | Tabela | Entidade Java | Finalidade e Colunas Principais |
 | :--- | :--- | :--- |
-| **`promocoes`** | `Promocao` | Campanhas promocionais de vitrine: `nome`, `badge`, `tipo_desconto` (`PERCENTUAL` / `VALOR_FIXO`), `valor_desconto`, `data_inicio`, `data_fim`, `ativa`. |
-| **`promocao_produtos`** | `@ManyToMany` em `Promocao` | Tabela associativa vinculando `promocao_id` aos `produto_id` participantes. |
-| **`cupons`** | `Cupom` | Cupons aplicáveis no carrinho/checkout: `codigo` (unique), `descricao`, `tipo_desconto`, `valor_desconto`, `valor_minimo_pedido`, `desconto_maximo`, `limite_uso`, `usos_atuais`, `data_inicio`, `data_fim`, `ativo`. |
-| **`pedidos`** | `Pedido` | Cabeçalho completo do pedido: `usuario_id` (FK), `status`, `subtotal`, `frete`, `desconto`, `cupom_codigo`, `desconto_cupom`, `total`, endereço completo, `tipo_entrega`, `prazo_entrega`, `transportadora`, `servico_frete_id`, `melhor_envio_order_id`, `codigo_rastreio`, `enviado_em`, `entregue_em`, `forma_pagamento`, `status_pagamento`, `gateway_pagamento` (`SIMULADO` / `MERCADO_PAGO`), `gateway_payment_id`, `parcelas`, `ultimos_digitos_cartao`, `bandeira_cartao`, `codigo_transacao`, `codigo_pix`, `pix_qr_code_base64` (`TEXT`), `linha_digitavel_boleto`, `boleto_url`, `pagamento_expira_em`, `pago_em`, `criado_em`. |
-| **`itens_pedido`** | `ItemPedido` | Snapshot imutável dos itens comprados (preserva nome e preço histórico mesmo se o anúncio mudar depois): `pedido_id` (FK), `produto_slug`, `nome`, `imagem`, `quantidade`, `preco_unitario`. |
+| **`promocoes`** | `Promocao` | Campanhas promocionais: `nome`, `badge`, `tipo_desconto`, `valor_desconto`, `data_inicio`, `data_fim`, `ativa`, **`exclusiva_clube`**, **`mensagem_email`**, **`email_enviado_em`**, **`emails_enviados_qtd`**. |
+| **`promocao_produtos`** | `@ManyToMany` | Associação entre `promocao_id` e `produto_id`. |
+| **`cupons`** | `Cupom` | Cupons de desconto (`codigo`, `tipo_desconto`, `valor_desconto`, `valor_minimo_pedido`, `desconto_maximo`, `limite_uso`, `usos_atuais`, `exclusivo_clube`, `ativo`). |
+| **`pedidos`** | `Pedido` | Cabeçalho unificado de vendas **E-commerce (`ONLINE`)** e **Balcão (`BALCAO`)**: `usuario_id`, `vendedor_id`, `sessao_caixa_id`, `canal_venda`, `numero_cupom_fiscal`, `cliente_nome_avulso`, `cpf_nota`, `status`, `subtotal`, `frete`, `desconto`, `cupom_codigo`, `desconto_cupom`, `total`, `valor_recebido`, `troco`, `detalhes_pagamento_pdv`, `observacao_pdv`, endereço de entrega, rastreio Melhor Envio, dados Mercado Pago, motivo de cancelamento/devolução. |
+| **`itens_pedido`** | `ItemPedido` | Snapshot imutável dos itens vendidos: `pedido_id`, `produto_slug`, `nome`, `imagem`, `quantidade`, `preco_unitario`, **`desconto_item`**. |
+| **`pedido_eventos`** | `PedidoEvento` | Timeline de eventos do pedido (criação, aprovação, separação, envio, entrega, devolução, cancelamento). |
+
+### 3.4 Operação PDV Multi-Terminal (`PDV-01` / `PDV-02`)
+| Tabela | Entidade Java | Finalidade e Colunas Principais |
+| :--- | :--- | :--- |
+| **`caixas_sessoes`** | `CaixaSessao` | Turnos de operadores por terminal: `terminal_codigo` (`PDV-01` / `PDV-02`), `operador_id`, `fechado_por_id`, `status` (`ABERTO`/`FECHADO`), `motivo_fechamento` (`ENCERRAMENTO`/`TROCA_TURNO`), `saldo_inicial`, `total_vendido_bruto`, `total_vendas_dinheiro`, `total_vendas_pix`, `total_vendas_debito`, `total_vendas_credito`, `total_sangrias`, `total_suprimentos`, `saldo_esperado_dinheiro`, `saldo_informado_fechamento`, `diferenca_fechamento`, `aberto_em`, `fechado_em`. |
+| **`caixas_movimentacoes`** | `CaixaMovimentacao` | Sangrias e suprimentos vinculados à `sessao_caixa_id` com motivo e autorizador. |
+| **`pdv_dias_operacionais`** | `PdvDiaOperacional` | Controle da rotina oficial diária por `(data_operacional, terminal_codigo)`: `status` (`ABERTO`/`REDUZIDO`), `aberto_por_id`, `reduzido_por_id`, `codigo_reducao` (`RZ-...`), totalizadores consolidados da Redução Z. |
+| **`pdv_audit_logs`** | `PdvAuditLog` | Auditoria imutável de todas as ações do PDV (`terminal_codigo`, `sessao_caixa_id`, `pedido_id`, `operador_nome`, `acao`, `valor`, `detalhes`, `criado_em`). |
+| **`orcamentos_pdv`** | `OrcamentoPdv` | Pré-vendas / orçamentos gerados no balcão com validade, cliente, desconto e status (`ABERTO`/`CONVERTIDO`/`CANCELADO`). |
+| **`itens_orcamento_pdv`** | `ItemOrcamentoPdv` | Itens vinculados ao orçamento (`orcamento_id`, `produto_id`, `quantidade`, `preco_unitario`, `desconto_item`). |
+
+### 3.5 Módulo Fiscal & Guarda Definitiva de XMLs
+| Tabela | Entidade Java | Finalidade e Colunas Principais |
+| :--- | :--- | :--- |
+| **`notas_fiscais`** | `NotaFiscal` | Documentos fiscais emitidos (`NFCE` 65 / `NFE` 55): `pedido_id`, `modelo`, `status` (`AUTORIZADA`/`PROCESSANDO`/`REJEITADA`/`CANCELADA`), `referencia` (unique), `numero`, `serie`, `chave_acesso` (44 dígitos), `protocolo`, `codigo_sefaz` (`cStat`), `tentativas_emissao`, `ambiente`, `valor_total`, `valor_tributos_aprox`, **`xml_autorizado` (`TEXT`)**, **`xml_cancelamento` (`TEXT`)**, `mensagem_retorno`, `motivo_cancelamento`, `emitida_por`, `emitida_em`, `cancelada_em`, `criado_em`, `atualizado_em`. |
+| **`notas_fiscais_eventos`** | `NotaFiscalEvento` | Timeline imutável de eventos fiscais em tempo real (`nota_fiscal_id`, `pedido_id`, `modelo`, `tipo_evento`, `codigo_sefaz`, `mensagem`, `operador_nome`, `criado_em`). |
+| **`notas_fiscais_inutilizacoes`** | `NotaFiscalInutilizacao` | Registro oficial de faixas numéricas inutilizadas junto à SEFAZ (`modelo`, `serie`, `ano`, `numero_inicial`, `numero_final`, `justificativa`, `status`, `protocolo`, `codigo_sefaz`, **`xml_inutilizacao` (`TEXT`)**, `operador_nome`, `criado_em`). |
 
 ---
 
-## 4. Enums e Regras de Integridade
+## 4. Proteções de Integridade & `DataSeeder`
 
-- **`Role`:** `USER`, `FUNCIONARIO`, `ADMIN`
-- **`StatusPedido`:** `AGUARDANDO_PAGAMENTO`, `CONFIRMADO`, `EM_SEPARACAO`, `ENVIADO`, `ENTREGUE`, `CANCELADO`
-- **`StatusPagamento`:** `PENDENTE`, `APROVADO`, `RECUSADO`, `ESTORNADO`
-- **`FormaPagamento`:** `PIX`, `CARTAO_CREDITO`, `BOLETO`
-- **`TipoEntrega`:** `PADRAO`, `EXPRESSA`, `RETIRADA`
-- **`TipoDesconto`:** `PERCENTUAL`, `VALOR_FIXO`
-
-### Mecanismos de Proteção de Dados
-1. **Concorrência de Estoque (`@Version`):** em `Produto`, compras simultâneas do último item em estoque disparam `OptimisticLockException` → `GlobalExceptionHandler` devolve HTTP `409 Conflict` com mensagem amigável, impedindo venda com estoque negativo.
-2. **Seed Idempotente ([DataSeeder.java](file:///c:/Software%20Projects/guinacarautomotive/src/main/java/guinacar/guinacarautomotive/config/DataSeeder.java)):** ao iniciar o backend:
-   - Sincroniza `CHECK` constraints de enums (`usuarios_role_check`, `pedidos_status_check`).
-   - Popula categorias, 24 montadoras, 236+ modelos e 107 opções de aplicação **sem duplicar registros existentes**.
-   - Cria a conta `ADMIN` inicial (`ADMIN_INITIAL_EMAIL` / `ADMIN_INITIAL_PASSWORD`) **apenas se ainda não existir nenhum `ADMIN` no banco**.
+- **Bloqueio Otimista (`@Version`):** impede estoque negativo mesmo com compras simultâneas no Site, PDV 1 e PDV 2.
+- **Seed Idempotente ([DataSeeder.java](file:///c:/Software%20Projects/guinacarautomotive/src/main/java/guinacar/guinacarautomotive/config/DataSeeder.java)):** atualiza constraints de enums, garante retrocompatibilidade de colunas multi-terminal (`PDV-01`), cria conta `ADMIN` inicial e o cliente técnico `consumidor.final@guinacar.com.br` sem duplicar dados.
 
 ---
 
 ## 5. Backup Manual e Restauração (Runbook DBA)
 
-> **Dica:** para `pg_dump` e `psql`, utilize sempre o **host direto** do Neon (sem o sufixo `-pooler`).
+> Utilize sempre o **host direto** do Neon (sem `-pooler`) para `pg_dump` e `psql`.
 
-### Gerar backup completo (dump SQL)
 ```powershell
+# Backup completo (inclui todos os XMLs fiscais armazenados nas tabelas)
 $env:PGPASSWORD = "SUA_SENHA_NEON"
 $env:PGSSLMODE = "require"
 pg_dump -h ep-plain-sun-b6urw7h6.c-2.sa-east-1.aws.neon.tech -U guinacarautomotive_owner -d guinacarautomotive --no-owner --no-privileges -f "backup_guinacar_$(Get-Date -Format yyyyMMdd_HHmm).sql"
-```
 
-### Restaurar backup em um banco/branch de teste ou produção
-```powershell
-$env:PGPASSWORD = "SUA_SENHA_NEON"
-$env:PGSSLMODE = "require"
+# Restauração
 psql -h ep-plain-sun-b6urw7h6.c-2.sa-east-1.aws.neon.tech -U guinacarautomotive_owner -d guinacarautomotive -v ON_ERROR_STOP=1 -f "backup_guinacar.sql"
 ```

@@ -1,110 +1,87 @@
 # 01 — Visão Geral e Funcionalidades do Sistema
 
-> **Sistema:** GuinaCar Autopeças — E-commerce Completo & Painel de Gestão  
+> **Sistema:** GuinaCar Autopeças — Plataforma Omnichannel (E-commerce, PDV de Balcão Multi-Terminal, Central Admin ERP & Fiscal)  
 > **Razão Social / CNPJ:** GuinaCar Autopeças · `24.642.205/0001-39`  
 > **Endereço Físico:** Rua Iguape, 7 — Jardim Maria Helena, Barueri/SP (CEP `06417-010`)  
+> **Fuso Horário Oficial:** Horário de Brasília (`America/Sao_Paulo`) com relógio em tempo real em todo o sistema  
 > **Público deste documento:** Donos da GuinaCar, Funcionários e Desenvolvedores
 
 ---
 
 ## 1. O que é o sistema GuinaCar Automotive
 
-O **GuinaCar Automotive** é uma plataforma completa de **e-commerce de autopeças** construída sob medida (Full-Stack), composta por:
+O **GuinaCar Automotive** é uma plataforma unificada (**núcleo único em nuvem**) composta por **4 pilares totalmente integrados**:
 
-1. **Loja Virtual (Vitrine & Checkout):** onde clientes finais e oficinas pesquisam peças (inclusive filtrando pelo carro exato: *Montadora → Modelo → Ano*), calculam frete por CEP, aplicam cupons, finalizam compras via **PIX, Cartão de Crédito ou Boleto** e acompanham o rastreamento em tempo real.
-2. **Área do Cliente:** gestão de dados pessoais, múltiplos endereços salvos automaticamente, lista de favoritos sincronizada na nuvem, carrinho persistente entre dispositivos e histórico completo de pedidos com linha do tempo de entrega.
-3. **Central do Vendedor / Painel Administrativo (`/admin`):** área restrita com controle de permissões por perfil (**Proprietário `ADMIN`** e **Funcionário `FUNCIONARIO`**) para cadastro de peças, controle de estoque, campanhas promocionais, cupons, expedição diária, impressão de romaneio, gestão de clientes/funcionários e relatórios financeiros.
+1. **Loja Virtual (`/`, `/catalogo`, `/checkout`):** vitrine automotiva onde clientes e oficinas pesquisam peças pelo veículo (*Montadora → Modelo → Ano*), calculam frete pelo Melhor Envio, aproveitam promoções/Clube GuinaCar/cupons, pagam via **PIX, Cartão de Crédito ou Boleto** e acompanham entregas e devoluções.
+2. **PDV de Balcão Multi-Terminal (`/pdv` e executável `.exe` Windows em `pdv-desktop/`):** frente de caixa profissional para a loja física com separação independente de **PDV 1** e **PDV 2**, fluxo guiado em 5 etapas (Abertura do Dia → Entrada de Operador → Vendas/Troca de Turno → Fechamento → Redução Z), leitor de código de barras (vendas e consulta rápida `[F3]`), prévia de produto, desconto por item/global, PIX dinâmico, orçamentos, estoque e impressão térmica 80mm.
+3. **Central Admin ERP (`/admin/**`):** painel gerencial com **menu lateral expansível padrão ERP**, busca rápida de telas e breadcrumb de localização — cobrindo Dashboard, Resumo & Consistência PDV, Pedidos & Envios (separados do balcão), Produtos (com IA Gemini + Importação XML NF-e), Fornecedores, Promoções & Clube GuinaCar, Clientes, Funcionários, Notas Fiscais e Relatórios com exportação Excel/CSV (`.xlsx` · 13 abas).
+4. **Central Fiscal Antifalhas & Monitoramento em Tempo Real (`/admin/notas-fiscais`):** motor preventivo de validação tributária (`NCM`, `CEST`, `CFOP`, `CSOSN`, `Origem`), monitoramento ao vivo de autorizações/rejeições/cancelamentos/inutilizações, tratamento de rejeições com correção inline + reemissão e guarda definitiva de XMLs no PostgreSQL com exportação `.zip` para a contabilidade.
 
 ---
 
 ## 2. Perfis de Acesso (RBAC)
 
-O sistema possui **3 perfis de usuário** controlados tanto no backend (Spring Security + JWT) quanto no frontend (`PrivateRoute` e `AdminRoute`):
+O sistema possui **3 perfis** aplicados no backend (Spring Security + JWT) e no frontend (`PrivateRoute` / `AdminRoute`):
 
 | Perfil (`Role`) | Quem usa | O que pode acessar |
 | :--- | :--- | :--- |
-| **`USER`** | Clientes e oficinas | Vitrine, catálogo, carrinho, checkout, Minha Conta, Meus Pedidos, Meus Favoritos, recuperação de senha. |
-| **`FUNCIONARIO`** | Equipe de balcão, estoque e expedição | Tudo do cliente + `/admin/pedidos` (fila de envios, despacho, rastreio, romaneio) e `/admin/produtos` (cadastro/edição de peças, fotos, especificações, aplicações e ajuste de estoque). **Não pode** excluir produtos, mexer em promoções/cupons, ver faturamento/relatórios ou gerenciar usuários. |
-| **`ADMIN`** | Donos / Diretoria | **Acesso irrestrito:** Dashboard executivo, Relatórios de vendas, Promoções, Cupons, Gestão de Clientes e Funcionários, além de toda a operação de Pedidos e Produtos (incluindo exclusão). |
+| **`USER`** | Clientes e oficinas | Vitrine, catálogo veicular, carrinho, checkout, Minha Conta, Meus Pedidos (com solicitação de devolução), Favoritos, Notificações e Clube GuinaCar. |
+| **`FUNCIONARIO`** | Operadores de caixa, balcão e estoque | Tudo do cliente + **PDV de Balcão (`/pdv`)** (desconto até 5%; acima exige senha de gerente `ADMIN`), **Pedidos & Envios (`/admin/pedidos`)**, **Produtos (`/admin/produtos` — exceto exclusão)** e **Monitoramento Fiscal (`/admin/notas-fiscais` — emissão, pré-validação, consulta e correção de pendências; sem cancelamento/inutilização)**. |
+| **`ADMIN`** | Donos / Diretoria | **Acesso irrestrito:** Dashboard executivo, Resumo & Gestão PDV (Consistência, Relatório de Operadores, Caixas e Auditoria), Fornecedores, Promoções/Clube GuinaCar/Cupons, Clientes, Funcionários, Cancelamento/Inutilização/Lote XML `.zip`, Relatórios & Exportação de Planilhas `.xlsx` e exclusão de registros. |
 
 ---
 
-## 3. Funcionalidades da Loja Virtual (Clientes)
+## 3. Funcionalidades da Loja Virtual (E-commerce)
 
-### 3.1 Experiência de Vitrine e Descoberta
-- **Home Page animada por rolagem (Scroll-Driven):** hero interativo com destaques da marca, categorias automotivas, vitrine de ofertas ativas, contadores animados e identidade visual automotiva escura (`#0b0b0c` / `#e0122a`).
-- **Busca Inteligente por Veículo (`/catalogo`):** filtro dinâmico conectado ao banco de dados com **24 montadoras** e **236+ modelos** brasileiros, cruzando **Montadora → Modelo → Ano** com a ficha técnica de compatibilidade de cada peça, além de busca textual (nome, fabricante, descrição, modelo), filtro por categoria e ordenação por preço.
-- **Página do Produto (`/produto/:slug`):**
-  - Galeria multi-fotos ordenada (foto 1 como capa) com miniaturas interativas.
-  - Exibição automática de **promoções ativas** (selo da campanha, preço "de / por", % OFF, valor economizado e data de término).
-  - Controle visual de estoque: *"Em estoque · Envio imediato"*, alerta *"Restam apenas X unidades"* (quando estoque ≤ 5) e bloqueio visual **"Produto esgotado"** quando estoque = 0 (com limite real no seletor de quantidade).
-  - Tabela de especificações técnicas e cartões ricos de **Aplicações / Compatibilidade Veicular** (Montadora, Modelo, Faixa de Anos, Motorização, Versão e Observações/Sistemas como ABS, câmbio, direção).
-  - **Simulador de Frete e Prazo por CEP** em tempo real (Melhor Envio + Retirada na Loja).
+### 3.1 Vitrine, Catálogo Veicular e Descoberta
+- **Home Page animada (Scroll-Driven):** banners promocionais, categorias automotivas, destaques com promoções vigentes e identidade visual escura (`#0b0b0c` / `#e0122a`).
+- **Busca Inteligente por Veículo (`/catalogo`):** cruza **24 montadoras** e **236+ modelos** brasileiros (*Montadora → Modelo → Ano*), além de busca textual (nome, fabricante, SKU, código de barras, descrição), filtro por categoria e ordenação por preço.
+- **Página do Produto (`/produto/:slug`):** galeria multi-fotos (R2), promoções ativas (incluindo selos exclusivos **Clube GuinaCar**), alerta de estoque baixo (≤ 5) / esgotado, especificações técnicas, aplicações veiculares ricas e simulador de frete por CEP.
 
-### 3.2 Conta, Carrinho e Favoritos
-- **Cadastro e Login (`/cadastro`, `/login`):**
-  - Validação real de **CPF pelos dígitos verificadores** (frontend e backend), máscara automática de CPF e telefone, política de senha forte (mínimo 8 caracteres com maiúscula, minúscula e número) e aceite obrigatório de Termos de Uso e LGPD.
-  - Autenticação stateless via **JWT (Bearer Token)** com validade configurável (padrão 24h) e senhas protegidas com **BCrypt**.
-- **Recuperação de Senha (`/recuperar-senha` e `/redefinir-senha`):** geração de token temporário (30 minutos), envio por e-mail sem vazar se o e-mail existe na base e tela de redefinição segura.
-- **Carrinho Persistente (`/carrinho`):**
-  - Visitante salva em `localStorage`; ao fazer login, o carrinho local é mesclado automaticamente com o carrinho salvo no PostgreSQL (`/api/carrinho`).
-  - Preços e promoções sincronizados com o servidor, validação de **cupom de desconto** em tempo real e **simulador de frete por CEP**.
-- **Favoritos (`/meus-favoritos`):** salvos no banco vinculados à conta do cliente.
-- **Minha Conta (`/minha-conta`):** edição de perfil, alteração de senha e gestão de múltiplos endereços (o endereço usado na compra é salvo automaticamente na conta).
-
-### 3.3 Checkout, Pagamento e Pós-Venda
-- **Checkout em 4 Etapas (`/checkout`):**
-  1. **Entrega:** escolha de endereço salvo ou novo (com preenchimento automático via **ViaCEP**), cotação dinâmica de transportadoras (Correios PAC/SEDEX, Jadlog, etc.) ou **Retirada na Loja Física (Barueri/SP — grátis, pronto em até 2h úteis)**. Regra comercial: **frete padrão grátis acima de R\$ 300,00**.
-  2. **Pagamento:** **PIX** (5% de desconto automático sobre o valor pós-cupom, QR Code real + Copia e Cola + expiração em 30 min), **Cartão de Crédito** (até 12x sem juros com tokenização segura direto no navegador via SDK v2 do Mercado Pago — PCI-DSS) ou **Boleto Bancário Registrado** (linha digitável + PDF, vencimento em 3 dias úteis).
-  3. **Revisão:** conferência completa de entrega, pagamento, cupom e totais — **todos os valores (preço, promoção, cupom, desconto PIX e frete) são recalculados exclusivamente no servidor** antes da cobrança.
-  4. **Confirmação:** exibe QR Code PIX real / link do boleto, com **polling automático a cada 5 segundos** para aprovar a tela em tempo real assim que o webhook do Mercado Pago confirmar o pagamento.
-- **Meus Pedidos (`/meus-pedidos`):** linha do tempo visual de 5 etapas (*Pedido Realizado → Pagamento Aprovado → Em Separação → Enviado → Entregue*), caixa de rastreamento com transportadora + botão de copiar código, e cancelamento pelo cliente antes do envio (com estorno automático de estoque, cupom e pagamento).
-- **Automação de Expiração:** job agendado a cada 5 minutos cancela pedidos PIX/Boleto expirados e devolve o estoque e o uso do cupom automaticamente.
-
-### 3.4 Atendimento e Páginas Legais (CDC + LGPD)
-- **Central de Ajuda e Contato (`/contato`):** links diretos de WhatsApp, e-mail, rotas de mapa (Waze, Google Maps, Apple Maps), FAQ interativo e formulário de contato persistido no PostgreSQL (`mensagens_contato`) com notificação por e-mail.
-- **Newsletter no Rodapé:** salva inscritos no PostgreSQL (`inscritos_newsletter`) sem duplicidade.
-- **Páginas Legais e Institucionais:**
-  - `/politica-de-trocas` — Política de Trocas, Devoluções e Garantia (CDC 7 dias + garantia legal/fabricante)
-  - `/politica-de-privacidade` — Política de Privacidade (LGPD — Lei nº 13.709/2018)
-  - `/termos-de-uso` — Termos de Uso e Condições de Compra
-  - `/sobre` — Sobre a GuinaCar Autopeças
+### 3.2 Conta, Carrinho, Checkout e Pós-Venda
+- **Autenticação & Segurança:** validação real de CPF (2 dígitos verificadores), senha forte (mín. 8 chars), JWT stateless (24h), BCrypt, recuperação de senha por e-mail e sininho de notificações em tempo real.
+- **Carrinho & Checkout em 4 Etapas (`/checkout`):**
+  1. **Entrega:** ViaCEP automático, cotação dinâmica **Melhor Envio** (baseada em peso/dimensões reais da embalagem), frete grátis acima de R\$ 300,00 ou **Retirada na Loja Física (Barueri/SP — grátis)**.
+  2. **Pagamento:** **PIX** (5% de desconto, QR Code real + polling a cada 5s), **Cartão de Crédito** (até 12x, tokenização SDK v2 PCI-DSS) ou **Boleto Bancário**.
+  3. **Recálculo Exclusivo no Servidor:** preço, promoção, cupom, desconto PIX e frete são sempre recalculados no backend com reserva otimista (`@Version`).
+  4. **Pós-Venda (`/meus-pedidos`):** timeline de 5 etapas, rastreio, cancelamento antes do envio (estorno automático) e **solicitação de troca/devolução** analisada pelo Admin.
+- **Páginas Legais (CDC + LGPD):** `/politica-de-trocas`, `/politica-de-privacidade`, `/termos-de-uso`, `/sobre` e `/contato`.
 
 ---
 
-## 4. Fluxo Completo de Venda e Entrega
+## 4. Funcionalidades do PDV de Balcão (`/pdv` e `.exe` Desktop)
 
-```mermaid
-flowchart LR
-    A["Cliente pesquisa peça<br/>(Catálogo / Veículo)"] --> B["Adiciona ao Carrinho<br/>(Estoque verificado)"]
-    B --> C["Checkout<br/>CEP + Melhor Envio"]
-    C --> D["Pagamento<br/>Mercado Pago PIX/Cartão/Boleto"]
-    D --> E["Servidor reserva estoque<br/>(@Version otimista)"]
-    E --> F{"Pagamento<br/>Aprovado?"}
-    F -- "Sim (Webhook / Cartão)" --> G["Status: CONFIRMADO<br/>+ E-mail ao cliente"]
-    F -- "Expirou / Recusado" --> H["Status: CANCELADO<br/>Estorna estoque e cupom"]
-    G --> I["Admin/Funcionário imprime<br/>Romaneio e separa peça"]
-    I --> J["Despacho com Rastreio<br/>Status: ENVIADO + E-mail"]
-    J --> K["Webhook Melhor Envio<br/>ou Admin marca ENTREGUE"]
-```
+- **Multi-Terminal Independente (`PDV 1` e `PDV 2`):** seleção clara do terminal antes do expediente, com abertura do dia, turnos e Redução Z independentes por máquina.
+- **Rotina Oficial Guiada em 5 Etapas:**
+  1. **Abertura do Dia Operacional** do terminal escolhido;
+  2. **Entrada de Operador** (fundo de troco inicial em dinheiro);
+  3. **Frente de Vendas & Troca de Turno** (troca rápida de operador no mesmo PDV sem encerrar o dia);
+  4. **Fechamento de Turno / Saída de Operador** (conferência de gaveta manual com cálculo de sobra/falta);
+  5. **Redução Z do Dia** (consolidação oficial com código `RZ-...` e impressão do relatório de encerramento).
+- **Agilidade de Varejo:**
+  - Leitor de código de barras USB para **bipar direto na venda** (com bip sonoro estilo varejo) e modo **Consultar Peça `[F3]`** (exibe foto, estoque, localização na prateleira, preço, specs, referências e aplicações sem sair do PDV).
+  - **Prévia Completa do Produto** em pop-up (somente leitura) com margem, custo, venda, fotos e aplicações.
+  - **Desconto por Item e Desconto Global** com motivos pré-cadastrados e senha de gerente obrigatória acima de 5% para funcionários.
+  - **Pagamentos:** Dinheiro (com cálculo de troco), PIX Dinâmico (QR Code Mercado Pago), Débito, Crédito e **Pagamento Misto** (ex.: parte Dinheiro + parte PIX).
+  - **Rotinas integradas no caixa:** Consulta/Ajuste de Estoque `[F9]`, Retiradas Online `[F10]`, Orçamentos / Pré-venda `[F7]`, Troca/Devolução, Cancelamento com motivo, Reimpressão de cupom térmico 80mm e emissão de NFC-e.
+- **Aplicativo Desktop Windows (`pdv-desktop/`):** empacotado em Electron (instalador + portátil `.exe`), sem conflito de sessão com a Central Admin aberta no navegador.
 
 ---
 
-## 5. Funcionalidades da Central do Vendedor (`/admin`)
+## 5. Funcionalidades da Central Admin ERP (`/admin/**`)
 
-- **Dashboard Executivo (`/admin` — somente `ADMIN`):** faturamento total e mensal, pedidos pendentes de envio, ticket médio, clientes ativos, alertas de estoque baixo (≤ 5 unidades) e pedidos recentes.
-- **Pedidos & Fila de Envios (`/admin/pedidos` — `ADMIN` e `FUNCIONARIO`):**
-  - Aba geral e aba dedicada **"Fila de Envios do Dia"** (pedidos `CONFIRMADO` e `EM_SEPARACAO`).
-  - Atualização de status, modal de despacho com transportadora e rastreio, e botão **Imprimir Romaneio / Separação** (folha pronta para impressão com checklist de peças e endereço).
-  - Cancelamento no painel devolve estoque, estorna cupom e solicita estorno automático no Mercado Pago se o pedido já estava pago.
-- **Gestão de Produtos (`/admin/produtos` — `ADMIN` e `FUNCIONARIO`; exclusão só `ADMIN`):**
-  - Modal em **4 abas:**
-    1. *Dados Gerais:* nome, fabricante, categoria, preço, estoque, slug, descrição, status ativo e **Peso (kg) + Altura/Largura/Comprimento (cm)** para cotação real no Melhor Envio.
-    2. *Fotos:* upload múltiplo por arraste ou seleção (envia direto para o **Cloudflare R2**), URL externa e **ordenação da sequência de fotos** (arrastar/soltar, setas ou seletor de posição — foto 1 é a capa).
-    3. *Especificações:* pares chave/valor técnicos com atalhos rápidos (*Posição, Lado, Material, Código OEM, Garantia, Voltagem, Peso*).
-    4. *Aplicações Veiculares:* seleção de Montadora, Modelo, Ano Inicial, Ano Final (ou "Atual"), Motorização, Versão e Sistemas/Observações técnicas — com cadastro rápido inline de novas montadoras, modelos, motorizações, versões e sistemas direto no banco.
-- **Promoções & Cupons (`/admin/promocoes` — somente `ADMIN`):**
-  - **Promoções de Vitrine:** desconto percentual ou valor fixo em peças selecionadas, selo customizado (ex.: *BLACK FRIDAY*, *QUEIMA DE ESTOQUE*) e vigência por data/hora.
-  - **Cupons Promocionais:** código único, desconto % ou R\$, pedido mínimo, teto de desconto, limite total de usos e vigência.
-- **Clientes & Funcionários (`/admin/clientes`, `/admin/funcionarios` — somente `ADMIN`):** cadastro de colaboradores com cargo/departamento, ativação/bloqueio de contas e busca.
-- **Relatórios de Vendas (`/admin/relatorios` — somente `ADMIN`):** análise por período (7d, 30d, 90d, 1 ano), evolução de receita, faturamento por forma de pagamento e ranking de produtos mais vendidos.
+O menu lateral expansível ([AdminLayout.jsx](file:///c:/Software%20Projects/guinacarautomotive/frontend/src/components/AdminLayout.jsx)) agrupa todos os módulos em 4 seções com **busca rápida de telas** e **breadcrumb**:
+
+1. **Operação & Vendas:**
+   - **Dashboard Executivo (`/admin`):** KPIs de faturamento (separando Online × Balcão), alertas de estoque baixo e pedidos recentes.
+   - **Resumo & Gestão PDV (`/admin/pdv-auditoria`):** 6 subabas com filtros corrigidos de data e terminal (`Todos os PDVs` / `PDV 1` / `PDV 2`): *Log de Vendas & Consistência* (7 verificações automáticas diárias), *Resumo do Dia & Relatórios* (totais separados por PDV + vendas expansíveis item a item), *Relatório de Operadores*, *Histórico de Vendas*, *Sessões de Caixa* e *Logs de Auditoria*.
+   - **Pedidos & Envios (`/admin/pedidos`):** exclusivamente vendas **E-commerce** (nunca misturadas com o balcão), com Fila de Envios do Dia, Romaneio, Despacho/Rastreio e Gestão de Devoluções.
+2. **Catálogo & Comercial:**
+   - **Produtos (`/admin/produtos`):** cadastro em 4 abas (Dados Gerais + **Markup sobre Custo**, Fotos R2, Specs, Aplicações Veiculares), **Preenchimento Inteligente com Google Gemini IA + Motor Local Autopeças (R\$ 0,00)** e **Importador de XML NF-e de Compra** (com conversão automática de caixa `CX`/`FD`/`PCT` para unidade `UN` e markup global/individual).
+   - **Fornecedores (`/admin/fornecedores`):** gestão completa de distribuidoras (CNPJ, IE, representante, WhatsApp, prazo, condição de pagamento) vinculada aos produtos.
+   - **Promoções & Cupons (`/admin/promocoes`):** campanhas de vitrine, **Clube GuinaCar** (ofertas exclusivas para clientes cadastrados com prévia e disparo por e-mail) e cupons promocionais.
+3. **Pessoas & Acesso:**
+   - **Clientes (`/admin/clientes`)** e **Funcionários (`/admin/funcionarios`)**: busca, filtros por status, controle de acesso e criação/edição.
+4. **Fiscal & Relatórios:**
+   - **Central Fiscal em Tempo Real (`/admin/notas-fiscais`):** 5 subabas (*Monitor em Tempo Real*, *Tratar Rejeições*, *Vendas sem Nota*, *Cancelamentos & Inutilizações*, *Saúde Fiscal do Catálogo*) + download de XMLs no PostgreSQL e lote contábil `.zip` (detalhes no [Doc 08](./08-MODULO-FISCAL-E-MONITORAMENTO-SEFAZ.md)).
+   - **Relatórios & Planilhas (`/admin/relatorios`):** análise por canal (`Online`, `Balcão` com filtro `PDV 1`/`PDV 2`, `Consolidado`) e **Central de Exportação Excel `.xlsx` / CSV** (planilhas individuais por módulo ou Backup Completo com 13 abas).

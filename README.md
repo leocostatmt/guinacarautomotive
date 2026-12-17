@@ -1,9 +1,19 @@
-# GuinaCar Autopeças — Plataforma E-commerce Full-Stack
+# GuinaCar Autopeças — Plataforma Omnichannel (E-commerce, PDV de Balcão & ERP Fiscal)
 
-Plataforma completa de e-commerce de autopeças e gestão operacional da **GuinaCar Autopeças** (`CNPJ 24.642.205/0001-39` — Barueri/SP), construída com **Spring Boot 4.1 (Java 17)**, **React 19 + Vite**, **PostgreSQL (Neon)** e **Cloudflare R2**.
+Plataforma completa de **E-commerce de Autopeças**, **PDV de Balcão Multi-Terminal (Web + `.exe` Windows)**, **Central Admin ERP** e **Monitoramento Fiscal SEFAZ-SP** da **GuinaCar Autopeças** (`CNPJ 24.642.205/0001-39` — Barueri/SP), construída com **Spring Boot 4.1 (Java 17)**, **React 19 + Vite**, **Electron (PDV Desktop)**, **PostgreSQL 17 (Neon)** e **Cloudflare R2**.
 
-- **Loja Online (Vercel):** https://guinacarautomotive.vercel.app
+- **Loja Online & Central Admin (Vercel):** https://guinacarautomotive.vercel.app
+- **PDV de Balcão (Web / `.exe`):** https://guinacarautomotive.vercel.app/pdv
 - **API Backend (Render):** https://guinacar-api.onrender.com (`/api/health`)
+
+---
+
+## Principais Módulos Já Desenvolvidos
+
+- **Loja Virtual & Catálogo Veicular:** busca por Montadora → Modelo → Ano (24 montadoras / 236+ modelos), galeria R2, promoções, Clube GuinaCar, cupons, checkout transparente Mercado Pago (PIX, Cartão, Boleto), Melhor Envio e devoluções online.
+- **PDV de Balcão Multi-Terminal (`PDV 1` / `PDV 2`) + App Desktop `.exe` (`pdv-desktop/`):** rotina guiada em 5 etapas (Abertura do Dia → Entrada de Operador → Vendas/Troca de Turno → Fechamento → Redução Z), leitor de código de barras (vendas + consulta instantânea `[F3]`), desconto por item/global com override de gerente, PIX dinâmico no balcão, orçamentos, retiradas online, impressão térmica 80mm e auditoria imutável.
+- **Central Admin ERP com Menu Lateral Expansível:** busca rápida de telas, breadcrumb de localização, Relatórios & Consistência PDV por terminal, Fornecedores, Importação de XML NF-e de compra (com fracionamento automático de caixas para unidade), Assistente de Cadastro com **Google Gemini IA + Motor Local Autopeças (R\$ 0,00)**, precificação por **Markup sobre Custo** e Exportação Excel/CSV (`.xlsx` com 13 abas).
+- **Módulo Fiscal Antifalhas & Monitoramento em Tempo Real (`/admin/notas-fiscais`):** trava preventiva de NCM/CEST/CFOP/CSOSN/Origem no cadastro, pré-validação completa antes da SEFAZ, monitoramento ao vivo, Central de Tratamento de Rejeições com correção inline + reemissão, inutilização de numeração, auditoria de saúde fiscal do catálogo e guarda definitiva de XMLs no PostgreSQL com download em `.zip` para a contabilidade.
 
 ---
 
@@ -13,25 +23,25 @@ Toda a documentação operacional, arquitetural e técnica para **Desenvolvedore
 
 | Documento | Conteúdo | Público Principal |
 | :--- | :--- | :--- |
-| **[Índice da Documentação](./docs/README.md)** | Guia rápido de navegação e links do ambiente | Todos |
-| **[01 — Visão Geral e Funcionalidades](./docs/01-VISAO-GERAL-E-FUNCIONALIDADES.md)** | Tudo o que a loja, a área do cliente e o painel `/admin` fazem + fluxo completo de venda | Todos |
-| **[02 — Arquitetura e Infraestrutura em Nuvem](./docs/02-ARQUITETURA-INFRAESTRUTURA-E-NUVEM.md)** | Vercel, Render, Neon, Cloudflare R2, CI/CD, custos/planos e rollback | Devs & Donos |
-| **[03 — Banco de Dados e Modelo de Dados](./docs/03-BANCO-DE-DADOS-E-MODELO-DE-DADOS.md)** | Diagrama ER, todas as 19 tabelas PostgreSQL, concorrência (`@Version`) e backup/restore | Devs & Sustentadores |
-| **[04 — Integrações e Variáveis de Ambiente](./docs/04-INTEGRACOES-E-VARIAVEIS.md)** | Mercado Pago, Melhor Envio, Cloudflare R2, SMTP/Resend, ViaCEP e tabela completa de variáveis | Devs & Donos |
-| **[05 — Guia Técnico para Desenvolvedores](./docs/05-GUIA-TECNICO-DESENVOLVEDORES.md)** | Setup local, segurança (JWT/RBAC/Rate Limit), catálogo completo de endpoints REST e troubleshooting | Devs & Sustentadores |
-| **[06 — Manual Operacional (Donos e Funcionários)](./docs/06-MANUAL-OPERACIONAL-DONOS-E-FUNCIONARIOS.md)** | Passo a passo de cadastro de peças, galeria, aplicações, fila de envios, romaneio e checklist de Go-Live | Donos & Funcionários |
-| **[07 — Arquitetura Omnichannel (Mobile & PDV)](./docs/07-ARQUITETURA-OMNICHANNEL-MOBILE-E-PDV.md)** | Plano técnico completo para App Mobile (React Native + Expo), PDV de Balcão (React + Tauri), NFC-e/NF-e e base unificada | Devs & Donos |
+| **[Índice da Documentação](./docs/README.md)** | Guia rápido de navegação e endereços do ambiente | Todos |
+| **[01 — Visão Geral e Funcionalidades](./docs/01-VISAO-GERAL-E-FUNCIONALIDADES.md)** | Todos os módulos da Loja, PDV Multi-Terminal, Central ERP, Clube GuinaCar e Fiscal | Todos |
+| **[02 — Arquitetura e Infraestrutura em Nuvem](./docs/02-ARQUITETURA-INFRAESTRUTURA-E-NUVEM.md)** | Vercel, Render, Neon, Cloudflare R2, Electron `.exe`, CI/CD, custos/planos e rollback | Devs & Donos |
+| **[03 — Banco de Dados e Modelo de Dados](./docs/03-BANCO-DE-DADOS-E-MODELO-DE-DADOS.md)** | Diagrama ER, todas as 30+ tabelas PostgreSQL (E-commerce, PDV, Fornecedores e Fiscal) e backup/restore | Devs & Sustentadores |
+| **[04 — Integrações e Variáveis de Ambiente](./docs/04-INTEGRACOES-E-VARIAVEIS.md)** | Mercado Pago, Melhor Envio, Cloudflare R2, Focus NFe/SEFAZ, Google Gemini IA, SMTP/Resend e ViaCEP | Devs & Donos |
+| **[05 — Guia Técnico para Desenvolvedores](./docs/05-GUIA-TECNICO-DESENVOLVEDORES.md)** | Setup local, segurança, catálogo completo de endpoints REST (Loja, Admin, PDV e Fiscal), testes e troubleshooting | Devs & Sustentadores |
+| **[06 — Manual Operacional (Donos e Funcionários)](./docs/06-MANUAL-OPERACIONAL-DONOS-E-FUNCIONARIOS.md)** | Passo a passo do Menu ERP, Cadastro c/ IA, Importação XML NF-e, Rotina do PDV 1/2, Painel Fiscal e Go-Live | Donos & Funcionários |
+| **[07 — Arquitetura Omnichannel (PDV & Mobile)](./docs/07-ARQUITETURA-OMNICHANNEL-MOBILE-E-PDV.md)** | Implementação atual do PDV Web + Desktop `.exe` e roadmap do App Mobile (React Native + Expo) | Devs & Donos |
+| **[08 — Módulo Fiscal & Monitoramento SEFAZ](./docs/08-MODULO-FISCAL-E-MONITORAMENTO-SEFAZ.md)** | Motor antifalhas, pré-validação, tratamento de rejeições, inutilização, guarda de XML no PostgreSQL e testes JUnit | Todos |
 
 ---
 
-## Execução Rápida em Desenvolvimento
+## Execução Rápida e Validação
 
 ### Backend (Java 17 + Spring Boot 4.1)
 ```powershell
-# Opcional: copie .env.example para .env e preencha DB_* / R2_*
 .\mvnw.cmd clean compile
+.\mvnw.cmd test "-Dtest=FiscalValidationServiceTest,NotaFiscalServiceTest"
 .\mvnw.cmd spring-boot:run
-# API em http://localhost:8081
 ```
 
 ### Frontend (React 19 + Vite)
@@ -39,11 +49,9 @@ Toda a documentação operacional, arquitetural e técnica para **Desenvolvedore
 cd frontend
 npm install
 npm run dev
-# Site em http://localhost:5174
-```
-
-### Build de Verificação antes do Deploy
-```powershell
-.\mvnw.cmd clean compile
+# Build de produção:
 npm --prefix frontend run build
 ```
+
+### PDV Desktop Windows (`.exe` Electron)
+Consulte [pdv-desktop/README.md](./pdv-desktop/README.md) para gerar o instalador e o executável portátil.

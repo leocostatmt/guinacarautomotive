@@ -112,6 +112,9 @@ public interface PedidoRepository extends JpaRepository<Pedido, Long>, JpaSpecif
     @EntityGraph(attributePaths = {"itens", "usuario"})
     List<Pedido> findTop6ByOrderByCriadoEmDesc();
 
+    @EntityGraph(attributePaths = {"itens", "usuario"})
+    List<Pedido> findTop100ByStatusNotInOrderByCriadoEmDesc(Collection<StatusPedido> statuses);
+
     @Query("SELECT COALESCE(SUM(p.total), 0) FROM Pedido p WHERE p.status NOT IN (guinacar.guinacarautomotive.model.StatusPedido.CANCELADO, guinacar.guinacarautomotive.model.StatusPedido.DEVOLVIDO)")
     BigDecimal somarFaturamentoTotal();
 

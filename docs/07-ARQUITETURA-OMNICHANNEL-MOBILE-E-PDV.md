@@ -1,6 +1,12 @@
-# 07 — Arquitetura Técnica Omnichannel: E-commerce Web, App Mobile e PDV de Balcão
+# 07 — Arquitetura Técnica Omnichannel: E-commerce Web, PDV de Balcão e App Mobile
 
-Este documento define a arquitetura técnica, decisões de tecnologia, evolução de banco de dados, contratos de API, integrações fiscais/hardware e roadmap em fases para evoluir a plataforma **GuinaCar Autopeças** para um ecossistema **Omnichannel Unificado** composto por três canais operando sobre a **mesma API e a mesma base de dados em nuvem**:
+> **Status Atual da Implantação (Atualizado):**
+> - **Fase 1 — E-commerce Web + Central Admin ERP:** **100% IMPLEMENTADO EM PRODUÇÃO** (Vercel + Render + Neon + Cloudflare R2, Menu ERP Expansível, Fornecedores, Importação XML NF-e, Gemini IA, Clube GuinaCar e Exportações `.xlsx`).
+> - **Fase 2 — PDV de Balcão Multi-Terminal (`PDV 1` / `PDV 2`) + App Desktop `.exe` (Electron):** **100% IMPLEMENTADO EM PRODUÇÃO** (rota `/pdv` + empacotamento Windows em [`pdv-desktop/`](../pdv-desktop/README.md), fluxo guiado em 5 etapas, Troca de Turno, Redução Z, Scanner `[F3]`, PIX dinâmico, Orçamentos, Estoque, Retiradas Online e Auditoria Completa).
+> - **Fase 3 — Módulo Fiscal Antifalhas & Monitoramento SEFAZ em Tempo Real:** **100% IMPLEMENTADO** (pré-validação preventiva, guarda definitiva de XML no PostgreSQL, tratamento de rejeições, inutilização, saúde fiscal do catálogo e lote `.zip` contábil — detalhes no [Doc 08](./08-MODULO-FISCAL-E-MONITORAMENTO-SEFAZ.md)).
+> - **Fase 4 — Aplicativo Mobile Nativo (iOS/Android — React Native + Expo) & Multi-Filial:** **Roadmap Futuro** (documentado abaixo como referência arquitetural).
+
+Este documento consolida a arquitetura técnica e o plano de evolução do ecossistema **Omnichannel Unificado** da **GuinaCar Autopeças**, operando sobre a **mesma API e a mesma base de dados em nuvem**:
 
 1. **E-commerce Web** (já em produção na Vercel) — vitrine online, catálogo veicular, área do cliente e painel `/admin`.
 2. **PDV de Balcão (Lojas Físicas)** — aplicação rápida para computadores do caixa das lojas físicas, operando online na nuvem com suporte a hardware de loja e contingência.

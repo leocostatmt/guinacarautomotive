@@ -9,6 +9,7 @@ import guinacar.guinacarautomotive.dto.pedido.ItemPedidoResponse;
 import guinacar.guinacarautomotive.dto.pedido.PagamentoResponse;
 import guinacar.guinacarautomotive.exception.RecursoNaoEncontradoException;
 import guinacar.guinacarautomotive.exception.RegraNegocioException;
+import guinacar.guinacarautomotive.model.CaixaSessao;
 import guinacar.guinacarautomotive.model.CanalVenda;
 import guinacar.guinacarautomotive.model.ItemPedido;
 import guinacar.guinacarautomotive.model.Pedido;
@@ -29,7 +30,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -64,6 +67,19 @@ public class AdminPedidoService {
 
     @Transactional(readOnly = true)
     public PageResponse<AdminPedidoResponse> listar(String statusRaw, String canalRaw, boolean apenasEnvios, String busca, int page, int size) {
+        return listar(statusRaw, canalRaw, apenasEnvios, busca, null, null, null, page, size);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<AdminPedidoResponse> listar(String statusRaw,
+                                                    String canalRaw,
+                                                    boolean apenasEnvios,
+                                                    String busca,
+                                                    String terminalRaw,
+                                                    LocalDate dataInicio,
+                                                    LocalDate dataFim,
+                                                    int page,
+                                                    int size) {
         StatusPedido status = null;
         if (statusRaw != null && !statusRaw.isBlank() && !"TODOS".equalsIgnoreCase(statusRaw)) {
             try {
@@ -87,12 +103,29 @@ public class AdminPedidoService {
             }
         }
 
+        String terminalFiltro = null;
+        if (terminalRaw != null && !terminalRaw.isBlank() && !"TODOS".equalsIgnoreCase(terminalRaw.trim())) {
+            String u = terminalRaw.trim().toUpperCase(Locale.ROOT).replace(" ", "-");
+            terminalFiltro = (u.equals("2") || u.equals("PDV2") || u.equals("PDV-2") || u.equals("PDV-02")) ? "PDV-02" : "PDV-01";
+        }
+
+        LocalDate ini = dataInicio;
+        LocalDate fim = dataFim;
+        if (ini != null && fim != null && ini.isAfter(fim)) {
+            LocalDate tmp = ini;
+            ini = fim;
+            fim = tmp;
+        }
+        final LocalDateTime dtIni = ini != null ? ini.atStartOfDay() : null;
+        final LocalDateTime dtFim = fim != null ? fim.atTime(LocalTime.of(23, 59, 59, 999_000_000)) : null;
+
         int paginaSegura = Math.max(page, 0);
         int tamanhoSeguro = Math.min(Math.max(size, 1), 100);
         Pageable pageable = PageRequest.of(paginaSegura, tamanhoSeguro, Sort.by("criadoEm").descending());
 
         final StatusPedido statusFinal = status;
         final CanalVenda canalFinal = canal;
+        final String terminalFinal = terminalFiltro;
         final String termo = busca != null ? busca.trim() : "";
 
         Specification<Pedido> spec = (root, query, cb) -> {
@@ -111,6 +144,25 @@ public class AdminPedidoService {
                             cb.notEqual(root.get("canalVenda"), CanalVenda.BALCAO)
                     ));
                 }
+            }
+
+            if (terminalFinal != null) {
+                Join<Pedido, CaixaSessao> cx = root.join("sessaoCaixa", JoinType.LEFT);
+                if ("PDV-01".equals(terminalFinal)) {
+                    predicates.add(cb.or(
+                            cb.equal(cx.get("terminalCodigo"), "PDV-01"),
+                            cb.isNull(cx.get("terminalCodigo"))
+                    ));
+                } else {
+                    predicates.add(cb.equal(cx.get("terminalCodigo"), terminalFinal));
+                }
+            }
+
+            if (dtIni != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("criadoEm"), dtIni));
+            }
+            if (dtFim != null) {
+                predicates.add(cb.lessThanOrEqualTo(root.get("criadoEm"), dtFim));
             }
 
             if (apenasEnvios) {
@@ -424,6 +476,7 @@ public class AdminPedidoService {
                 pedido.getUsuario() != null ? pedido.getUsuario().getTelefone() : null,
                 pedido.getStatus() != null ? pedido.getStatus().name() : StatusPedido.AGUARDANDO_PAGAMENTO.name(),
                 pedido.getCanalVenda() != null ? pedido.getCanalVenda().name() : CanalVenda.ONLINE.name(),
+                pedido.getSessaoCaixa() != null ? pedido.getSessaoCaixa().getTerminalCodigo() : null,
                 pedido.getVendedor() != null ? pedido.getVendedor().getNome() : null,
                 pedido.getNumeroCupomFiscal(),
                 pedido.getDetalhesPagamentoPdv(),

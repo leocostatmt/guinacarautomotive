@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
   FaFileInvoice,
@@ -23,14 +24,44 @@ function formatDate(iso) {
     : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
+const VALID_NF_MODELOS = new Set(['NFCE', 'NFE'])
+const VALID_NF_STATUS = new Set(['AUTORIZADA', 'PROCESSANDO', 'CANCELADA', 'REJEITADA'])
+
 export default function AdminNotasFiscais() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'ADMIN'
+  const [searchParams, setSearchParams] = useSearchParams()
+  const modeloParam = (searchParams.get('modelo') || '').toUpperCase()
+  const statusParam = (searchParams.get('status') || '').toUpperCase()
 
-  const [modelo, setModelo] = useState('')
-  const [status, setStatus] = useState('')
+  const [modelo, setModeloState] = useState(() => (VALID_NF_MODELOS.has(modeloParam) ? modeloParam : ''))
+  const [status, setStatusState] = useState(() => (VALID_NF_STATUS.has(statusParam) ? statusParam : ''))
   const [busca, setBusca] = useState('')
   const [page, setPage] = useState(0)
+
+  useEffect(() => {
+    setModeloState(VALID_NF_MODELOS.has(modeloParam) ? modeloParam : '')
+    setStatusState(VALID_NF_STATUS.has(statusParam) ? statusParam : '')
+    setPage(0)
+  }, [modeloParam, statusParam])
+
+  const setModelo = (val) => {
+    setModeloState(val)
+    setPage(0)
+    const next = new URLSearchParams(searchParams)
+    if (val) next.set('modelo', val)
+    else next.delete('modelo')
+    setSearchParams(next, { replace: true })
+  }
+
+  const setStatus = (val) => {
+    setStatusState(val)
+    setPage(0)
+    const next = new URLSearchParams(searchParams)
+    if (val) next.set('status', val)
+    else next.delete('status')
+    setSearchParams(next, { replace: true })
+  }
   const [pageData, setPageData] = useState({ content: [], totalElements: 0, totalPages: 0 })
   const [loading, setLoading] = useState(true)
   const [integracao, setIntegracao] = useState(null)

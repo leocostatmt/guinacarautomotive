@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
   FaPlus,
@@ -51,9 +52,19 @@ function formatDoc(raw = '') {
   return raw || '—'
 }
 
+function statusParamToAtivo(statusParam) {
+  if (statusParam === 'ATIVOS') return 'true'
+  if (statusParam === 'INATIVOS') return 'false'
+  return ''
+}
+
 export default function AdminSuppliers() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const statusParam = (searchParams.get('status') || '').toUpperCase()
+  const acaoParam = (searchParams.get('acao') || '').toUpperCase()
+
   const [busca, setBusca] = useState('')
-  const [ativoFilter, setAtivoFilter] = useState('')
+  const [ativoFilter, setAtivoFilter] = useState(() => statusParamToAtivo(statusParam))
   const [page, setPage] = useState(0)
   const [pageData, setPageData] = useState({ content: [], totalElements: 0, totalPages: 0 })
   const [loading, setLoading] = useState(true)
@@ -92,6 +103,23 @@ export default function AdminSuppliers() {
     setForm(EMPTY_SUPPLIER)
     setModalOpen(true)
   }
+
+  useEffect(() => {
+    if (statusParam === 'ATIVOS' || statusParam === 'INATIVOS' || statusParam === 'TODOS') {
+      setAtivoFilter(statusParamToAtivo(statusParam))
+      setPage(0)
+    }
+  }, [statusParam])
+
+  useEffect(() => {
+    if (acaoParam === 'NOVO') {
+      openCreateModal()
+      const next = new URLSearchParams(searchParams)
+      next.delete('acao')
+      setSearchParams(next, { replace: true })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [acaoParam])
 
   const openEditModal = (sup) => {
     setEditingId(sup.id)
@@ -211,8 +239,12 @@ export default function AdminSuppliers() {
           className="admin-select"
           value={ativoFilter}
           onChange={(e) => {
-            setAtivoFilter(e.target.value)
+            const val = e.target.value
+            setAtivoFilter(val)
             setPage(0)
+            const next = new URLSearchParams(searchParams)
+            next.set('status', val === 'true' ? 'ATIVOS' : val === 'false' ? 'INATIVOS' : 'TODOS')
+            setSearchParams(next, { replace: true })
           }}
         >
           <option value="">Todos os status</option>

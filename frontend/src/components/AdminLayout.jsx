@@ -1,8 +1,8 @@
-import { NavLink, Link, useNavigate } from 'react-router-dom'
+import { useState, useEffect, useMemo } from 'react'
+import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
   FaChartLine,
-  FaBoxOpen,
   FaTruck,
   FaCubes,
   FaUsers,
@@ -16,28 +16,468 @@ import {
   FaClipboardList,
   FaIndustry,
   FaFileInvoice,
+  FaChevronDown,
+  FaChevronRight,
+  FaSearch,
+  FaTimes,
+  FaPlus,
 } from 'react-icons/fa'
 import { useAuth } from '../context/AuthContext'
 import LiveClock from './LiveClock'
 import '../pages/admin/AdminPages.css'
 
-const NAV_ITEMS = [
-  { to: '/admin', label: 'Dashboard', icon: FaChartLine, roles: ['ADMIN'], end: true },
-  { to: '/pdv', label: 'PDV de Balcão', icon: FaCashRegister, roles: ['ADMIN', 'FUNCIONARIO'] },
-  { to: '/admin/pedidos', label: 'Pedidos & Envios', icon: FaTruck, roles: ['ADMIN', 'FUNCIONARIO'] },
-  { to: '/admin/produtos', label: 'Produtos', icon: FaCubes, roles: ['ADMIN', 'FUNCIONARIO'] },
-  { to: '/admin/fornecedores', label: 'Fornecedores', icon: FaIndustry, roles: ['ADMIN'] },
-  { to: '/admin/promocoes', label: 'Promoções & Cupons', icon: FaTags, roles: ['ADMIN'] },
-  { to: '/admin/clientes', label: 'Clientes', icon: FaUsers, roles: ['ADMIN'] },
-  { to: '/admin/funcionarios', label: 'Funcionários', icon: FaUserTie, roles: ['ADMIN'] },
-  { to: '/admin/pdv-auditoria', label: 'Resumo & Gestão PDV', icon: FaClipboardList, roles: ['ADMIN'] },
-  { to: '/admin/notas-fiscais', label: 'Notas Fiscais', icon: FaFileInvoice, roles: ['ADMIN', 'FUNCIONARIO'] },
-  { to: '/admin/relatorios', label: 'Relatórios', icon: FaFileInvoiceDollar, roles: ['ADMIN'] },
+const MENU_SECTIONS = [
+  {
+    id: 'operacao',
+    title: 'Operação & Vendas',
+    items: [
+      {
+        id: 'dashboard',
+        to: '/admin',
+        label: 'Dashboard',
+        icon: FaChartLine,
+        roles: ['ADMIN'],
+        end: true,
+      },
+      {
+        id: 'pdv',
+        to: '/pdv',
+        label: 'PDV de Balcão',
+        icon: FaCashRegister,
+        roles: ['ADMIN', 'FUNCIONARIO'],
+        highlight: true,
+      },
+      {
+        id: 'pdv-gestao',
+        basePath: '/admin/pdv-auditoria',
+        label: 'Resumo & Gestão PDV',
+        icon: FaClipboardList,
+        roles: ['ADMIN'],
+        keywords: 'caixa reducao z turno operador consistencia auditoria cupom',
+        children: [
+          {
+            label: 'Log de Vendas & Consistência',
+            to: '/admin/pdv-auditoria?tab=CONSISTENCIA',
+            match: { tab: 'CONSISTENCIA' },
+            isDefault: true,
+            keywords: 'rotina abertura reducao z consistencia turno',
+          },
+          {
+            label: 'Resumo do Dia & Relatórios',
+            to: '/admin/pdv-auditoria?tab=RESUMO',
+            match: { tab: 'RESUMO' },
+            keywords: 'pdv 1 pdv 2 faturamento horario pagamento',
+          },
+          {
+            label: 'Relatório de Operadores',
+            to: '/admin/pdv-auditoria?tab=OPERADORES',
+            match: { tab: 'OPERADORES' },
+            keywords: 'vendedor desempenho comissao',
+          },
+          {
+            label: 'Histórico de Vendas',
+            to: '/admin/pdv-auditoria?tab=VENDAS',
+            match: { tab: 'VENDAS' },
+            keywords: 'balcao cupom reimpressao',
+          },
+          {
+            label: 'Sessões de Caixa',
+            to: '/admin/pdv-auditoria?tab=CAIXAS',
+            match: { tab: 'CAIXAS' },
+            keywords: 'gaveta sangria suprimento diferenca fechamento',
+          },
+          {
+            label: 'Logs de Auditoria',
+            to: '/admin/pdv-auditoria?tab=AUDITORIA',
+            match: { tab: 'AUDITORIA' },
+            keywords: 'eventos seguranca descontos cancelamentos',
+          },
+        ],
+      },
+      {
+        id: 'pedidos',
+        basePath: '/admin/pedidos',
+        label: 'Pedidos & Envios',
+        icon: FaTruck,
+        roles: ['ADMIN', 'FUNCIONARIO'],
+        keywords: 'ecommerce entregas correios rastreio devolucao',
+        children: [
+          {
+            label: 'Todos os Pedidos',
+            to: '/admin/pedidos?tab=TODOS',
+            match: { tab: 'TODOS', status: '' },
+            isDefault: true,
+            keywords: 'ecommerce lista pedidos',
+          },
+          {
+            label: 'Fila de Envios do Dia',
+            to: '/admin/pedidos?tab=ENVIOS',
+            match: { tab: 'ENVIOS' },
+            keywords: 'despacho etiqueta separacao',
+          },
+          {
+            label: 'Devoluções Solicitadas',
+            to: '/admin/pedidos?tab=DEVOLUCOES',
+            match: { tab: 'DEVOLUCOES' },
+            keywords: 'troca reembolso estorno',
+          },
+          {
+            label: 'Aguardando Pagamento',
+            to: '/admin/pedidos?tab=TODOS&status=AGUARDANDO_PAGAMENTO',
+            match: { tab: 'TODOS', status: 'AGUARDANDO_PAGAMENTO' },
+            keywords: 'pix boleto pendente',
+          },
+          {
+            label: 'Pedidos Cancelados',
+            to: '/admin/pedidos?tab=TODOS&status=CANCELADO',
+            match: { tab: 'TODOS', status: 'CANCELADO' },
+            keywords: 'cancelamento',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'catalogo',
+    title: 'Catálogo & Comercial',
+    items: [
+      {
+        id: 'produtos',
+        basePath: '/admin/produtos',
+        label: 'Produtos',
+        icon: FaCubes,
+        roles: ['ADMIN', 'FUNCIONARIO'],
+        keywords: 'pecas estoque sku ean xml nfe ia markup',
+        children: [
+          {
+            label: 'Catálogo Completo',
+            to: '/admin/produtos?view=TODOS',
+            match: { view: 'TODOS' },
+            isDefault: true,
+            keywords: 'todos pecas lista',
+          },
+          {
+            label: 'Estoque Baixo (≤ 5)',
+            to: '/admin/produtos?view=ESTOQUE_BAIXO',
+            match: { view: 'ESTOQUE_BAIXO' },
+            keywords: 'reposicao alerta zerado',
+          },
+          {
+            label: 'Produtos Inativos',
+            to: '/admin/produtos?view=INATIVOS',
+            match: { view: 'INATIVOS' },
+            keywords: 'desativados pausados',
+          },
+          {
+            label: 'Importar XML NF-e',
+            to: '/admin/produtos?acao=IMPORTAR_XML',
+            match: { acao: 'IMPORTAR_XML' },
+            isAction: true,
+            keywords: 'nota entrada caixa unidade distribuidor',
+          },
+          {
+            label: 'Novo Produto',
+            to: '/admin/produtos?acao=NOVO',
+            match: { acao: 'NOVO' },
+            isAction: true,
+            keywords: 'cadastrar peca ia',
+          },
+        ],
+      },
+      {
+        id: 'fornecedores',
+        basePath: '/admin/fornecedores',
+        label: 'Fornecedores',
+        icon: FaIndustry,
+        roles: ['ADMIN'],
+        keywords: 'distribuidoras cnpj compras representantes',
+        children: [
+          {
+            label: 'Todos os Fornecedores',
+            to: '/admin/fornecedores?status=TODOS',
+            match: { status: 'TODOS' },
+            isDefault: true,
+            keywords: 'lista distribuidores',
+          },
+          {
+            label: 'Fornecedores Ativos',
+            to: '/admin/fornecedores?status=ATIVOS',
+            match: { status: 'ATIVOS' },
+            keywords: 'habilitados',
+          },
+          {
+            label: 'Fornecedores Inativos',
+            to: '/admin/fornecedores?status=INATIVOS',
+            match: { status: 'INATIVOS' },
+            keywords: 'bloqueados',
+          },
+          {
+            label: 'Novo Fornecedor',
+            to: '/admin/fornecedores?acao=NOVO',
+            match: { acao: 'NOVO' },
+            isAction: true,
+            keywords: 'cadastrar distribuidor',
+          },
+        ],
+      },
+      {
+        id: 'promocoes',
+        basePath: '/admin/promocoes',
+        label: 'Promoções & Cupons',
+        icon: FaTags,
+        roles: ['ADMIN'],
+        keywords: 'desconto campanha oferta clube guinacar email',
+        children: [
+          {
+            label: 'Promoções em Produtos',
+            to: '/admin/promocoes?tab=PROMOCOES',
+            match: { tab: 'PROMOCOES', clube: '' },
+            isDefault: true,
+            keywords: 'ofertas descontos',
+          },
+          {
+            label: 'Clube GuinaCar',
+            to: '/admin/promocoes?tab=PROMOCOES&clube=1',
+            match: { tab: 'PROMOCOES', clube: '1' },
+            keywords: 'clientes cadastrados email vip exclusivo',
+          },
+          {
+            label: 'Cupons de Desconto',
+            to: '/admin/promocoes?tab=CUPONS',
+            match: { tab: 'CUPONS' },
+            keywords: 'codigo voucher',
+          },
+          {
+            label: 'Nova Promoção',
+            to: '/admin/promocoes?tab=PROMOCOES&acao=NOVA_PROMO',
+            match: { acao: 'NOVA_PROMO' },
+            isAction: true,
+            keywords: 'criar campanha',
+          },
+          {
+            label: 'Novo Cupom',
+            to: '/admin/promocoes?tab=CUPONS&acao=NOVO_CUPOM',
+            match: { acao: 'NOVO_CUPOM' },
+            isAction: true,
+            keywords: 'criar codigo desconto',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'pessoas',
+    title: 'Pessoas & Acesso',
+    items: [
+      {
+        id: 'clientes',
+        basePath: '/admin/clientes',
+        label: 'Clientes',
+        icon: FaUsers,
+        roles: ['ADMIN'],
+        keywords: 'compradores cpf cadastro clube',
+        children: [
+          {
+            label: 'Todos os Clientes',
+            to: '/admin/clientes?status=TODOS',
+            match: { status: 'TODOS' },
+            isDefault: true,
+            keywords: 'base compradores',
+          },
+          {
+            label: 'Clientes Ativos',
+            to: '/admin/clientes?status=ATIVOS',
+            match: { status: 'ATIVOS' },
+          },
+          {
+            label: 'Clientes Inativos',
+            to: '/admin/clientes?status=INATIVOS',
+            match: { status: 'INATIVOS' },
+          },
+          {
+            label: 'Novo Cliente',
+            to: '/admin/clientes?acao=NOVO',
+            match: { acao: 'NOVO' },
+            isAction: true,
+            keywords: 'cadastrar cliente',
+          },
+        ],
+      },
+      {
+        id: 'funcionarios',
+        basePath: '/admin/funcionarios',
+        label: 'Funcionários',
+        icon: FaUserTie,
+        roles: ['ADMIN'],
+        keywords: 'equipe operadores vendedores acessos permissoes',
+        children: [
+          {
+            label: 'Equipe Completa',
+            to: '/admin/funcionarios?status=TODOS',
+            match: { status: 'TODOS' },
+            isDefault: true,
+            keywords: 'todos colaboradores',
+          },
+          {
+            label: 'Equipe Ativa',
+            to: '/admin/funcionarios?status=ATIVOS',
+            match: { status: 'ATIVOS' },
+          },
+          {
+            label: 'Equipe Inativa',
+            to: '/admin/funcionarios?status=INATIVOS',
+            match: { status: 'INATIVOS' },
+          },
+          {
+            label: 'Novo Funcionário',
+            to: '/admin/funcionarios?acao=NOVO',
+            match: { acao: 'NOVO' },
+            isAction: true,
+            keywords: 'cadastrar operador vendedor',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'fiscal',
+    title: 'Fiscal & Relatórios',
+    items: [
+      {
+        id: 'notas-fiscais',
+        basePath: '/admin/notas-fiscais',
+        label: 'Notas Fiscais',
+        icon: FaFileInvoice,
+        roles: ['ADMIN', 'FUNCIONARIO'],
+        keywords: 'nfce nfe sefaz danfe xml cupom fiscal',
+        children: [
+          {
+            label: 'Todas as Notas',
+            to: '/admin/notas-fiscais',
+            match: { modelo: '', status: '' },
+            isDefault: true,
+            keywords: 'todas emissao fiscal',
+          },
+          {
+            label: 'NFC-e (PDV Balcão)',
+            to: '/admin/notas-fiscais?modelo=NFCE',
+            match: { modelo: 'NFCE', status: '' },
+            keywords: 'modelo 65 balcao consumidor',
+          },
+          {
+            label: 'NF-e (E-commerce)',
+            to: '/admin/notas-fiscais?modelo=NFE',
+            match: { modelo: 'NFE', status: '' },
+            keywords: 'modelo 55 site envio',
+          },
+          {
+            label: 'Autorizadas',
+            to: '/admin/notas-fiscais?status=AUTORIZADA',
+            match: { modelo: '', status: 'AUTORIZADA' },
+            keywords: 'emitidas validas',
+          },
+          {
+            label: 'Canceladas',
+            to: '/admin/notas-fiscais?status=CANCELADA',
+            match: { modelo: '', status: 'CANCELADA' },
+            keywords: 'cancelamento sefaz',
+          },
+        ],
+      },
+      {
+        id: 'relatorios',
+        basePath: '/admin/relatorios',
+        label: 'Relatórios',
+        icon: FaFileInvoiceDollar,
+        roles: ['ADMIN'],
+        keywords: 'receita faturamento excel planilhas xlsx csv exportacao',
+        children: [
+          {
+            label: 'Vendas E-commerce',
+            to: '/admin/relatorios?canal=ONLINE',
+            match: { canal: 'ONLINE', secao: '' },
+            isDefault: true,
+            keywords: 'online site faturamento',
+          },
+          {
+            label: 'Vendas Balcão (PDV)',
+            to: '/admin/relatorios?canal=BALCAO',
+            match: { canal: 'BALCAO', secao: '' },
+            keywords: 'loja fisica pdv 1 pdv 2',
+          },
+          {
+            label: 'Consolidado Geral',
+            to: '/admin/relatorios?canal=TODOS',
+            match: { canal: 'TODOS', secao: '' },
+            keywords: 'online balcao total',
+          },
+          {
+            label: 'Exportar Planilhas (.xlsx)',
+            to: '/admin/relatorios?secao=EXPORTACAO',
+            match: { secao: 'EXPORTACAO' },
+            keywords: 'excel google sheets csv backup',
+          },
+        ],
+      },
+    ],
+  },
 ]
+
+function normalizeText(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+}
+
+function isChildActive(item, child, pathname, searchParams) {
+  if (pathname !== item.basePath) return false
+  if (child.isAction) {
+    const entries = Object.entries(child.match || {})
+    return entries.length > 0 && entries.every(([k, v]) => (searchParams.get(k) || '').toUpperCase() === String(v).toUpperCase())
+  }
+  const hasAnyRelevantParam = Array.from(searchParams.keys()).some((k) => k !== 'terminal')
+  if (!hasAnyRelevantParam) {
+    return Boolean(child.isDefault)
+  }
+  const matchEntries = Object.entries(child.match || {})
+  if (matchEntries.length === 0) return false
+  return matchEntries.every(([k, expected]) => {
+    const actual = (searchParams.get(k) || '').toUpperCase()
+    const exp = String(expected || '').toUpperCase()
+    return actual === exp
+  })
+}
 
 export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, subtitle, actions, children }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search])
+
+  const [menuQuery, setMenuQuery] = useState('')
+  const [expandedGroups, setExpandedGroups] = useState(() => {
+    const initial = {}
+    MENU_SECTIONS.forEach((sec) => {
+      sec.items.forEach((it) => {
+        if (it.children && it.basePath === location.pathname) {
+          initial[it.id] = true
+        }
+      })
+    })
+    return initial
+  })
+
+  // Auto-expande o módulo correspondente à rota atual sempre que navegar
+  useEffect(() => {
+    MENU_SECTIONS.forEach((sec) => {
+      sec.items.forEach((it) => {
+        if (it.children && it.basePath === location.pathname) {
+          setExpandedGroups((prev) => (prev[it.id] ? prev : { ...prev, [it.id]: true }))
+        }
+      })
+    })
+  }, [location.pathname])
 
   const handleLogout = () => {
     logout()
@@ -45,7 +485,61 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
     navigate('/')
   }
 
-  const visibleItems = NAV_ITEMS.filter((item) => item.roles.includes(user?.role))
+  const toggleGroup = (id) => {
+    setExpandedGroups((prev) => ({ ...prev, [id]: !prev[id] }))
+  }
+
+  const normalizedQuery = normalizeText(menuQuery.trim())
+
+  const filteredSections = useMemo(() => {
+    const role = user?.role
+    return MENU_SECTIONS.map((sec) => {
+      const items = sec.items
+        .filter((it) => it.roles.includes(role))
+        .map((it) => {
+          if (!normalizedQuery) return it
+          const parentMatch =
+            normalizeText(it.label).includes(normalizedQuery) ||
+            normalizeText(it.keywords).includes(normalizedQuery)
+          if (!it.children) {
+            return parentMatch ? it : null
+          }
+          const matchingChildren = it.children.filter(
+            (ch) =>
+              normalizeText(ch.label).includes(normalizedQuery) ||
+              normalizeText(ch.keywords).includes(normalizedQuery)
+          )
+          if (parentMatch) return it
+          if (matchingChildren.length > 0) {
+            return { ...it, children: matchingChildren }
+          }
+          return null
+        })
+        .filter(Boolean)
+
+      return { ...sec, items }
+    }).filter((sec) => sec.items.length > 0)
+  }, [user?.role, normalizedQuery])
+
+  // Breadcrumb automático baseado na rota e subaba atual
+  const breadcrumb = useMemo(() => {
+    for (const sec of MENU_SECTIONS) {
+      for (const it of sec.items) {
+        if (it.to === location.pathname) {
+          return { moduleLabel: it.label, moduleTo: it.to, subLabel: null }
+        }
+        if (it.basePath === location.pathname && it.children) {
+          const activeChild = it.children.find((ch) => isChildActive(it, ch, location.pathname, searchParams))
+          return {
+            moduleLabel: it.label,
+            moduleTo: it.children[0]?.to || it.basePath,
+            subLabel: activeChild?.label || null,
+          }
+        }
+      }
+    }
+    return null
+  }, [location.pathname, searchParams])
 
   return (
     <div className="page admin-page">
@@ -60,31 +554,108 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
             <small>{user?.email}</small>
           </div>
 
-          <nav className="admin-nav" aria-label="Menu da Central do Administrador">
-            {visibleItems.map((item) => {
-              const Icon = item.icon
-              return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  className={({ isActive }) => `admin-nav-link ${isActive ? 'is-active' : ''}`}
-                >
-                  <Icon />
-                  <span>{item.label}</span>
-                </NavLink>
-              )
-            })}
+          {/* Busca rápida no menu ERP */}
+          <div className="admin-menu-search">
+            <FaSearch className="admin-menu-search-icon" />
+            <input
+              type="text"
+              placeholder="Buscar tela ou função..."
+              value={menuQuery}
+              onChange={(e) => setMenuQuery(e.target.value)}
+              aria-label="Buscar módulo ou tela no menu lateral"
+            />
+            {menuQuery && (
+              <button
+                type="button"
+                className="admin-menu-search-clear"
+                onClick={() => setMenuQuery('')}
+                title="Limpar busca do menu"
+              >
+                <FaTimes />
+              </button>
+            )}
+          </div>
+
+          <nav className="admin-nav" aria-label="Menu ERP da Central do Administrador">
+            {filteredSections.length === 0 ? (
+              <div className="admin-menu-empty mono">Nenhuma tela encontrada para "{menuQuery}".</div>
+            ) : (
+              filteredSections.map((sec) => (
+                <div key={sec.id} className="admin-nav-section">
+                  <div className="admin-nav-section-title mono">{sec.title}</div>
+                  {sec.items.map((item) => {
+                    const Icon = item.icon
+                    if (!item.children) {
+                      return (
+                        <NavLink
+                          key={item.id}
+                          to={item.to}
+                          end={item.end}
+                          className={({ isActive }) =>
+                            `admin-nav-link ${isActive ? 'is-active' : ''} ${item.highlight ? 'is-pdv-shortcut' : ''}`
+                          }
+                        >
+                          <Icon className="admin-nav-ico" />
+                          <span className="admin-nav-text">{item.label}</span>
+                        </NavLink>
+                      )
+                    }
+
+                    const isRouteInGroup = location.pathname === item.basePath
+                    const isOpen = Boolean(normalizedQuery) || Boolean(expandedGroups[item.id])
+
+                    return (
+                      <div key={item.id} className={`admin-nav-group ${isOpen ? 'is-open' : ''}`}>
+                        <button
+                          type="button"
+                          className={`admin-nav-link admin-nav-parent ${isRouteInGroup ? 'is-active' : ''}`}
+                          onClick={() => toggleGroup(item.id)}
+                          aria-expanded={isOpen}
+                        >
+                          <Icon className="admin-nav-ico" />
+                          <span className="admin-nav-text">{item.label}</span>
+                          <span className="admin-nav-chevron">
+                            {isOpen ? <FaChevronDown /> : <FaChevronRight />}
+                          </span>
+                        </button>
+
+                        {isOpen && (
+                          <div className="admin-nav-submenu" role="group" aria-label={`Submenu de ${item.label}`}>
+                            {item.children.map((child) => {
+                              const active = isChildActive(item, child, location.pathname, searchParams)
+                              return (
+                                <Link
+                                  key={child.to}
+                                  to={child.to}
+                                  className={`admin-nav-sublink ${active ? 'is-active' : ''} ${
+                                    child.isAction ? 'is-action' : ''
+                                  }`}
+                                >
+                                  <span className="admin-nav-subdot">
+                                    {child.isAction ? <FaPlus /> : null}
+                                  </span>
+                                  <span>{child.label}</span>
+                                </Link>
+                              )
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              ))
+            )}
           </nav>
 
           <div className="admin-sidebar-footer">
             <Link to="/" className="admin-nav-link">
-              <FaStore />
-              <span>Voltar à Loja</span>
+              <FaStore className="admin-nav-ico" />
+              <span className="admin-nav-text">Voltar à Loja</span>
             </Link>
             <button type="button" onClick={handleLogout} className="admin-nav-link admin-logout-btn">
-              <FaSignOutAlt />
-              <span>Sair</span>
+              <FaSignOutAlt className="admin-nav-ico" />
+              <span className="admin-nav-text">Sair</span>
             </button>
           </div>
         </aside>
@@ -92,6 +663,19 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
         <section className="admin-main">
           <header className="admin-topbar">
             <div>
+              {breadcrumb && (
+                <nav className="admin-breadcrumb mono" aria-label="Localização atual">
+                  <Link to={user?.role === 'ADMIN' ? '/admin' : '/admin/pedidos'}>Central Admin</Link>
+                  <span className="admin-breadcrumb-sep">›</span>
+                  <Link to={breadcrumb.moduleTo}>{breadcrumb.moduleLabel}</Link>
+                  {breadcrumb.subLabel && (
+                    <>
+                      <span className="admin-breadcrumb-sep">›</span>
+                      <span className="admin-breadcrumb-current">{breadcrumb.subLabel}</span>
+                    </>
+                  )}
+                </nav>
+              )}
               <span className="eyebrow">{eyebrow}</span>
               <h1 className="section-heading">{title}</h1>
               {subtitle && <p className="admin-subtitle">{subtitle}</p>}

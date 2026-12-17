@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
   FaTags,
@@ -116,7 +117,13 @@ function getStatusBadgeClass(status) {
 }
 
 export default function AdminPromotions() {
-  const [activeTab, setActiveTab] = useState('PROMOCOES') // PROMOCOES | CUPONS
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tabParam = (searchParams.get('tab') || '').toUpperCase()
+  const clubeParam = searchParams.get('clube') === '1'
+  const acaoParam = (searchParams.get('acao') || '').toUpperCase()
+
+  const [activeTab, setActiveTabState] = useState(() => (tabParam === 'CUPONS' ? 'CUPONS' : 'PROMOCOES'))
+  const [somenteClube, setSomenteClubeState] = useState(() => clubeParam)
   const [promocoes, setPromocoes] = useState([])
   const [cupons, setCupons] = useState([])
   const [allProducts, setAllProducts] = useState([])
@@ -393,6 +400,21 @@ export default function AdminPromotions() {
     setCouponModalOpen(true)
   }
 
+  useEffect(() => {
+    if (!acaoParam) return
+    if (acaoParam === 'NOVA_PROMO') {
+      setActiveTabState('PROMOCOES')
+      openCreatePromo(false)
+    } else if (acaoParam === 'NOVO_CUPOM') {
+      setActiveTabState('CUPONS')
+      openCreateCoupon()
+    }
+    const next = new URLSearchParams(searchParams)
+    next.delete('acao')
+    setSearchParams(next, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [acaoParam])
+
   const handleGenerateCode = () => {
     const prefixes = ['GUINA', 'MOTOR', 'TURBO', 'PISTA', 'AUTO']
     const prefix = prefixes[Math.floor(Math.random() * prefixes.length)]
@@ -461,6 +483,34 @@ export default function AdminPromotions() {
       toast.error(err.message || 'Erro ao alterar status do cupom')
     }
   }
+
+  const setActiveTab = (nextTab) => {
+    setActiveTabState(nextTab)
+    const next = new URLSearchParams()
+    next.set('tab', nextTab)
+    if (nextTab === 'PROMOCOES' && somenteClube) next.set('clube', '1')
+    setSearchParams(next, { replace: true })
+  }
+
+  const setSomenteClube = (flag) => {
+    setSomenteClubeState(flag)
+    const next = new URLSearchParams()
+    next.set('tab', 'PROMOCOES')
+    if (flag) next.set('clube', '1')
+    setSearchParams(next, { replace: true })
+  }
+
+  useEffect(() => {
+    if (tabParam === 'CUPONS' || tabParam === 'PROMOCOES') {
+      setActiveTabState(tabParam)
+    }
+    setSomenteClubeState(clubeParam)
+  }, [tabParam, clubeParam])
+
+  const promocoesExibidas = useMemo(
+    () => (somenteClube ? promocoes.filter((p) => Boolean(p.exclusivaClube)) : promocoes),
+    [promocoes, somenteClube]
+  )
 
   const handleDeleteCoupon = async (cupom) => {
     if (!window.confirm(`Deseja excluir o cupom "${cupom.codigo}"?`)) return
@@ -633,27 +683,45 @@ export default function AdminPromotions() {
       {/* ABA 1: PROMOÇÕES EM PRODUTOS */}
       {activeTab === 'PROMOCOES' && (
         <div className="admin-card panel">
-          <div className="admin-card-head">
+          <div className="admin-card-head" style={{ flexWrap: 'wrap', gap: 10 }}>
             <h2>
-              <FaTags /> Campanhas de Desconto em Anúncios
+              <FaTags /> {somenteClube ? 'Ofertas Exclusivas · Clube GuinaCar' : 'Campanhas de Desconto em Anúncios'}
             </h2>
-            <button type="button" className="btn btn-outline btn-sm" onClick={() => openCreatePromo(false)}>
-              <FaPlus /> Criar Campanha
-            </button>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className={`admin-icon-btn ${!somenteClube ? 'is-primary' : ''}`}
+                onClick={() => setSomenteClube(false)}
+              >
+                Todas ({promocoes.length})
+              </button>
+              <button
+                type="button"
+                className={`admin-icon-btn ${somenteClube ? 'is-primary' : ''}`}
+                onClick={() => setSomenteClube(true)}
+                style={somenteClube ? undefined : { borderColor: 'rgba(245, 158, 11, 0.45)', color: '#fcd34d' }}
+              >
+                <FaCrown /> Clube GuinaCar ({promocoes.filter((p) => p.exclusivaClube).length})
+              </button>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => openCreatePromo(somenteClube)}>
+                <FaPlus /> Criar Campanha
+              </button>
+            </div>
           </div>
 
           {loading ? (
             <div className="skeleton" style={{ height: 220 }} />
-          ) : promocoes.length === 0 ? (
+          ) : promocoesExibidas.length === 0 ? (
             <div className="promo-empty-state">
               <FaTags />
-              <h3>Nenhuma promoção cadastrada ainda</h3>
+              <h3>{somenteClube ? 'Nenhuma oferta do Clube GuinaCar ainda' : 'Nenhuma promoção cadastrada ainda'}</h3>
               <p>
-                Crie campanhas estilo Mercado Livre (ex: <strong>OFERTA DO DIA</strong> com 15% OFF)
-                e selecione exatamente quais produtos terão preço riscado na loja.
+                {somenteClube
+                  ? 'Crie campanhas exclusivas para clientes cadastrados no Clube GuinaCar com disparo de ofertas por e-mail.'
+                  : 'Crie campanhas estilo Mercado Livre (ex: OFERTA DO DIA com 15% OFF) e selecione exatamente quais produtos terão preço riscado na loja.'}
               </p>
-              <button type="button" className="btn btn-primary" onClick={() => openCreatePromo(false)}>
-                <FaPlus /> Cadastrar Primeira Promoção
+              <button type="button" className="btn btn-primary" onClick={() => openCreatePromo(somenteClube)}>
+                <FaPlus /> {somenteClube ? 'Criar Oferta Clube GuinaCar' : 'Cadastrar Primeira Promoção'}
               </button>
             </div>
           ) : (
@@ -671,7 +739,7 @@ export default function AdminPromotions() {
                   </tr>
                 </thead>
                 <tbody>
-                  {promocoes.map((promo) => {
+                  {promocoesExibidas.map((promo) => {
                     const ini = formatDateBr(promo.dataInicio)
                     const fim = formatDateBr(promo.dataFim)
                     return (

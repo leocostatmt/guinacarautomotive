@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { FaTruck, FaBoxOpen, FaEye, FaTimes, FaPaperPlane, FaPrint, FaUndo, FaCheckCircle, FaTimesCircle, FaFileInvoice } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
@@ -154,15 +155,47 @@ function printPackingSlip(order) {
   win.document.close()
 }
 
+const VALID_ORDER_TABS = new Set(['TODOS', 'ENVIOS', 'DEVOLUCOES'])
+
 export default function AdminOrders() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'ADMIN'
-  const [tab, setTab] = useState('TODOS') // TODOS | ENVIOS | DEVOLUCOES
-  const [statusFilter, setStatusFilter] = useState('')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tabParam = (searchParams.get('tab') || '').toUpperCase()
+  const statusParam = (searchParams.get('status') || '').toUpperCase()
+
+  const [tab, setTabState] = useState(() => (VALID_ORDER_TABS.has(tabParam) ? tabParam : 'TODOS'))
+  const [statusFilter, setStatusFilterState] = useState(() => (STATUS_MAP[statusParam] ? statusParam : ''))
   const [busca, setBusca] = useState('')
   const [page, setPage] = useState(0)
   const [pageData, setPageData] = useState({ content: [], totalElements: 0, totalPages: 0 })
   const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    const nextTab = VALID_ORDER_TABS.has(tabParam) ? tabParam : 'TODOS'
+    const nextStatus = nextTab === 'TODOS' && STATUS_MAP[statusParam] ? statusParam : ''
+    setTabState(nextTab)
+    setStatusFilterState(nextStatus)
+    setPage(0)
+  }, [tabParam, statusParam])
+
+  const setTab = (nextTab) => {
+    setTabState(nextTab)
+    setStatusFilterState('')
+    setPage(0)
+    const next = new URLSearchParams()
+    next.set('tab', nextTab)
+    setSearchParams(next, { replace: true })
+  }
+
+  const setStatusFilter = (nextStatus) => {
+    setStatusFilterState(nextStatus)
+    setPage(0)
+    const next = new URLSearchParams()
+    next.set('tab', 'TODOS')
+    if (nextStatus) next.set('status', nextStatus)
+    setSearchParams(next, { replace: true })
+  }
 
   const [detailOrder, setDetailOrder] = useState(null)
   const [detailNotas, setDetailNotas] = useState([])

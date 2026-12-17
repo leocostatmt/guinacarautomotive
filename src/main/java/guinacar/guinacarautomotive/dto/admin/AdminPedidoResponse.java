@@ -16,6 +16,7 @@ public record AdminPedidoResponse(
         String clienteTelefone,
         String status,
         String canalVenda,
+        String terminalCodigo,
         String vendedorNome,
         String numeroCupomFiscal,
         String detalhesPagamentoPdv,

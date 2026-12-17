@@ -6,6 +6,7 @@ import guinacar.guinacarautomotive.dto.admin.DespacharPedidoRequest;
 import guinacar.guinacarautomotive.dto.common.PageResponse;
 import guinacar.guinacarautomotive.service.AdminPedidoService;
 import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/admin/pedidos")
@@ -34,10 +37,13 @@ public class AdminPedidoController {
             @RequestParam(required = false, defaultValue = "ONLINE") String canal,
             @RequestParam(defaultValue = "false") boolean somenteEnvios,
             @RequestParam(required = false) String busca,
+            @RequestParam(required = false) String terminal,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "15") int size
     ) {
-        return ResponseEntity.ok(adminPedidoService.listar(status, canal, somenteEnvios, busca, page, size));
+        return ResponseEntity.ok(adminPedidoService.listar(status, canal, somenteEnvios, busca, terminal, dataInicio, dataFim, page, size));
     }
 
     @PatchMapping("/{id}/status")

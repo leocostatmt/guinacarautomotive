@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, Fragment } from 'react'
-import { Link } from 'react-router-dom'
+import { useState, useEffect, useCallback, useRef, Fragment } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
   FaCashRegister,
@@ -81,11 +81,32 @@ function formatDateOnly(iso) {
     : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const VALID_PDV_TABS = new Set(['CONSISTENCIA', 'RESUMO', 'OPERADORES', 'VENDAS', 'CAIXAS', 'AUDITORIA'])
+
 function toIsoDate(d) {
   const y = d.getFullYear()
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
   return `${y}-${m}-${day}`
+}
+
+function isoDaysAgo(days) {
+  const d = new Date()
+  d.setDate(d.getDate() - days)
+  return toIsoDate(d)
+}
+
+function isoStartOfMonth() {
+  const now = new Date()
+  return toIsoDate(new Date(now.getFullYear(), now.getMonth(), 1))
+}
+
+function isValidIsoDate(val) {
+  if (!val || !ISO_DATE_RE.test(val)) return false
+  const [y, m, d] = val.split('-').map(Number)
+  const dt = new Date(y, m - 1, d)
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d
 }
 
 function labelFormaPagamento(code) {
@@ -105,8 +126,38 @@ function labelTerminal(code) {
 }
 
 export default function AdminPdvAudit() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tabParam = (searchParams.get('tab') || '').toUpperCase()
   const hojeIso = toIsoDate(new Date())
-  const [tab, setTab] = useState('CONSISTENCIA') // CONSISTENCIA | RESUMO | OPERADORES | VENDAS | CAIXAS | AUDITORIA
+  const ontemIso = isoDaysAgo(1)
+  const seteDiasIso = isoDaysAgo(6)
+  const inicioMesIso = isoStartOfMonth()
+
+  const [tab, setTabState] = useState(() => (VALID_PDV_TABS.has(tabParam) ? tabParam : 'CONSISTENCIA'))
+
+  useEffect(() => {
+    if (VALID_PDV_TABS.has(tabParam) && tabParam !== tab) {
+      setTabState(tabParam)
+    }
+  }, [tabParam, tab])
+
+  const setTab = useCallback(
+    (nextTab) => {
+      if (!VALID_PDV_TABS.has(nextTab)) return
+      setTabState(nextTab)
+      const next = new URLSearchParams(searchParams)
+      next.set('tab', nextTab)
+      setSearchParams(next, { replace: true })
+    },
+    [searchParams, setSearchParams]
+  )
+
+  // Controles anti-corrida (evita resposta lenta antiga sobrescrever filtro mais recente)
+  const consistenciaReqRef = useRef(0)
+  const resumoReqRef = useRef(0)
+  const vendasReqRef = useRef(0)
+  const caixasReqRef = useRef(0)
+  const logsReqRef = useRef(0)
 
   // Log de Vendas & Consistência por Data & Terminal (Rotina Diária PDV 1 / PDV 2)
   const [consistenciaData, setConsistenciaData] = useState(hojeIso)
@@ -126,16 +177,29 @@ export default function AdminPdvAudit() {
   const [loadingResumo, setLoadingResumo] = useState(true)
   const [expandedSales, setExpandedSales] = useState({}) // { [pedidoId]: true }
 
+  // Filtros de Sessões de Caixa
+  const [caixasTerminal, setCaixasTerminal] = useState('TODOS')
+  const [caixasStatus, setCaixasStatus] = useState('')
+  const [caixasInicio, setCaixasInicio] = useState('')
+  const [caixasFim, setCaixasFim] = useState('')
   const [caixas, setCaixas] = useState([])
   const [loadingCaixas, setLoadingCaixas] = useState(true)
 
+  // Filtros de Histórico de Vendas Balcão
   const [vendasBusca, setVendasBusca] = useState('')
   const [vendasStatus, setVendasStatus] = useState('')
+  const [vendasTerminal, setVendasTerminal] = useState('TODOS')
+  const [vendasInicio, setVendasInicio] = useState('')
+  const [vendasFim, setVendasFim] = useState('')
   const [vendasPage, setVendasPage] = useState(0)
   const [vendasData, setVendasData] = useState({ content: [], totalElements: 0, totalPages: 0 })
   const [loadingVendas, setLoadingVendas] = useState(false)
 
+  // Filtros de Logs de Auditoria
   const [acaoFilter, setAcaoFilter] = useState('')
+  const [logsTerminal, setLogsTerminal] = useState('TODOS')
+  const [logsInicio, setLogsInicio] = useState('')
+  const [logsFim, setLogsFim] = useState('')
   const [busca, setBusca] = useState('')
   const [page, setPage] = useState(0)
   const [logsPage, setLogsPage] = useState({ content: [], totalElements: 0, totalPages: 0 })
@@ -151,16 +215,24 @@ export default function AdminPdvAudit() {
   const [loadingCaixaVendas, setLoadingCaixaVendas] = useState(false)
 
   const loadConsistenciaDia = useCallback(async () => {
+    if (!isValidIsoDate(consistenciaData)) return
+    const reqId = ++consistenciaReqRef.current
     setLoadingConsistencia(true)
     try {
       const res = await adminFetch('/api/pdv/rotina/consistencia', {
         params: { data: consistenciaData, terminal: consistenciaTerminal },
       })
-      setConsistencia(res)
+      if (reqId === consistenciaReqRef.current) {
+        setConsistencia(res)
+      }
     } catch (err) {
-      toast.error(err.message || 'Erro ao carregar log de vendas e consistência do dia')
+      if (reqId === consistenciaReqRef.current) {
+        toast.error(err.message || 'Erro ao carregar log de vendas e consistência do dia')
+      }
     } finally {
-      setLoadingConsistencia(false)
+      if (reqId === consistenciaReqRef.current) {
+        setLoadingConsistencia(false)
+      }
     }
   }, [consistenciaData, consistenciaTerminal])
 
@@ -196,22 +268,32 @@ export default function AdminPdvAudit() {
   }
 
   const loadResumoDiario = useCallback(async () => {
+    if (!isValidIsoDate(dataInicio) || !isValidIsoDate(dataFim)) return
+    const reqId = ++resumoReqRef.current
     setLoadingResumo(true)
+    const ini = dataInicio <= dataFim ? dataInicio : dataFim
+    const fim = dataInicio <= dataFim ? dataFim : dataInicio
     try {
       const res = await adminFetch('/api/pdv/relatorio-diario', {
         params: {
-          dataInicio,
-          dataFim,
+          dataInicio: ini,
+          dataFim: fim,
           terminal: resumoTerminal,
           operadorId: operadorFiltro || undefined,
           busca: resumoBusca.trim() || undefined,
         },
       })
-      setResumoDiario(res)
+      if (reqId === resumoReqRef.current) {
+        setResumoDiario(res)
+      }
     } catch (err) {
-      toast.error(err.message || 'Erro ao carregar resumo diário dos PDVs')
+      if (reqId === resumoReqRef.current) {
+        toast.error(err.message || 'Erro ao carregar resumo diário dos PDVs')
+      }
     } finally {
-      setLoadingResumo(false)
+      if (reqId === resumoReqRef.current) {
+        setLoadingResumo(false)
+      }
     }
   }, [dataInicio, dataFim, resumoTerminal, operadorFiltro, resumoBusca])
 
@@ -257,44 +339,92 @@ export default function AdminPdvAudit() {
   }
 
   const loadCaixas = useCallback(async () => {
+    if ((caixasInicio && !isValidIsoDate(caixasInicio)) || (caixasFim && !isValidIsoDate(caixasFim))) return
+    const reqId = ++caixasReqRef.current
     setLoadingCaixas(true)
     try {
-      const res = await adminFetch('/api/pdv/caixa/historico')
-      setCaixas(Array.isArray(res) ? res : [])
+      const res = await adminFetch('/api/pdv/caixa/historico', {
+        params: {
+          terminal: caixasTerminal,
+          status: caixasStatus || undefined,
+          dataInicio: caixasInicio || undefined,
+          dataFim: caixasFim || undefined,
+        },
+      })
+      if (reqId === caixasReqRef.current) {
+        setCaixas(Array.isArray(res) ? res : [])
+      }
     } catch (err) {
-      toast.error(err.message || 'Erro ao carregar caixas')
+      if (reqId === caixasReqRef.current) {
+        toast.error(err.message || 'Erro ao carregar caixas')
+      }
     } finally {
-      setLoadingCaixas(false)
+      if (reqId === caixasReqRef.current) {
+        setLoadingCaixas(false)
+      }
     }
-  }, [])
+  }, [caixasTerminal, caixasStatus, caixasInicio, caixasFim])
 
   const loadLogs = useCallback(async () => {
+    if ((logsInicio && !isValidIsoDate(logsInicio)) || (logsFim && !isValidIsoDate(logsFim))) return
+    const reqId = ++logsReqRef.current
     setLoadingLogs(true)
     try {
       const res = await adminFetch('/api/pdv/auditoria', {
-        params: { acao: acaoFilter, busca, page, size: 25 },
+        params: {
+          acao: acaoFilter || undefined,
+          terminal: logsTerminal,
+          dataInicio: logsInicio || undefined,
+          dataFim: logsFim || undefined,
+          busca: busca.trim() || undefined,
+          page,
+          size: 25,
+        },
       })
-      setLogsPage(res || { content: [], totalElements: 0, totalPages: 0 })
+      if (reqId === logsReqRef.current) {
+        setLogsPage(res || { content: [], totalElements: 0, totalPages: 0 })
+      }
     } catch (err) {
-      toast.error(err.message || 'Erro ao carregar logs de auditoria')
+      if (reqId === logsReqRef.current) {
+        toast.error(err.message || 'Erro ao carregar logs de auditoria')
+      }
     } finally {
-      setLoadingLogs(false)
+      if (reqId === logsReqRef.current) {
+        setLoadingLogs(false)
+      }
     }
-  }, [acaoFilter, busca, page])
+  }, [acaoFilter, logsTerminal, logsInicio, logsFim, busca, page])
 
   const loadVendasBalcao = useCallback(async () => {
+    if ((vendasInicio && !isValidIsoDate(vendasInicio)) || (vendasFim && !isValidIsoDate(vendasFim))) return
+    const reqId = ++vendasReqRef.current
     setLoadingVendas(true)
     try {
       const res = await adminFetch('/api/admin/pedidos', {
-        params: { canal: 'BALCAO', status: vendasStatus, busca: vendasBusca, page: vendasPage, size: 15 },
+        params: {
+          canal: 'BALCAO',
+          terminal: vendasTerminal,
+          dataInicio: vendasInicio || undefined,
+          dataFim: vendasFim || undefined,
+          status: vendasStatus || undefined,
+          busca: vendasBusca.trim() || undefined,
+          page: vendasPage,
+          size: 15,
+        },
       })
-      setVendasData(res || { content: [], totalElements: 0, totalPages: 0 })
+      if (reqId === vendasReqRef.current) {
+        setVendasData(res || { content: [], totalElements: 0, totalPages: 0 })
+      }
     } catch (err) {
-      toast.error(err.message || 'Erro ao carregar vendas do balcão')
+      if (reqId === vendasReqRef.current) {
+        toast.error(err.message || 'Erro ao carregar vendas do balcão')
+      }
     } finally {
-      setLoadingVendas(false)
+      if (reqId === vendasReqRef.current) {
+        setLoadingVendas(false)
+      }
     }
-  }, [vendasBusca, vendasStatus, vendasPage])
+  }, [vendasBusca, vendasStatus, vendasTerminal, vendasInicio, vendasFim, vendasPage])
 
   useEffect(() => {
     if (tab !== 'CONSISTENCIA') return
@@ -369,7 +499,11 @@ export default function AdminPdvAudit() {
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <AdminExportButtons
             modulo="resumo-pdv"
-            params={{ inicio: dataInicio, fim: dataFim }}
+            params={{
+              inicio: isValidIsoDate(dataInicio) ? dataInicio : hojeIso,
+              fim: isValidIsoDate(dataFim) ? dataFim : hojeIso,
+              terminal: resumoTerminal,
+            }}
             excelLabel="Resumo PDV (.xlsx)"
             csvLabel="CSV"
           />
@@ -439,12 +573,8 @@ export default function AdminPdvAudit() {
               </button>
               <button
                 type="button"
-                className="admin-icon-btn"
-                onClick={() => {
-                  const y = new Date()
-                  y.setDate(y.getDate() - 1)
-                  setConsistenciaData(toIsoDate(y))
-                }}
+                className={`admin-icon-btn ${consistenciaData === ontemIso ? 'is-primary' : ''}`}
+                onClick={() => setConsistenciaData(ontemIso)}
               >
                 Ontem
               </button>
@@ -453,6 +583,7 @@ export default function AdminPdvAudit() {
                 type="date"
                 className="admin-select mono"
                 value={consistenciaData}
+                max={hojeIso}
                 onChange={(e) => setConsistenciaData(e.target.value)}
               />
               <span style={{ width: 1, height: 22, background: 'var(--line)', margin: '0 4px' }} />
@@ -991,21 +1122,21 @@ export default function AdminPdvAudit() {
             </button>
             <button
               type="button"
-              className="admin-icon-btn"
+              className={`admin-icon-btn ${dataInicio === ontemIso && dataFim === ontemIso ? 'is-primary' : ''}`}
               onClick={() => applyDatePreset('ONTEM')}
             >
               Ontem
             </button>
             <button
               type="button"
-              className="admin-icon-btn"
+              className={`admin-icon-btn ${dataInicio === seteDiasIso && dataFim === hojeIso ? 'is-primary' : ''}`}
               onClick={() => applyDatePreset('7DIAS')}
             >
               7 dias
             </button>
             <button
               type="button"
-              className="admin-icon-btn"
+              className={`admin-icon-btn ${dataInicio === inicioMesIso && dataFim === hojeIso ? 'is-primary' : ''}`}
               onClick={() => applyDatePreset('MES')}
             >
               Este Mês
@@ -1018,14 +1149,28 @@ export default function AdminPdvAudit() {
               type="date"
               className="admin-select"
               value={dataInicio}
-              onChange={(e) => setDataInicio(e.target.value)}
+              max={hojeIso}
+              onChange={(e) => {
+                const v = e.target.value
+                setDataInicio(v)
+                if (isValidIsoDate(v) && isValidIsoDate(dataFim) && v > dataFim) {
+                  setDataFim(v)
+                }
+              }}
             />
             <label className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)' }}>Até:</label>
             <input
               type="date"
               className="admin-select"
               value={dataFim}
-              onChange={(e) => setDataFim(e.target.value)}
+              max={hojeIso}
+              onChange={(e) => {
+                const v = e.target.value
+                setDataFim(v)
+                if (isValidIsoDate(v) && isValidIsoDate(dataInicio) && v < dataInicio) {
+                  setDataInicio(v)
+                }
+              }}
             />
           </div>
 
@@ -1635,7 +1780,75 @@ export default function AdminPdvAudit() {
 
       {tab === 'VENDAS' && (
         <>
-          <div className="admin-toolbar panel">
+          <div className="admin-toolbar panel" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              {[
+                { label: 'Todas datas', ini: '', fim: '' },
+                { label: 'Hoje', ini: hojeIso, fim: hojeIso },
+                { label: '7 dias', ini: seteDiasIso, fim: hojeIso },
+                { label: 'Este Mês', ini: inicioMesIso, fim: hojeIso },
+              ].map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  className={`admin-icon-btn ${vendasInicio === p.ini && vendasFim === p.fim ? 'is-primary' : ''}`}
+                  onClick={() => {
+                    setVendasInicio(p.ini)
+                    setVendasFim(p.fim)
+                    setVendasPage(0)
+                  }}
+                >
+                  {p.label}
+                </button>
+              ))}
+              <label className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)', marginLeft: 4 }}>De:</label>
+              <input
+                type="date"
+                className="admin-select mono"
+                value={vendasInicio}
+                max={hojeIso}
+                onChange={(e) => {
+                  const v = e.target.value
+                  setVendasInicio(v)
+                  if (isValidIsoDate(v) && isValidIsoDate(vendasFim) && v > vendasFim) setVendasFim(v)
+                  setVendasPage(0)
+                }}
+              />
+              <label className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)' }}>Até:</label>
+              <input
+                type="date"
+                className="admin-select mono"
+                value={vendasFim}
+                max={hojeIso}
+                onChange={(e) => {
+                  const v = e.target.value
+                  setVendasFim(v)
+                  if (isValidIsoDate(v) && isValidIsoDate(vendasInicio) && v < vendasInicio) setVendasInicio(v)
+                  setVendasPage(0)
+                }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              {[
+                { code: 'TODOS', label: 'Todos os PDVs' },
+                { code: 'PDV-01', label: 'PDV 1' },
+                { code: 'PDV-02', label: 'PDV 2' },
+              ].map((opt) => (
+                <button
+                  key={opt.code}
+                  type="button"
+                  className={`admin-icon-btn ${vendasTerminal === opt.code ? 'is-primary' : ''}`}
+                  onClick={() => {
+                    setVendasTerminal(opt.code)
+                    setVendasPage(0)
+                  }}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
             <input
               className="admin-search-input"
               placeholder="Buscar venda do balcão por cupom (PDV-...), #id ou cliente..."
@@ -1658,7 +1871,15 @@ export default function AdminPdvAudit() {
               <option value="CANCELADO">Canceladas</option>
               <option value="DEVOLVIDO">Devolvidas</option>
             </select>
-            <AdminExportButtons modulo="vendas" params={{ canal: 'BALCAO' }} />
+            <AdminExportButtons
+              modulo="vendas"
+              params={{
+                canal: 'BALCAO',
+                terminal: vendasTerminal,
+                inicio: isValidIsoDate(vendasInicio) ? vendasInicio : undefined,
+                fim: isValidIsoDate(vendasFim) ? vendasFim : undefined,
+              }}
+            />
           </div>
 
           <div className="admin-card panel">
@@ -1672,7 +1893,7 @@ export default function AdminPdvAudit() {
                   <table className="admin-table">
                     <thead>
                       <tr>
-                        <th>Cupom</th>
+                        <th>PDV / Cupom</th>
                         <th>Cliente</th>
                         <th>Operador</th>
                         <th>Pagamento</th>
@@ -1685,7 +1906,12 @@ export default function AdminPdvAudit() {
                       {vendasData.content.map((v) => (
                         <tr key={v.id}>
                           <td>
-                            <strong className="mono">{v.numeroCupomFiscal || `#${String(v.id).padStart(4, '0')}`}</strong>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <span className={`admin-badge ${v.terminalCodigo === 'PDV-02' ? 'admin-badge-blue' : 'admin-badge-red'}`}>
+                                {labelTerminal(v.terminalCodigo)}
+                              </span>
+                              <strong className="mono">{v.numeroCupomFiscal || `#${String(v.id).padStart(4, '0')}`}</strong>
+                            </div>
                             <span className="admin-subtext mono">{formatDate(v.criadoEm)}</span>
                           </td>
                           <td>
@@ -1773,11 +1999,85 @@ export default function AdminPdvAudit() {
 
       {tab === 'CAIXAS' && (
         <>
-          <div className="admin-toolbar panel" style={{ justifyContent: 'space-between' }}>
-            <span className="mono" style={{ fontSize: '0.8rem', color: 'var(--gray)' }}>
-              Clique em <strong style={{ color: '#fff' }}>Ver Vendas</strong> para consultar todos os cupons e movimentações de uma sessão de caixa.
-            </span>
-            <AdminExportButtons modulo="caixas" />
+          <div className="admin-toolbar panel" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              {[
+                { label: 'Recentes', ini: '', fim: '' },
+                { label: 'Hoje', ini: hojeIso, fim: hojeIso },
+                { label: '7 dias', ini: seteDiasIso, fim: hojeIso },
+                { label: 'Este Mês', ini: inicioMesIso, fim: hojeIso },
+              ].map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  className={`admin-icon-btn ${caixasInicio === p.ini && caixasFim === p.fim ? 'is-primary' : ''}`}
+                  onClick={() => {
+                    setCaixasInicio(p.ini)
+                    setCaixasFim(p.fim)
+                  }}
+                >
+                  {p.label}
+                </button>
+              ))}
+              <label className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)', marginLeft: 4 }}>De:</label>
+              <input
+                type="date"
+                className="admin-select mono"
+                value={caixasInicio}
+                max={hojeIso}
+                onChange={(e) => {
+                  const v = e.target.value
+                  setCaixasInicio(v)
+                  if (isValidIsoDate(v) && isValidIsoDate(caixasFim) && v > caixasFim) setCaixasFim(v)
+                }}
+              />
+              <label className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)' }}>Até:</label>
+              <input
+                type="date"
+                className="admin-select mono"
+                value={caixasFim}
+                max={hojeIso}
+                onChange={(e) => {
+                  const v = e.target.value
+                  setCaixasFim(v)
+                  if (isValidIsoDate(v) && isValidIsoDate(caixasInicio) && v < caixasInicio) setCaixasInicio(v)
+                }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              {[
+                { code: 'TODOS', label: 'Todos os PDVs' },
+                { code: 'PDV-01', label: 'PDV 1' },
+                { code: 'PDV-02', label: 'PDV 2' },
+              ].map((opt) => (
+                <button
+                  key={opt.code}
+                  type="button"
+                  className={`admin-icon-btn ${caixasTerminal === opt.code ? 'is-primary' : ''}`}
+                  onClick={() => setCaixasTerminal(opt.code)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <select
+              className="admin-select"
+              value={caixasStatus}
+              onChange={(e) => setCaixasStatus(e.target.value)}
+            >
+              <option value="">Todos os status</option>
+              <option value="ABERTO">Abertos</option>
+              <option value="FECHADO">Fechados</option>
+            </select>
+
+            <button type="button" className="admin-icon-btn" onClick={loadCaixas}>
+              <FaSyncAlt /> Atualizar
+            </button>
+            <div style={{ marginLeft: 'auto' }}>
+              <AdminExportButtons modulo="caixas" />
+            </div>
           </div>
 
           <div className="admin-card panel">
@@ -1893,7 +2193,74 @@ export default function AdminPdvAudit() {
 
       {tab === 'AUDITORIA' && (
         <>
-          <div className="admin-toolbar panel">
+          <div className="admin-toolbar panel" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              {[
+                { label: 'Todas datas', ini: '', fim: '' },
+                { label: 'Hoje', ini: hojeIso, fim: hojeIso },
+                { label: '7 dias', ini: seteDiasIso, fim: hojeIso },
+              ].map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  className={`admin-icon-btn ${logsInicio === p.ini && logsFim === p.fim ? 'is-primary' : ''}`}
+                  onClick={() => {
+                    setLogsInicio(p.ini)
+                    setLogsFim(p.fim)
+                    setPage(0)
+                  }}
+                >
+                  {p.label}
+                </button>
+              ))}
+              <label className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)', marginLeft: 4 }}>De:</label>
+              <input
+                type="date"
+                className="admin-select mono"
+                value={logsInicio}
+                max={hojeIso}
+                onChange={(e) => {
+                  const v = e.target.value
+                  setLogsInicio(v)
+                  if (isValidIsoDate(v) && isValidIsoDate(logsFim) && v > logsFim) setLogsFim(v)
+                  setPage(0)
+                }}
+              />
+              <label className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)' }}>Até:</label>
+              <input
+                type="date"
+                className="admin-select mono"
+                value={logsFim}
+                max={hojeIso}
+                onChange={(e) => {
+                  const v = e.target.value
+                  setLogsFim(v)
+                  if (isValidIsoDate(v) && isValidIsoDate(logsInicio) && v < logsInicio) setLogsInicio(v)
+                  setPage(0)
+                }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              {[
+                { code: 'TODOS', label: 'Todos os PDVs' },
+                { code: 'PDV-01', label: 'PDV 1' },
+                { code: 'PDV-02', label: 'PDV 2' },
+              ].map((opt) => (
+                <button
+                  key={opt.code}
+                  type="button"
+                  className={`admin-icon-btn ${logsTerminal === opt.code ? 'is-primary' : ''}`}
+                  onClick={() => {
+                    setLogsTerminal(opt.code)
+                    setPage(0)
+                  }}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
             <input
               className="admin-search-input"
               placeholder="Buscar por operador, #pedido ou detalhes do evento..."
@@ -1929,7 +2296,7 @@ export default function AdminPdvAudit() {
                   <table className="admin-table">
                     <thead>
                       <tr>
-                        <th>Data / Hora</th>
+                        <th>PDV / Data &amp; Hora</th>
                         <th>Ação</th>
                         <th>Operador</th>
                         <th>Valor</th>
@@ -1941,7 +2308,12 @@ export default function AdminPdvAudit() {
                       {logsPage.content.map((log) => (
                         <tr key={log.id}>
                           <td className="mono" style={{ whiteSpace: 'nowrap', fontSize: '0.76rem' }}>
-                            {formatDate(log.criadoEm)}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <span className={`admin-badge ${log.terminalCodigo === 'PDV-02' ? 'admin-badge-blue' : 'admin-badge-red'}`}>
+                                {labelTerminal(log.terminalCodigo)}
+                              </span>
+                              <span>{formatDate(log.criadoEm)}</span>
+                            </div>
                             {log.sessaoCaixaId && (
                               <span className="admin-subtext">Caixa #{log.sessaoCaixaId}</span>
                             )}

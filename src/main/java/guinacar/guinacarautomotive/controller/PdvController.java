@@ -99,11 +99,16 @@ public class PdvController {
 
     @GetMapping("/caixa/historico")
     public ResponseEntity<List<CaixaSessaoResponse>> historicoCaixas(
+            @RequestParam(required = false, defaultValue = "TODOS") String terminal,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim,
+            @RequestParam(required = false) String status,
             @AuthenticationPrincipal UserDetailsImpl operador
     ) {
         boolean isAdmin = operador.getAuthorities().stream()
                 .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
-        return ResponseEntity.ok(pdvService.listarHistoricoCaixas(operador.getId(), isAdmin));
+        return ResponseEntity.ok(pdvService.listarHistoricoCaixas(
+                operador.getId(), isAdmin, terminal, dataInicio, dataFim, status));
     }
 
     // ---- Produtos & Clientes ----
@@ -362,10 +367,14 @@ public class PdvController {
     public ResponseEntity<PageResponse<PdvAuditLogResponse>> listarAuditoria(
             @RequestParam(required = false) String acao,
             @RequestParam(required = false) Long sessaoId,
+            @RequestParam(required = false, defaultValue = "TODOS") String terminal,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim,
             @RequestParam(required = false) String busca,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "25") int size
     ) {
-        return ResponseEntity.ok(pdvService.listarLogsAuditoria(acao, sessaoId, busca, page, size));
+        return ResponseEntity.ok(pdvService.listarLogsAuditoria(
+                acao, sessaoId, terminal, dataInicio, dataFim, busca, page, size));
     }
 }

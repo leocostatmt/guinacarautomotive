@@ -97,9 +97,15 @@ public class AdminExportService {
 
     @Transactional(readOnly = true)
     public ExportFile exportar(String moduloRaw, String formatoRaw, LocalDate inicio, LocalDate fim, String canal) {
+        return exportar(moduloRaw, formatoRaw, inicio, fim, canal, "TODOS");
+    }
+
+    @Transactional(readOnly = true)
+    public ExportFile exportar(String moduloRaw, String formatoRaw, LocalDate inicio, LocalDate fim, String canal, String terminalRaw) {
         String modulo = moduloRaw != null ? moduloRaw.trim().toLowerCase(Locale.ROOT) : "";
         boolean isCsv = "csv".equalsIgnoreCase(formatoRaw);
         String stamp = LocalDate.now().toString();
+        String terminalNorm = normalizarTerminalFiltroExport(terminalRaw);
 
         List<SheetData> sheets;
         String baseName;
@@ -129,8 +135,11 @@ public class AdminExportService {
             }
             case "vendas" -> {
                 String canalNorm = canal != null ? canal.trim().toUpperCase(Locale.ROOT) : "TODOS";
-                List<Pedido> pedidos = filtrarPedidos(inicio, fim, canalNorm);
-                baseName = "guinacar-vendas-" + canalNorm.toLowerCase(Locale.ROOT) + "-" + stamp;
+                List<Pedido> pedidos = filtrarPedidos(inicio, fim, canalNorm, terminalNorm);
+                String termSlug = (!"TODOS".equals(terminalNorm) && "BALCAO".equals(canalNorm))
+                        ? "-" + terminalNorm.toLowerCase(Locale.ROOT)
+                        : "";
+                baseName = "guinacar-vendas-" + canalNorm.toLowerCase(Locale.ROOT) + termSlug + "-" + stamp;
                 sheets = isCsv
                         ? List.of(sheetVendas("Vendas", pedidos))
                         : List.of(sheetVendas("Vendas", pedidos), sheetItensVendidos("Itens Vendidos", pedidos));
@@ -178,8 +187,9 @@ public class AdminExportService {
                 sheets = List.of(sheetNotasFiscais());
             }
             case "resumo-pdv" -> {
-                PdvResumoDiarioResponse rel = pdvService.obterResumoDiarioPdv(inicio, fim, null, null);
-                baseName = "guinacar-resumo-pdv-" + rel.dataInicio() + "-a-" + rel.dataFim();
+                PdvResumoDiarioResponse rel = pdvService.obterResumoDiarioPdv(inicio, fim, null, null, terminalNorm);
+                String termSlug = !"TODOS".equals(terminalNorm) ? "-" + terminalNorm.toLowerCase(Locale.ROOT) : "";
+                baseName = "guinacar-resumo-pdv" + termSlug + "-" + rel.dataInicio() + "-a-" + rel.dataFim();
                 sheets = isCsv
                         ? List.of(sheetResumoPdvVendas(rel))
                         : List.of(
@@ -207,15 +217,44 @@ public class AdminExportService {
         );
     }
 
+    private String normalizarTerminalFiltroExport(String raw) {
+        if (raw == null || raw.isBlank() || "TODOS".equalsIgnoreCase(raw.trim())) {
+            return "TODOS";
+        }
+        String u = raw.trim().toUpperCase(Locale.ROOT).replace(" ", "-");
+        if (u.equals("2") || u.equals("PDV2") || u.equals("PDV-2") || u.equals("PDV-02")) {
+            return "PDV-02";
+        }
+        return "PDV-01";
+    }
+
     private List<Pedido> filtrarPedidos(LocalDate inicio, LocalDate fim, String canal) {
+        return filtrarPedidos(inicio, fim, canal, "TODOS");
+    }
+
+    private List<Pedido> filtrarPedidos(LocalDate inicio, LocalDate fim, String canal, String terminalFiltro) {
         List<Pedido> todos = pedidoRepository.findAll(Sort.by(Sort.Direction.DESC, "criadoEm"));
-        LocalDateTime iniDt = inicio != null ? inicio.atStartOfDay() : null;
-        LocalDateTime fimDt = fim != null ? fim.atTime(23, 59, 59) : null;
+        LocalDate iniNorm = inicio;
+        LocalDate fimNorm = fim;
+        if (iniNorm != null && fimNorm != null && fimNorm.isBefore(iniNorm)) {
+            LocalDate tmp = iniNorm;
+            iniNorm = fimNorm;
+            fimNorm = tmp;
+        }
+        LocalDateTime iniDt = iniNorm != null ? iniNorm.atStartOfDay() : null;
+        LocalDateTime fimDt = fimNorm != null ? fimNorm.atTime(23, 59, 59, 999_000_000) : null;
+        boolean filtrarTerminal = "BALCAO".equals(canal) && terminalFiltro != null && !"TODOS".equals(terminalFiltro);
 
         return todos.stream()
                 .filter(p -> {
                     if ("BALCAO".equals(canal) && p.getCanalVenda() != CanalVenda.BALCAO) return false;
                     if ("ONLINE".equals(canal) && p.getCanalVenda() == CanalVenda.BALCAO) return false;
+                    if (filtrarTerminal) {
+                        String term = p.getSessaoCaixa() != null && p.getSessaoCaixa().getTerminalCodigo() != null && !p.getSessaoCaixa().getTerminalCodigo().isBlank()
+                                ? normalizarTerminalFiltroExport(p.getSessaoCaixa().getTerminalCodigo())
+                                : "PDV-01";
+                        if (!terminalFiltro.equals(term)) return false;
+                    }
                     if (iniDt != null && (p.getCriadoEm() == null || p.getCriadoEm().isBefore(iniDt))) return false;
                     if (fimDt != null && (p.getCriadoEm() == null || p.getCriadoEm().isAfter(fimDt))) return false;
                     return true;

@@ -1,37 +1,141 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { FaChartBar, FaDollarSign, FaReceipt, FaTrophy, FaFileExcel } from 'react-icons/fa'
+import { FaChartBar, FaDollarSign, FaReceipt, FaTrophy, FaFileExcel, FaSyncAlt } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import AdminExportButtons from '../../components/AdminExportButtons'
 import { adminFetch } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
 
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const VALID_CANAIS = new Set(['ONLINE', 'BALCAO', 'TODOS'])
+const VALID_TERMINAIS = new Set(['TODOS', 'PDV-01', 'PDV-02'])
+
+function toLocalIsoDate(d) {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
 function isoDaysAgo(days) {
   const d = new Date()
   d.setDate(d.getDate() - days)
-  return d.toISOString().slice(0, 10)
+  return toLocalIsoDate(d)
+}
+
+function isValidIsoDate(val) {
+  if (!val || !ISO_DATE_RE.test(val)) return false
+  const [y, m, d] = val.split('-').map(Number)
+  const dt = new Date(y, m - 1, d)
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d
 }
 
 export default function AdminReports() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const canalParam = (searchParams.get('canal') || '').toUpperCase()
+  const terminalParam = (searchParams.get('terminal') || '').toUpperCase()
+  const secaoParam = (searchParams.get('secao') || '').toUpperCase()
+
+  const hojeIso = isoDaysAgo(0)
   const [inicio, setInicio] = useState(() => isoDaysAgo(29))
   const [fim, setFim] = useState(() => isoDaysAgo(0))
-  const [canal, setCanal] = useState('ONLINE') // ONLINE | BALCAO | TODOS
+  const [canal, setCanal] = useState(() => (VALID_CANAIS.has(canalParam) ? canalParam : 'ONLINE'))
+  const [terminal, setTerminal] = useState(() => (VALID_TERMINAIS.has(terminalParam) ? terminalParam : 'TODOS'))
   const [report, setReport] = useState(null)
   const [loading, setLoading] = useState(true)
 
+  const reqIdRef = useRef(0)
+  const exportSectionRef = useRef(null)
+
+  useEffect(() => {
+    if (VALID_CANAIS.has(canalParam) && canalParam !== canal) {
+      setCanal(canalParam)
+    }
+  }, [canalParam, canal])
+
+  useEffect(() => {
+    if (VALID_TERMINAIS.has(terminalParam) && terminalParam !== terminal) {
+      setTerminal(terminalParam)
+    }
+  }, [terminalParam, terminal])
+
+  useEffect(() => {
+    if (secaoParam === 'EXPORTACAO' && exportSectionRef.current) {
+      const t = setTimeout(() => {
+        exportSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }, 150)
+      return () => clearTimeout(t)
+    }
+  }, [secaoParam, loading])
+
+  const updateUrlCanal = (nextCanal, nextTerminal = terminal) => {
+    setCanal(nextCanal)
+    const next = new URLSearchParams(searchParams)
+    next.set('canal', nextCanal)
+    next.delete('secao')
+    if (nextCanal === 'BALCAO' && nextTerminal !== 'TODOS') {
+      next.set('terminal', nextTerminal)
+    } else {
+      next.delete('terminal')
+    }
+    setSearchParams(next, { replace: true })
+  }
+
+  const updateUrlTerminal = (nextTerminal) => {
+    setTerminal(nextTerminal)
+    const next = new URLSearchParams(searchParams)
+    next.set('canal', 'BALCAO')
+    if (nextTerminal !== 'TODOS') {
+      next.set('terminal', nextTerminal)
+    } else {
+      next.delete('terminal')
+    }
+    setSearchParams(next, { replace: true })
+  }
+
+  const handleInicioChange = (val) => {
+    setInicio(val)
+    if (isValidIsoDate(val) && isValidIsoDate(fim) && val > fim) {
+      setFim(val)
+    }
+  }
+
+  const handleFimChange = (val) => {
+    setFim(val)
+    if (isValidIsoDate(val) && isValidIsoDate(inicio) && val < inicio) {
+      setInicio(val)
+    }
+  }
+
   const loadReport = useCallback(async () => {
+    if (!isValidIsoDate(inicio) || !isValidIsoDate(fim)) return
+    const reqId = ++reqIdRef.current
     setLoading(true)
+    const dtInicio = inicio <= fim ? inicio : fim
+    const dtFim = inicio <= fim ? fim : inicio
     try {
       const data = await adminFetch('/api/admin/relatorios/vendas', {
-        params: { inicio, fim, canal },
+        params: {
+          inicio: dtInicio,
+          fim: dtFim,
+          canal,
+          terminal: canal === 'BALCAO' ? terminal : 'TODOS',
+        },
       })
-      setReport(data)
+      if (reqId === reqIdRef.current) {
+        setReport(data)
+      }
     } catch (err) {
-      toast.error(err.message || 'Erro ao gerar relatório')
+      if (reqId === reqIdRef.current) {
+        toast.error(err.message || 'Erro ao gerar relatório')
+      }
     } finally {
-      setLoading(false)
+      if (reqId === reqIdRef.current) {
+        setLoading(false)
+      }
     }
-  }, [inicio, fim, canal])
+  }, [inicio, fim, canal, terminal])
 
   useEffect(() => {
     loadReport()
@@ -42,17 +146,25 @@ export default function AdminReports() {
     setFim(isoDaysAgo(0))
   }
 
+  const isPresetActive = (days) => inicio === isoDaysAgo(days) && fim === hojeIso
+  const exportParams = {
+    inicio: isValidIsoDate(inicio) ? inicio : hojeIso,
+    fim: isValidIsoDate(fim) ? fim : hojeIso,
+    canal,
+    terminal: canal === 'BALCAO' ? terminal : 'TODOS',
+  }
+
   return (
     <AdminLayout
       eyebrow="Inteligência Comercial"
       title="Relatórios & Exportação de Planilhas"
-      subtitle="Analise receita bruta, líquida, descontos, fretes e exporte todos os dados da operação para Excel (.xlsx) e Google Sheets."
+      subtitle="Analise receita bruta, líquida, descontos, fretes por canal ou PDV e exporte todos os dados da operação para Excel (.xlsx) e Google Sheets."
       actions={
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <AdminExportButtons modulo="vendas" params={{ inicio, fim, canal }} excelLabel="Vendas (.xlsx)" />
+          <AdminExportButtons modulo="vendas" params={exportParams} excelLabel="Vendas (.xlsx)" />
           <AdminExportButtons
             modulo="completo"
-            params={{ inicio, fim }}
+            params={{ inicio: exportParams.inicio, fim: exportParams.fim }}
             showCsv={false}
             compact={false}
             excelLabel="Planilha Completa (Todas as Abas)"
@@ -60,53 +172,88 @@ export default function AdminReports() {
         </div>
       }
     >
-      <div className="admin-toolbar panel">
-        <div className="admin-tabs">
-          <button type="button" className="admin-icon-btn" onClick={() => applyPreset(0)}>
-            Hoje
-          </button>
-          <button type="button" className="admin-icon-btn" onClick={() => applyPreset(6)}>
-            7 dias
-          </button>
-          <button type="button" className="admin-icon-btn" onClick={() => applyPreset(29)}>
-            30 dias
-          </button>
-          <button type="button" className="admin-icon-btn" onClick={() => applyPreset(89)}>
-            90 dias
-          </button>
+      <div className="admin-toolbar panel" style={{ flexWrap: 'wrap', gap: 10 }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          {[
+            { days: 0, label: 'Hoje' },
+            { days: 6, label: '7 dias' },
+            { days: 29, label: '30 dias' },
+            { days: 89, label: '90 dias' },
+          ].map((p) => (
+            <button
+              key={p.days}
+              type="button"
+              className={`admin-icon-btn ${isPresetActive(p.days) ? 'is-primary' : ''}`}
+              onClick={() => applyPreset(p.days)}
+            >
+              {p.label}
+            </button>
+          ))}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginLeft: 'auto', flexWrap: 'wrap' }}>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto', flexWrap: 'wrap' }}>
           <select
             className="admin-select"
             value={canal}
-            onChange={(e) => setCanal(e.target.value)}
+            onChange={(e) => updateUrlCanal(e.target.value)}
             aria-label="Filtrar canal de vendas"
           >
             <option value="ONLINE">Somente E-commerce (Online)</option>
             <option value="BALCAO">Somente Balcão (PDV)</option>
             <option value="TODOS">Consolidado (Online + Balcão)</option>
           </select>
+
+          {canal === 'BALCAO' && (
+            <div style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}>
+              {[
+                { code: 'TODOS', label: 'Todos os PDVs' },
+                { code: 'PDV-01', label: 'PDV 1' },
+                { code: 'PDV-02', label: 'PDV 2' },
+              ].map((opt) => (
+                <button
+                  key={opt.code}
+                  type="button"
+                  className={`admin-icon-btn ${terminal === opt.code ? 'is-primary' : ''}`}
+                  onClick={() => updateUrlTerminal(opt.code)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <label className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)' }}>De:</label>
           <input
             type="date"
             className="admin-select mono"
             value={inicio}
-            onChange={(e) => setInicio(e.target.value)}
+            max={hojeIso}
+            onChange={(e) => handleInicioChange(e.target.value)}
           />
-          <span style={{ color: 'var(--gray)' }}>até</span>
+          <label className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)' }}>Até:</label>
           <input
             type="date"
             className="admin-select mono"
             value={fim}
-            onChange={(e) => setFim(e.target.value)}
+            max={hojeIso}
+            onChange={(e) => handleFimChange(e.target.value)}
           />
+          <button
+            type="button"
+            className="admin-icon-btn"
+            onClick={loadReport}
+            title="Atualizar relatório agora"
+          >
+            <FaSyncAlt /> Atualizar
+          </button>
         </div>
       </div>
 
-      {loading || !report ? (
+      {loading && !report ? (
         <div className="skeleton" style={{ height: 280 }} />
-      ) : (
+      ) : report ? (
         <>
-          <div className="admin-kpi-grid">
+          <div className="admin-kpi-grid" style={{ opacity: loading ? 0.65 : 1, transition: 'opacity 0.15s' }}>
             <div className="admin-kpi-card panel">
               <div className="admin-kpi-top">
                 <span className="admin-kpi-label">Receita Líquida</span>
@@ -133,14 +280,14 @@ export default function AdminReports() {
 
             <div className="admin-kpi-card panel">
               <div className="admin-kpi-top">
-                <span className="admin-kpi-label">Descontos & Fretes</span>
+                <span className="admin-kpi-label">Descontos &amp; Fretes</span>
                 <span className="admin-kpi-icon is-amber">
                   <FaReceipt />
                 </span>
               </div>
               <div className="admin-kpi-value mono">{formatCurrency(Number(report.totalFretes))}</div>
               <span className="admin-kpi-foot mono">
-                Descontos PIX: - {formatCurrency(Number(report.totalDescontos))}
+                Descontos: - {formatCurrency(Number(report.totalDescontos))}
               </span>
             </div>
 
@@ -158,7 +305,7 @@ export default function AdminReports() {
             </div>
           </div>
 
-          <div className="admin-grid-equal">
+          <div className="admin-grid-equal" style={{ opacity: loading ? 0.65 : 1, transition: 'opacity 0.15s' }}>
             <div className="admin-card panel">
               <div className="admin-card-head">
                 <h2>
@@ -231,7 +378,7 @@ export default function AdminReports() {
           </div>
 
           {/* Central de Exportação Unificada para Excel & Google Sheets */}
-          <div className="admin-card panel" style={{ marginTop: 18 }}>
+          <div ref={exportSectionRef} className="admin-card panel" style={{ marginTop: 18 }}>
             <div className="admin-card-head" style={{ flexWrap: 'wrap', gap: 10 }}>
               <div>
                 <h2>
@@ -243,7 +390,7 @@ export default function AdminReports() {
               </div>
               <AdminExportButtons
                 modulo="completo"
-                params={{ inicio, fim }}
+                params={{ inicio: exportParams.inicio, fim: exportParams.fim }}
                 showCsv={false}
                 compact={false}
                 excelLabel="Baixar Backup Completo (.xlsx · 13 Abas)"
@@ -259,7 +406,7 @@ export default function AdminReports() {
               }}
             >
               {[
-                { modulo: 'vendas', title: 'Vendas (Período & Canal)', desc: 'Pedidos, cupons, formas de pagamento e aba com itens vendidos.', params: { inicio, fim, canal } },
+                { modulo: 'vendas', title: 'Vendas (Período, Canal & PDV)', desc: 'Pedidos, cupons, formas de pagamento e aba com itens vendidos.', params: exportParams },
                 { modulo: 'produtos', title: 'Produtos & Estoque', desc: 'Preços de compra/venda, margem, fornecedor, SKU, EAN, NCM, localização e aplicações.' },
                 { modulo: 'fornecedores', title: 'Fornecedores', desc: 'Distribuidoras, CNPJ, representantes, WhatsApp, prazos e condições de pagamento.' },
                 { modulo: 'promocoes', title: 'Promoções & Cupons', desc: 'Campanhas de oferta vigentes/agendadas e cupons de desconto.' },
@@ -295,7 +442,7 @@ export default function AdminReports() {
             </div>
           </div>
         </>
-      )}
+      ) : null}
     </AdminLayout>
   )
 }

@@ -53,7 +53,7 @@ public class AdminDashboardService {
     public DashboardResponse obterDashboard() {
         LocalDate hoje = LocalDate.now();
         LocalDateTime inicioHoje = hoje.atStartOfDay();
-        LocalDateTime fimHoje = hoje.atTime(LocalTime.MAX);
+        LocalDateTime fimHoje = hoje.atTime(23, 59, 59, 999_000_000);
         LocalDateTime inicioMes = hoje.withDayOfMonth(1).atStartOfDay();
 
         BigDecimal faturamentoTotal = safeBigDecimal(pedidoRepository.somarFaturamentoTotal());
@@ -152,6 +152,11 @@ public class AdminDashboardService {
 
     @Transactional(readOnly = true)
     public RelatorioVendasResponse gerarRelatorioVendas(LocalDate inicio, LocalDate fim, String canalRaw) {
+        return gerarRelatorioVendas(inicio, fim, canalRaw, "TODOS");
+    }
+
+    @Transactional(readOnly = true)
+    public RelatorioVendasResponse gerarRelatorioVendas(LocalDate inicio, LocalDate fim, String canalRaw, String terminalRaw) {
         LocalDate dataFim = fim != null ? fim : LocalDate.now();
         LocalDate dataInicio = inicio != null ? inicio : dataFim.minusDays(29);
         if (dataInicio.isAfter(dataFim)) {
@@ -161,12 +166,30 @@ public class AdminDashboardService {
         }
 
         String canalFiltro = canalRaw != null && !canalRaw.isBlank() ? canalRaw.trim().toUpperCase() : "ONLINE";
+        String terminalFiltro = "TODOS";
+        if (terminalRaw != null && !terminalRaw.isBlank() && !"TODOS".equalsIgnoreCase(terminalRaw.trim())) {
+            String u = terminalRaw.trim().toUpperCase().replace(" ", "-");
+            terminalFiltro = (u.equals("2") || u.equals("PDV2") || u.equals("PDV-2") || u.equals("PDV-02")) ? "PDV-02" : "PDV-01";
+        }
+        final String termFinal = terminalFiltro;
+
+        // Microssegundo-seguro para PostgreSQL timestamp(6): evita arredondamento de LocalTime.MAX para 00:00 do dia seguinte
+        LocalDateTime fimDiaSeguro = dataFim.atTime(LocalTime.of(23, 59, 59, 999_000_000));
         List<Pedido> todosPeriodo = pedidoRepository.findByCriadoEmBetweenOrderByCriadoEmAsc(
-                dataInicio.atStartOfDay(), dataFim.atTime(LocalTime.MAX));
+                dataInicio.atStartOfDay(), fimDiaSeguro);
         List<Pedido> pedidos = todosPeriodo.stream()
                 .filter(p -> {
+                    if ("BALCAO".equals(canalFiltro)) {
+                        if (p.getCanalVenda() != CanalVenda.BALCAO) return false;
+                        if (!"TODOS".equals(termFinal)) {
+                            String pTerm = p.getSessaoCaixa() != null && p.getSessaoCaixa().getTerminalCodigo() != null
+                                    ? p.getSessaoCaixa().getTerminalCodigo()
+                                    : "PDV-01";
+                            if (!termFinal.equalsIgnoreCase(pTerm)) return false;
+                        }
+                        return true;
+                    }
                     if ("TODOS".equals(canalFiltro)) return true;
-                    if ("BALCAO".equals(canalFiltro)) return p.getCanalVenda() == CanalVenda.BALCAO;
                     return p.getCanalVenda() != CanalVenda.BALCAO;
                 })
                 .toList();

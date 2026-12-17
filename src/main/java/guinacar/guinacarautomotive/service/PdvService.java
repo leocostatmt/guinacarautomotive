@@ -61,9 +61,12 @@ import guinacar.guinacarautomotive.repository.PdvDiaOperacionalRepository;
 import guinacar.guinacarautomotive.repository.PedidoRepository;
 import guinacar.guinacarautomotive.repository.ProdutoRepository;
 import guinacar.guinacarautomotive.repository.UsuarioRepository;
+import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -97,6 +100,8 @@ public class PdvService {
     private static final BigDecimal MAX_DESCONTO_ADMIN_PCT = new BigDecimal("90.00");
     private static final BigDecimal CEM = new BigDecimal("100");
     private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
+    // Microssegundo-seguro para PostgreSQL timestamp(6): evita arredondamento de LocalTime.MAX para 00:00 do dia seguinte
+    private static final LocalTime FIM_DIA_SEGURO = LocalTime.of(23, 59, 59, 999_000_000);
 
     private final CaixaSessaoRepository caixaSessaoRepository;
     private final CaixaMovimentacaoRepository caixaMovimentacaoRepository;
@@ -352,10 +357,54 @@ public class PdvService {
 
     @Transactional(readOnly = true)
     public List<CaixaSessaoResponse> listarHistoricoCaixas(Long operadorId, boolean isAdmin) {
-        List<CaixaSessao> lista = isAdmin
-                ? caixaSessaoRepository.findTop30ByOrderByAbertoEmDesc()
-                : caixaSessaoRepository.findTop20ByOperadorIdOrderByAbertoEmDesc(operadorId);
-        return lista.stream().map(this::toCaixaResponse).toList();
+        return listarHistoricoCaixas(operadorId, isAdmin, "TODOS", null, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CaixaSessaoResponse> listarHistoricoCaixas(Long operadorId,
+                                                           boolean isAdmin,
+                                                           String terminalRaw,
+                                                           LocalDate dataInicio,
+                                                           LocalDate dataFim,
+                                                           String statusRaw) {
+        String terminalFiltro = normalizarTerminalFiltro(terminalRaw);
+        boolean filtrarTerminal = !"TODOS".equals(terminalFiltro);
+        StatusCaixa statusFiltro = null;
+        if (!isBlank(statusRaw) && !"TODOS".equalsIgnoreCase(statusRaw.trim())) {
+            try {
+                statusFiltro = StatusCaixa.valueOf(statusRaw.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException ignored) {
+                statusFiltro = null;
+            }
+        }
+
+        List<CaixaSessao> base;
+        if (dataInicio != null || dataFim != null) {
+            LocalDate ini = dataInicio != null ? dataInicio : dataFim;
+            LocalDate fim = dataFim != null ? dataFim : dataInicio;
+            if (fim.isBefore(ini)) {
+                LocalDate tmp = ini;
+                ini = fim;
+                fim = tmp;
+            }
+            base = caixaSessaoRepository.findByAbertoEmBetweenOrderByAbertoEmDesc(
+                    ini.atStartOfDay(),
+                    fim.atTime(FIM_DIA_SEGURO)
+            );
+        } else {
+            base = isAdmin
+                    ? caixaSessaoRepository.findTop100ByOrderByAbertoEmDesc()
+                    : caixaSessaoRepository.findTop20ByOperadorIdOrderByAbertoEmDesc(operadorId);
+        }
+
+        final StatusCaixa stFinal = statusFiltro;
+        return base.stream()
+                .filter(c -> isAdmin || (c.getOperador() != null && operadorId.equals(c.getOperador().getId())))
+                .filter(c -> !filtrarTerminal || terminalFiltro.equals(normalizarTerminal(c.getTerminalCodigo())))
+                .filter(c -> stFinal == null || c.getStatus() == stFinal)
+                .limit(dataInicio == null && dataFim == null ? 50 : 200)
+                .map(this::toCaixaResponse)
+                .toList();
     }
 
     // ==================== BUSCA RÁPIDA DE PRODUTOS (EAN / SKU / TEXTO) ====================
@@ -1106,15 +1155,80 @@ public class PdvService {
 
     @Transactional(readOnly = true)
     public PageResponse<PdvAuditLogResponse> listarLogsAuditoria(String acao, Long sessaoId, String busca, int page, int size) {
+        return listarLogsAuditoria(acao, sessaoId, "TODOS", null, null, busca, page, size);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<PdvAuditLogResponse> listarLogsAuditoria(String acao,
+                                                                 Long sessaoId,
+                                                                 String terminalRaw,
+                                                                 LocalDate dataInicio,
+                                                                 LocalDate dataFim,
+                                                                 String busca,
+                                                                 int page,
+                                                                 int size) {
         int paginaSegura = Math.max(page, 0);
         int tamanhoSeguro = Math.min(Math.max(size, 1), 100);
-        Pageable pageable = PageRequest.of(paginaSegura, tamanhoSeguro);
-        Page<PdvAuditLog> res = pdvAuditLogRepository.buscarLogs(
-                isBlank(acao) ? null : acao.trim().toUpperCase(),
-                sessaoId,
-                isBlank(busca) ? null : busca.trim(),
-                pageable
-        );
+        Pageable pageable = PageRequest.of(paginaSegura, tamanhoSeguro, Sort.by(Sort.Direction.DESC, "criadoEm", "id"));
+
+        String terminalFiltro = normalizarTerminalFiltro(terminalRaw);
+        LocalDate iniNorm = dataInicio;
+        LocalDate fimNorm = dataFim;
+        if (iniNorm != null && fimNorm != null && fimNorm.isBefore(iniNorm)) {
+            LocalDate tmp = iniNorm;
+            iniNorm = fimNorm;
+            fimNorm = tmp;
+        }
+        final LocalDateTime dtIni = iniNorm != null ? iniNorm.atStartOfDay() : null;
+        final LocalDateTime dtFim = fimNorm != null ? fimNorm.atTime(FIM_DIA_SEGURO) : null;
+        final String acaoNorm = isBlank(acao) ? null : acao.trim().toUpperCase(Locale.ROOT);
+        final String buscaNorm = isBlank(busca) ? null : busca.trim();
+
+        Specification<PdvAuditLog> spec = (root, query, cb) -> {
+            List<Predicate> preds = new ArrayList<>();
+            if (acaoNorm != null) {
+                preds.add(cb.equal(root.get("acao"), acaoNorm));
+            }
+            if (sessaoId != null) {
+                preds.add(cb.equal(root.get("sessaoCaixaId"), sessaoId));
+            }
+            if (!"TODOS".equals(terminalFiltro)) {
+                if ("PDV-01".equals(terminalFiltro)) {
+                    preds.add(cb.or(
+                            cb.equal(root.get("terminalCodigo"), "PDV-01"),
+                            cb.isNull(root.get("terminalCodigo")),
+                            cb.equal(root.get("terminalCodigo"), "")
+                    ));
+                } else {
+                    preds.add(cb.equal(root.get("terminalCodigo"), terminalFiltro));
+                }
+            }
+            if (dtIni != null) {
+                preds.add(cb.greaterThanOrEqualTo(root.get("criadoEm"), dtIni));
+            }
+            if (dtFim != null) {
+                preds.add(cb.lessThanOrEqualTo(root.get("criadoEm"), dtFim));
+            }
+            if (buscaNorm != null) {
+                String like = "%" + buscaNorm.toLowerCase(Locale.ROOT) + "%";
+                List<Predicate> orPreds = new ArrayList<>();
+                orPreds.add(cb.like(cb.lower(cb.coalesce(root.get("operadorNome"), "")), like));
+                orPreds.add(cb.like(cb.lower(cb.coalesce(root.get("detalhes"), "")), like));
+                orPreds.add(cb.like(cb.lower(cb.coalesce(root.get("acao"), "")), like));
+                String digits = buscaNorm.replaceAll("[^0-9]", "");
+                if (!digits.isEmpty() && digits.length() <= 15) {
+                    try {
+                        long num = Long.parseLong(digits);
+                        orPreds.add(cb.equal(root.get("pedidoId"), num));
+                        orPreds.add(cb.equal(root.get("sessaoCaixaId"), num));
+                    } catch (NumberFormatException ignored) {}
+                }
+                preds.add(cb.or(orPreds.toArray(new Predicate[0])));
+            }
+            return cb.and(preds.toArray(new Predicate[0]));
+        };
+
+        Page<PdvAuditLog> res = pdvAuditLogRepository.findAll(spec, pageable);
         List<PdvAuditLogResponse> content = res.getContent().stream()
                 .map(l -> new PdvAuditLogResponse(
                         l.getId(),
@@ -1648,7 +1762,7 @@ public class PdvService {
             fim = tmp;
         }
         LocalDateTime dtInicio = ini.atStartOfDay();
-        LocalDateTime dtFim = fim.atTime(LocalTime.MAX);
+        LocalDateTime dtFim = fim.atTime(FIM_DIA_SEGURO);
 
         List<Pedido> vendasPeriodo = pedidoRepository.findVendasBalcaoNoPeriodo(dtInicio, dtFim);
         List<CaixaSessao> todosCaixasPeriodo = caixaSessaoRepository.findByAbertoEmBetweenOrderByAbertoEmDesc(dtInicio, dtFim);
@@ -2205,13 +2319,16 @@ public class PdvService {
     private TerminalStatusResponse montarTerminalStatus(LocalDate data, String terminalCodigo) {
         String term = normalizarTerminal(terminalCodigo);
         LocalDateTime dtInicio = data.atStartOfDay();
-        LocalDateTime dtFim = data.atTime(LocalTime.MAX);
+        LocalDateTime dtFim = data.atTime(FIM_DIA_SEGURO);
 
         PdvDiaOperacional dia = pdvDiaOperacionalRepository
                 .findByDataOperacionalAndTerminalCodigo(data, term)
                 .orElse(null);
         List<CaixaSessao> caixasDoDia = caixaSessaoRepository
-                .findByTerminalCodigoAndAbertoEmBetweenOrderByAbertoEmDesc(term, dtInicio, dtFim);
+                .findByAbertoEmBetweenOrderByAbertoEmDesc(dtInicio, dtFim)
+                .stream()
+                .filter(c -> term.equals(normalizarTerminal(c.getTerminalCodigo())))
+                .toList();
 
         // Verifica também se há algum caixa aberto atualmente nesse terminal (mesmo de data anterior)
         CaixaSessao abertoAtual = data.equals(LocalDate.now())
@@ -2294,13 +2411,16 @@ public class PdvService {
         String terminalLabel = nomeTerminal(terminal);
         LocalDate data = dataAlvo != null ? dataAlvo : LocalDate.now();
         LocalDateTime dtInicio = data.atStartOfDay();
-        LocalDateTime dtFim = data.atTime(LocalTime.MAX);
+        LocalDateTime dtFim = data.atTime(FIM_DIA_SEGURO);
 
         PdvDiaOperacional dia = pdvDiaOperacionalRepository
                 .findByDataOperacionalAndTerminalCodigo(data, terminal)
                 .orElse(null);
         List<CaixaSessao> caixasDoDia = caixaSessaoRepository
-                .findByTerminalCodigoAndAbertoEmBetweenOrderByAbertoEmDesc(terminal, dtInicio, dtFim);
+                .findByAbertoEmBetweenOrderByAbertoEmDesc(dtInicio, dtFim)
+                .stream()
+                .filter(c -> terminal.equals(normalizarTerminal(c.getTerminalCodigo())))
+                .toList();
 
         if (dia == null && caixasDoDia.isEmpty()) {
             throw new RegraNegocioException("Não há abertura ou movimentações registradas para o " + terminalLabel + " na data "
@@ -2384,19 +2504,21 @@ public class PdvService {
         String terminalFiltro = normalizarTerminalFiltro(terminalFiltroRaw);
         boolean filtrarTerminal = !"TODOS".equals(terminalFiltro);
         LocalDateTime dtInicio = data.atStartOfDay();
-        LocalDateTime dtFim = data.atTime(LocalTime.MAX);
+        LocalDateTime dtFim = data.atTime(FIM_DIA_SEGURO);
 
         List<TerminalStatusResponse> terminaisResumo = listarStatusTerminais(data);
         DiaOperacionalResponse diaResp = montarDiaOperacionalResponse(data, terminalFiltro);
         PdvResumoDiarioResponse resumoDia = obterResumoDiarioPdv(data, data, null, null, terminalFiltro);
         PdvResumoDiarioResponse.ResumoGeral r = resumoDia.resumo();
 
+        List<CaixaSessao> todosCaixasDia = caixaSessaoRepository.findByAbertoEmBetweenOrderByAbertoEmDesc(dtInicio, dtFim);
         List<CaixaSessao> caixasDoDia = filtrarTerminal
-                ? caixaSessaoRepository.findByTerminalCodigoAndAbertoEmBetweenOrderByAbertoEmDesc(terminalFiltro, dtInicio, dtFim)
-                : caixaSessaoRepository.findByAbertoEmBetweenOrderByAbertoEmDesc(dtInicio, dtFim);
+                ? todosCaixasDia.stream().filter(c -> terminalFiltro.equals(normalizarTerminal(c.getTerminalCodigo()))).toList()
+                : todosCaixasDia;
+        List<PdvAuditLog> todosLogsDia = pdvAuditLogRepository.findByCriadoEmBetweenOrderByCriadoEmAsc(dtInicio, dtFim);
         List<PdvAuditLog> logs = filtrarTerminal
-                ? pdvAuditLogRepository.findByTerminalCodigoAndCriadoEmBetweenOrderByCriadoEmAsc(terminalFiltro, dtInicio, dtFim)
-                : pdvAuditLogRepository.findByCriadoEmBetweenOrderByCriadoEmAsc(dtInicio, dtFim);
+                ? todosLogsDia.stream().filter(l -> terminalFiltro.equals(normalizarTerminal(l.getTerminalCodigo()))).toList()
+                : todosLogsDia;
 
         List<TurnoOperadorDia> turnos = caixasDoDia.stream()
                 .map(c -> new TurnoOperadorDia(
@@ -2593,13 +2715,14 @@ public class PdvService {
 
     private DiaOperacionalResponse montarDiaOperacionalResponse(LocalDate data, String terminalOuTodos) {
         LocalDateTime dtInicio = data.atStartOfDay();
-        LocalDateTime dtFim = data.atTime(LocalTime.MAX);
+        LocalDateTime dtFim = data.atTime(FIM_DIA_SEGURO);
         boolean todos = "TODOS".equalsIgnoreCase(terminalOuTodos);
         String term = todos ? "TODOS" : normalizarTerminal(terminalOuTodos);
 
+        List<CaixaSessao> todosCaixasDia = caixaSessaoRepository.findByAbertoEmBetweenOrderByAbertoEmDesc(dtInicio, dtFim);
         List<CaixaSessao> caixasDoDia = todos
-                ? caixaSessaoRepository.findByAbertoEmBetweenOrderByAbertoEmDesc(dtInicio, dtFim)
-                : caixaSessaoRepository.findByTerminalCodigoAndAbertoEmBetweenOrderByAbertoEmDesc(term, dtInicio, dtFim);
+                ? todosCaixasDia
+                : todosCaixasDia.stream().filter(c -> term.equals(normalizarTerminal(c.getTerminalCodigo()))).toList();
         int abertos = (int) caixasDoDia.stream().filter(c -> c.getStatus() == StatusCaixa.ABERTO).count();
         int fechados = (int) caixasDoDia.stream().filter(c -> c.getStatus() == StatusCaixa.FECHADO).count();
 

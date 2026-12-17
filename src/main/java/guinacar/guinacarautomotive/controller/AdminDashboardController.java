@@ -33,8 +33,9 @@ public class AdminDashboardController {
     public ResponseEntity<RelatorioVendasResponse> relatorioVendas(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fim,
-            @RequestParam(required = false, defaultValue = "ONLINE") String canal
+            @RequestParam(required = false, defaultValue = "ONLINE") String canal,
+            @RequestParam(required = false, defaultValue = "TODOS") String terminal
     ) {
-        return ResponseEntity.ok(dashboardService.gerarRelatorioVendas(inicio, fim, canal));
+        return ResponseEntity.ok(dashboardService.gerarRelatorioVendas(inicio, fim, canal, terminal));
     }
 }

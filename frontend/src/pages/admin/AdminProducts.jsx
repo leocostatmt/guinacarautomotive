@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
   FaPlus,
@@ -151,11 +152,14 @@ export default function AdminProducts() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'ADMIN'
   const fileInputRef = useRef(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const viewParam = (searchParams.get('view') || '').toUpperCase()
+  const acaoParam = (searchParams.get('acao') || '').toUpperCase()
 
   const [busca, setBusca] = useState('')
   const [categoriaId, setCategoriaId] = useState('')
-  const [ativoFilter, setAtivoFilter] = useState('')
-  const [estoqueBaixo, setEstoqueBaixo] = useState(false)
+  const [ativoFilter, setAtivoFilter] = useState(() => (viewParam === 'INATIVOS' ? 'false' : ''))
+  const [estoqueBaixo, setEstoqueBaixo] = useState(() => viewParam === 'ESTOQUE_BAIXO')
   const [page, setPage] = useState(0)
 
   const [categories, setCategories] = useState([])
@@ -875,6 +879,42 @@ export default function AdminProducts() {
     setNfeModalOpen(true)
   }
 
+  // Sincroniza visão (?view=TODOS|ESTOQUE_BAIXO|INATIVOS) e ações rápidas (?acao=NOVO|IMPORTAR_XML) do menu ERP
+  useEffect(() => {
+    if (viewParam === 'ESTOQUE_BAIXO') {
+      setEstoqueBaixo(true)
+      setAtivoFilter('')
+      setPage(0)
+    } else if (viewParam === 'INATIVOS') {
+      setEstoqueBaixo(false)
+      setAtivoFilter('false')
+      setPage(0)
+    } else if (viewParam === 'TODOS') {
+      setEstoqueBaixo(false)
+      setAtivoFilter('')
+      setPage(0)
+    }
+  }, [viewParam])
+
+  useEffect(() => {
+    if (!acaoParam) return
+    if (acaoParam === 'NOVO') {
+      openCreateModal()
+    } else if (acaoParam === 'IMPORTAR_XML') {
+      openNfeModal()
+    }
+    const next = new URLSearchParams(searchParams)
+    next.delete('acao')
+    setSearchParams(next, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [acaoParam])
+
+  useEffect(() => {
+    if (modalOpen && !editingId && !form.categoryId && categories.length > 0) {
+      setForm((prev) => ({ ...prev, categoryId: categories[0].id }))
+    }
+  }, [modalOpen, editingId, form.categoryId, categories])
+
   const handleUploadNfeXml = async (file) => {
     if (!file) return
     setNfeLoadingXml(true)
@@ -1239,8 +1279,14 @@ export default function AdminProducts() {
           className="admin-select"
           value={ativoFilter}
           onChange={(e) => {
-            setAtivoFilter(e.target.value)
+            const val = e.target.value
+            setAtivoFilter(val)
             setPage(0)
+            const next = new URLSearchParams(searchParams)
+            if (val === 'false') next.set('view', 'INATIVOS')
+            else if (estoqueBaixo) next.set('view', 'ESTOQUE_BAIXO')
+            else next.set('view', 'TODOS')
+            setSearchParams(next, { replace: true })
           }}
         >
           <option value="">Todos status</option>
@@ -1261,8 +1307,14 @@ export default function AdminProducts() {
             type="checkbox"
             checked={estoqueBaixo}
             onChange={(e) => {
-              setEstoqueBaixo(e.target.checked)
+              const checked = e.target.checked
+              setEstoqueBaixo(checked)
               setPage(0)
+              const next = new URLSearchParams(searchParams)
+              if (checked) next.set('view', 'ESTOQUE_BAIXO')
+              else if (ativoFilter === 'false') next.set('view', 'INATIVOS')
+              else next.set('view', 'TODOS')
+              setSearchParams(next, { replace: true })
             }}
             style={{ accentColor: 'var(--red)' }}
           />

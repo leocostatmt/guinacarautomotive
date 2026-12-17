@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { FaPlus, FaEdit, FaTimes, FaToggleOn, FaToggleOff, FaTrash, FaExclamationTriangle } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
@@ -25,13 +26,22 @@ const ROLE_META = {
   USER: { label: 'Cliente', cls: 'admin-badge-gray' },
 }
 
+function statusParamToAtivo(statusParam) {
+  if (statusParam === 'ATIVOS') return 'true'
+  if (statusParam === 'INATIVOS') return 'false'
+  return ''
+}
+
 export default function AdminUsers({ mode = 'CLIENTES' }) {
   const { user: currentUser } = useAuth()
   const isCurrentAdmin = currentUser?.role === 'ADMIN'
   const isStaff = mode === 'FUNCIONARIOS'
+  const [searchParams, setSearchParams] = useSearchParams()
+  const statusParam = (searchParams.get('status') || '').toUpperCase()
+  const acaoParam = (searchParams.get('acao') || '').toUpperCase()
 
   const [busca, setBusca] = useState('')
-  const [ativoFilter, setAtivoFilter] = useState('')
+  const [ativoFilter, setAtivoFilter] = useState(() => statusParamToAtivo(statusParam))
   const [page, setPage] = useState(0)
   const [pageData, setPageData] = useState({ content: [], totalElements: 0, totalPages: 0 })
   const [loading, setLoading] = useState(true)
@@ -98,6 +108,25 @@ export default function AdminUsers({ mode = 'CLIENTES' }) {
     })
     setModalOpen(true)
   }
+
+  useEffect(() => {
+    if (statusParam === 'ATIVOS' || statusParam === 'INATIVOS' || statusParam === 'TODOS') {
+      setAtivoFilter(statusParamToAtivo(statusParam))
+      setPage(0)
+    } else if (!statusParam) {
+      setAtivoFilter('')
+    }
+  }, [statusParam, mode])
+
+  useEffect(() => {
+    if (acaoParam === 'NOVO') {
+      openCreateModal()
+      const next = new URLSearchParams(searchParams)
+      next.delete('acao')
+      setSearchParams(next, { replace: true })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [acaoParam, mode])
 
   const openEditModal = (u) => {
     setEditingUser(u)
@@ -226,8 +255,12 @@ export default function AdminUsers({ mode = 'CLIENTES' }) {
           className="admin-select"
           value={ativoFilter}
           onChange={(e) => {
-            setAtivoFilter(e.target.value)
+            const val = e.target.value
+            setAtivoFilter(val)
             setPage(0)
+            const next = new URLSearchParams(searchParams)
+            next.set('status', val === 'true' ? 'ATIVOS' : val === 'false' ? 'INATIVOS' : 'TODOS')
+            setSearchParams(next, { replace: true })
           }}
         >
           <option value="">Todos status</option>

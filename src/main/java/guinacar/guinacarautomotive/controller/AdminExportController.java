@@ -32,9 +32,10 @@ public class AdminExportController {
             @RequestParam(defaultValue = "xlsx") String formato,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fim,
-            @RequestParam(required = false, defaultValue = "TODOS") String canal
+            @RequestParam(required = false, defaultValue = "TODOS") String canal,
+            @RequestParam(required = false, defaultValue = "TODOS") String terminal
     ) {
-        ExportFile file = adminExportService.exportar(modulo, formato, inicio, fim, canal);
+        ExportFile file = adminExportService.exportar(modulo, formato, inicio, fim, canal, terminal);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + file.filename() + "\"")
                 .contentType(MediaType.parseMediaType(file.contentType()))

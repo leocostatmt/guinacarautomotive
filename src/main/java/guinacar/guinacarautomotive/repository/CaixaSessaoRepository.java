@@ -24,6 +24,9 @@ public interface CaixaSessaoRepository extends JpaRepository<CaixaSessao, Long> 
     List<CaixaSessao> findTop30ByOrderByAbertoEmDesc();
 
     @EntityGraph(attributePaths = {"operador", "fechadoPor"})
+    List<CaixaSessao> findTop100ByOrderByAbertoEmDesc();
+
+    @EntityGraph(attributePaths = {"operador", "fechadoPor"})
     List<CaixaSessao> findTop20ByOperadorIdOrderByAbertoEmDesc(Long operadorId);
 
     @EntityGraph(attributePaths = {"operador", "fechadoPor"})

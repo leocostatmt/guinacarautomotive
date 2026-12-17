@@ -32,6 +32,7 @@ Toda a documentação operacional, arquitetural e técnica para **Desenvolvedore
 | **[06 — Manual Operacional (Donos e Funcionários)](./docs/06-MANUAL-OPERACIONAL-DONOS-E-FUNCIONARIOS.md)** | Passo a passo do Menu ERP, Cadastro c/ IA, Importação XML NF-e, Rotina do PDV 1/2, Painel Fiscal e Go-Live | Donos & Funcionários |
 | **[07 — Arquitetura Omnichannel (PDV & Mobile)](./docs/07-ARQUITETURA-OMNICHANNEL-MOBILE-E-PDV.md)** | Implementação atual do PDV Web + Desktop `.exe` e roadmap do App Mobile (React Native + Expo) | Devs & Donos |
 | **[08 — Módulo Fiscal & Monitoramento SEFAZ](./docs/08-MODULO-FISCAL-E-MONITORAMENTO-SEFAZ.md)** | Motor antifalhas, pré-validação, tratamento de rejeições, inutilização, guarda de XML no PostgreSQL e testes JUnit | Todos |
+| **[Manual Prático do Usuário (PDF — Normas ABNT)](./docs/manual-usuario/Manual-do-Usuario-GuinaCar-Autopecas-ABNT.pdf)** | Manual ilustrado passo a passo em linguagem simples para Donos e Operadores (PDV 1/2, Estoque, XML, Financeiro e Cartão de Atalhos imprimível) | Cliente / Equipe |
 
 ---
 

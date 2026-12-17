@@ -7,6 +7,7 @@ Bem-vindo à documentação completa do ecossistema **GuinaCar Automotive** (**E
 ## Guia Rápido por Público
 
 ### Para os Donos da GuinaCar (`ADMIN`)
+- **Imprima ou compartilhe com a equipe:** **[Manual Prático do Usuário em PDF (Normas ABNT)](./manual-usuario/Manual-do-Usuario-GuinaCar-Autopecas-ABNT.pdf)** — guia visual em linguagem simples (sem termos técnicos) com passo a passo do caixa PDV 1/2, estoque, XML, financeiro e cartão de atalhos imprimível.
 - Leia o **[01 — Visão Geral e Funcionalidades](./01-VISAO-GERAL-E-FUNCIONALIDADES.md)** para conhecer todos os módulos (E-commerce, PDV 1/2, ERP, Clube GuinaCar, IA e Exportações Excel).
 - Use o **[06 — Manual Operacional: Donos e Funcionários](./06-MANUAL-OPERACIONAL-DONOS-E-FUNCIONARIOS.md)** para rotina diária de PDV (Abertura → Turnos → Redução Z), cadastro com IA, importação de XML de compra, gestão de fornecedores e Checklist de Go-Live.
 - Consulte o **[08 — Módulo Fiscal & Monitoramento SEFAZ](./08-MODULO-FISCAL-E-MONITORAMENTO-SEFAZ.md)** para acompanhar notas em tempo real, tratar rejeições, inutilizar numeração e baixar lotes `.zip` de XMLs para o contador.

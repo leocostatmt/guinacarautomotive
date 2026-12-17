@@ -121,6 +121,284 @@
   color: #fff;
 }
 
+/* ---- Wizard Guiado Passo-a-Passo do PDV ---- */
+.pdv-wizard-shell {
+  flex: 1;
+  width: 100%;
+  max-width: 840px;
+  margin: 22px auto 40px;
+  padding: 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.pdv-timeline {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  padding: 16px 18px;
+  border-radius: 10px;
+  position: relative;
+}
+
+.pdv-timeline-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 7px;
+  position: relative;
+  z-index: 1;
+}
+
+.pdv-timeline-step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 16px;
+  left: calc(50% + 20px);
+  right: calc(-50% + 20px);
+  height: 2px;
+  background: var(--line);
+  z-index: -1;
+}
+
+.pdv-timeline-step.is-done:not(:last-child)::after {
+  background: #22c55e;
+}
+
+.pdv-timeline-dot {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 2px solid var(--line);
+  background: var(--bg);
+  color: var(--gray);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  transition: all 0.2s ease;
+}
+
+.pdv-timeline-step.is-done .pdv-timeline-dot {
+  border-color: #22c55e;
+  background: rgba(34, 197, 94, 0.18);
+  color: #4ade80;
+}
+
+.pdv-timeline-step.is-active .pdv-timeline-dot {
+  border-color: var(--red);
+  background: var(--red);
+  color: #fff;
+  box-shadow: 0 0 0 4px rgba(224, 18, 42, 0.22);
+}
+
+.pdv-timeline-label {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.03em;
+  color: var(--gray);
+  line-height: 1.25;
+}
+
+.pdv-timeline-step.is-done .pdv-timeline-label {
+  color: #86efac;
+}
+
+.pdv-timeline-step.is-active .pdv-timeline-label {
+  color: #fff;
+  font-weight: 700;
+}
+
+.pdv-wizard-card {
+  padding: 28px 32px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.pdv-wizard-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.pdv-wizard-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pdv-wizard-heading h2 {
+  margin: 0;
+  font-size: 1.45rem;
+  letter-spacing: 0.02em;
+  color: #fff;
+}
+
+.pdv-wizard-heading p {
+  margin: 0;
+  color: var(--gray);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.pdv-term-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.pdv-term-choice {
+  text-align: left;
+  padding: 20px 22px;
+  border-radius: 10px;
+  border: 1.5px solid var(--line);
+  background: var(--surface-2);
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.pdv-term-choice:hover {
+  transform: translateY(-2px);
+  border-color: var(--red);
+  background: rgba(224, 18, 42, 0.08);
+}
+
+.pdv-term-choice.is-pdv2:hover {
+  border-color: #3b82f6;
+  background: rgba(37, 99, 235, 0.1);
+}
+
+.pdv-term-choice-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pdv-term-choice-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.25rem;
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+}
+
+.pdv-term-choice-cta {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.pdv-wizard-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pdv-wizard-metric {
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pdv-wizard-metric span {
+  font-size: 0.68rem;
+  color: var(--gray);
+  text-transform: uppercase;
+}
+
+.pdv-wizard-metric strong {
+  font-size: 1rem;
+  color: #fff;
+}
+
+.pdv-wizard-footer-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.pdv-quiet-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--gray);
+  padding: 7px 12px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pdv-quiet-link:hover {
+  color: #fff;
+  border-color: var(--gray);
+}
+
+.pdv-quiet-link.is-blue {
+  border-color: rgba(59, 130, 246, 0.45);
+  color: #93c5fd;
+}
+
+.pdv-quiet-link.is-blue:hover {
+  border-color: #60a5fa;
+  background: rgba(37, 99, 235, 0.15);
+  color: #fff;
+}
+
+@media (max-width: 720px) {
+  .pdv-term-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pdv-wizard-metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .pdv-wizard-card {
+    padding: 20px 18px;
+  }
+
+  .pdv-timeline {
+    padding: 12px 10px;
+  }
+
+  .pdv-timeline-label {
+    font-size: 0.6rem;
+  }
+}
+
 /* ---- Abertura de Caixa ---- */
 .pdv-open-wrap {
   flex: 1;

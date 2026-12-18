@@ -22,6 +22,7 @@ import {
 } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import CarThumbnail from '../../components/CarThumbnail'
+import { AnimatedSwitchPanel, StaggerContainer, StaggerItem } from '../../components/MotionPrimitives'
 import { adminFetch } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
 import {
@@ -238,44 +239,45 @@ export default function OficinaDashboard() {
         )}
       </div>
 
+      {/* ==================== CONTEÚDO ANIMADO DAS ABAS DA OFICINA ==================== */}
+      <AnimatedSwitchPanel activeKey={activeTab}>
       {/* ==================== ABA 1: PÁTIO & BOXES (KANBAN / GRADE) ==================== */}
       {activeTab === 'PATIO' && (
-        <>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 26 }}>
           {loading && !data ? (
             <div className="skeleton" style={{ height: 340 }} />
           ) : (
             <>
               {/* 4 Indicadores Limpos e Diretos (sem duplicar caixas) */}
-              <div className="admin-kpi-grid">
-                <div className="admin-kpi-card panel">
+              <StaggerContainer className="admin-kpi-grid">
+                <StaggerItem className="admin-kpi-card panel">
                   <div className="admin-kpi-head">
                     <span>Carros no Pátio</span>
                     <FaCar style={{ color: '#f59e0b', fontSize: '1.1rem' }} />
                   </div>
                   <strong className="admin-kpi-val">{data?.veiculosNoPatio ?? 0}</strong>
                   <span className="admin-subtext">{data?.totalVeiculosCadastrados ?? 0} veículo(s) na garagem</span>
-                </div>
+                </StaggerItem>
 
-                <div className="admin-kpi-card panel">
+                <StaggerItem className="admin-kpi-card panel">
                   <div className="admin-kpi-head">
                     <span>Orçamentos Abertos</span>
                     <FaClipboardCheck style={{ color: '#60a5fa', fontSize: '1.1rem' }} />
                   </div>
                   <strong className="admin-kpi-val">{data?.orcamentosAbertos ?? 0}</strong>
                   <span className="admin-subtext">Aguardando aprovação do cliente</span>
-                </div>
+                </StaggerItem>
 
-                <div className="admin-kpi-card panel">
+                <StaggerItem className="admin-kpi-card panel">
                   <div className="admin-kpi-head">
                     <span>Em Execução no Box</span>
                     <FaWrench style={{ color: '#fbbf24', fontSize: '1.1rem' }} />
                   </div>
                   <strong className="admin-kpi-val">{data?.emExecucao ?? 0}</strong>
                   <span className="admin-subtext">{data?.aguardandoPeca ?? 0} aguardando peça</span>
-                </div>
+                </StaggerItem>
 
-                <button
-                  type="button"
+                <StaggerItem
                   className="admin-kpi-card panel"
                   style={{ textAlign: 'left', cursor: 'pointer' }}
                   onClick={() => navigate('/pdv')}
@@ -290,8 +292,8 @@ export default function OficinaDashboard() {
                   <span className="admin-subtext">
                     {data?.pendentesPdv ?? 0} aguardando recebimento no PDV →
                   </span>
-                </button>
-              </div>
+                </StaggerItem>
+              </StaggerContainer>
 
               {/* Barra de Busca + Alternador Kanban / Grade */}
               <div className="admin-toolbar panel" style={{ justifyContent: 'space-between' }}>
@@ -334,6 +336,7 @@ export default function OficinaDashboard() {
                 </div>
               </div>
 
+              <AnimatedSwitchPanel activeKey={viewMode}>
               {patioFiltrado.length === 0 ? (
                 <div className="admin-card panel" style={{ textAlign: 'center', padding: '56px 24px', alignItems: 'center' }}>
                   <FaCar style={{ fontSize: '2.4rem', color: 'rgba(245, 158, 11, 0.5)' }} />
@@ -578,14 +581,15 @@ export default function OficinaDashboard() {
                   })}
                 </div>
               )}
+              </AnimatedSwitchPanel>
             </>
           )}
-        </>
+        </div>
       )}
 
       {/* ==================== ABA 2: REVISÕES PREVENTIVAS & PÓS-VENDA (CRM) ==================== */}
       {activeTab === 'REVISOES' && (
-        <>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 26 }}>
           <div className="admin-toolbar panel" style={{ justifyContent: 'space-between' }}>
             <div>
               <strong style={{ display: 'block', fontSize: '1rem' }}>
@@ -698,12 +702,12 @@ export default function OficinaDashboard() {
               })}
             </div>
           )}
-        </>
+        </div>
       )}
 
       {/* ==================== ABA 3: FINANCEIRO & MECÂNICOS (ADMIN) ==================== */}
       {activeTab === 'FINANCEIRO' && isAdmin && data && (
-        <>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 26 }}>
           <div className="admin-kpi-grid">
             <div className="admin-kpi-card panel">
               <div className="admin-kpi-head">
@@ -824,8 +828,9 @@ export default function OficinaDashboard() {
               </div>
             )}
           </div>
-        </>
+        </div>
       )}
+      </AnimatedSwitchPanel>
     </AdminLayout>
   )
 }

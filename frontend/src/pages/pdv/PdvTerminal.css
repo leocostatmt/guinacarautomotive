@@ -102,6 +102,12 @@
 .pdv-top-btn:hover {
   border-color: var(--red);
   color: var(--red);
+  transform: translateY(-1.5px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.36);
+}
+
+.pdv-top-btn:active {
+  transform: scale(0.97);
 }
 
 .pdv-top-btn.is-danger:hover {

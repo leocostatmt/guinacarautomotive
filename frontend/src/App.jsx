@@ -1,6 +1,8 @@
 import { useEffect } from 'react'
 import { Routes, Route, useLocation } from 'react-router-dom'
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { Toaster } from 'react-hot-toast'
+import { EASE_AUTO } from './components/MotionPrimitives'
 import Navbar from './components/Navbar'
 import Footer from './components/Footer'
 import ScrollToTop from './components/ScrollToTop'
@@ -61,19 +63,41 @@ function ScrollReset() {
 }
 
 export default function App() {
-  const { pathname } = useLocation()
+  const location = useLocation()
+  const { pathname } = location
   const isFullscreenStandalone = pathname.startsWith('/pdv') || pathname.startsWith('/os/')
+  const isOficinaRoute = pathname.startsWith('/admin/oficina') || pathname.startsWith('/os/')
+  // Mantém a sidebar ERP estável entre telas /admin/* (transição acontece suavemente no AdminLayout)
+  const routeTransitionKey = pathname.startsWith('/admin') ? 'admin-workspace' : pathname
 
   return (
+    <MotionConfig reducedMotion="user">
     <AuthProvider>
       <NotificationsProvider>
       <FavoritesProvider>
         <CartProvider>
           <ScrollReset />
+          {/* Barra sutil de telemetria tecnológica na troca de rota */}
+          <motion.div
+            key={`beam-${pathname}`}
+            aria-hidden="true"
+            className={`route-telemetry-beam ${isOficinaRoute ? 'is-oficina' : ''}`}
+            initial={{ scaleX: 0, opacity: 0.95 }}
+            animate={{ scaleX: [0, 0.72, 1], opacity: [0.95, 1, 0] }}
+            transition={{ duration: 0.52, ease: EASE_AUTO }}
+          />
           {!isFullscreenStandalone && <Navbar />}
 
           <main>
-            <Routes>
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={routeTransitionKey}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.22, ease: EASE_AUTO }}
+              >
+                <Routes location={location}>
               <Route path="/" element={<Home />} />
               <Route path="/catalogo" element={<Catalog />} />
               <Route path="/categorias" element={<Categories />} />
@@ -274,7 +298,9 @@ export default function App() {
               />
 
               <Route path="*" element={<NotFound />} />
-            </Routes>
+                </Routes>
+              </motion.div>
+            </AnimatePresence>
           </main>
 
           {!isFullscreenStandalone && <Footer />}
@@ -297,5 +323,6 @@ export default function App() {
       </FavoritesProvider>
       </NotificationsProvider>
     </AuthProvider>
+    </MotionConfig>
   )
 }

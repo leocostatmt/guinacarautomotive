@@ -128,7 +128,28 @@ h1, h2, h3, h4 {
   );
 }
 
+/* ---- Barra de telemetria tecnológica na troca de rotas ---- */
+.route-telemetry-beam {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  transform-origin: left center;
+  background: linear-gradient(90deg, var(--red), #ff4d63, #fff);
+  box-shadow: 0 0 14px rgba(224, 18, 42, 0.8);
+  z-index: 9999;
+  pointer-events: none;
+}
+
+.route-telemetry-beam.is-oficina {
+  background: linear-gradient(90deg, #d97706, #fbbf24, #fef3c7);
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.85);
+}
+
 .btn {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -140,12 +161,34 @@ h1, h2, h3, h4 {
   padding: 12px 26px;
   border: none;
   border-radius: var(--radius);
-  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+              background 0.2s ease,
+              border-color 0.2s ease,
+              color 0.2s ease;
   white-space: nowrap;
 }
 
-.btn:active {
-  transform: translateY(1px);
+.btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 22%, rgba(255, 255, 255, 0.24) 50%, transparent 78%);
+  transform: translateX(-135%);
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.btn:hover:not(:disabled)::before {
+  transform: translateX(135%);
+}
+
+.btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.975);
 }
 
 .btn-primary {
@@ -153,9 +196,9 @@ h1, h2, h3, h4 {
   color: var(--white);
 }
 
-.btn-primary:hover {
+.btn-primary:hover:not(:disabled) {
   background: var(--red-dark);
-  box-shadow: 0 0 0 3px var(--red-glow);
+  box-shadow: 0 8px 22px rgba(224, 18, 42, 0.36), 0 0 0 2px var(--red-glow);
 }
 
 .btn-outline {
@@ -164,9 +207,10 @@ h1, h2, h3, h4 {
   border: 1px solid var(--line);
 }
 
-.btn-outline:hover {
+.btn-outline:hover:not(:disabled) {
   border-color: var(--red);
   color: var(--red);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
 }
 
 .btn-block {

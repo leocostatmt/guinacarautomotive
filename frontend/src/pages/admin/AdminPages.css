@@ -319,6 +319,13 @@
 .admin-nav-link:hover {
   color: var(--white);
   background: var(--surface-2);
+  transform: translateX(3px);
+}
+
+.admin-nav-sublink:hover {
+  color: var(--white);
+  background: rgba(255, 255, 255, 0.05);
+  transform: translateX(3px);
 }
 
 .admin-nav-link.is-active {
@@ -405,13 +412,19 @@
 }
 
 .admin-quick-card:hover {
-  border-color: rgba(224, 18, 42, 0.55);
-  background: rgba(255, 255, 255, 0.03);
-  transform: translateY(-2px);
+  border-color: rgba(224, 18, 42, 0.6);
+  background: rgba(255, 255, 255, 0.04);
+  transform: translateY(-4px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(224, 18, 42, 0.2);
+}
+
+.admin-quick-card:hover .admin-quick-ico {
+  transform: scale(1.1) rotate(-4deg);
 }
 
 .admin-quick-card.is-amber:hover {
-  border-color: rgba(245, 158, 11, 0.6);
+  border-color: rgba(245, 158, 11, 0.65);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(245, 158, 11, 0.25);
 }
 
 .admin-quick-ico {
@@ -424,6 +437,7 @@
   place-items: center;
   font-size: 1.05rem;
   flex-shrink: 0;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .admin-quick-ico.is-amber {
@@ -466,13 +480,21 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  transition: border-color 0.16s ease, transform 0.16s ease;
+  transition: border-color 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease;
 }
 
-a.admin-kpi-card:hover,
-button.admin-kpi-card:hover {
-  border-color: rgba(255, 255, 255, 0.26);
-  transform: translateY(-2px);
+.admin-kpi-card:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+  transform: translateY(-3px);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.38);
+}
+
+.admin-kpi-card:hover .admin-kpi-icon {
+  transform: scale(1.1);
+}
+
+.admin-kpi-icon {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .admin-kpi-top,
@@ -754,7 +776,12 @@ button.admin-kpi-card:hover {
 
 .admin-tab:hover {
   color: var(--white);
-  border-color: rgba(255, 255, 255, 0.25);
+  border-color: rgba(255, 255, 255, 0.28);
+  transform: translateY(-1.5px);
+}
+
+.admin-tab:active {
+  transform: scale(0.98);
 }
 
 .admin-tab.is-active {
@@ -809,9 +836,15 @@ button.admin-kpi-card:hover {
   width: 52px;
   height: 44px;
   object-fit: cover;
-  border-radius: 4px;
+  border-radius: 5px;
   background: var(--surface-2);
   flex-shrink: 0;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease;
+}
+
+.admin-table tr:hover .admin-prod-thumb {
+  transform: scale(1.12);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
 }
 
 .admin-subtext {
@@ -897,9 +930,15 @@ button.admin-kpi-card:hover {
   transition: all 0.15s;
 }
 
-.admin-icon-btn:hover {
+.admin-icon-btn:hover:not(:disabled) {
   border-color: var(--red);
   color: var(--red);
+  transform: translateY(-1.5px);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.35);
+}
+
+.admin-icon-btn:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 .admin-icon-btn.is-primary {
@@ -928,17 +967,34 @@ button.admin-kpi-card:hover {
   gap: 8px;
 }
 
+@keyframes techBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes techModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 /* ---- Modal ---- */
 .admin-modal-backdrop {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.78);
-  backdrop-filter: blur(4px);
+  backdrop-filter: blur(6px);
   z-index: 250;
   display: grid;
   place-items: center;
   padding: 12px;
   overflow-y: auto;
+  animation: techBackdropIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .admin-modal {
@@ -947,6 +1003,7 @@ button.admin-kpi-card:hover {
   padding: 24px 26px;
   max-height: 94vh;
   overflow-y: auto;
+  animation: techModalIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .admin-modal-head {

@@ -31,6 +31,7 @@ import {
 } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import CarThumbnail from '../../components/CarThumbnail'
+import { AnimatedSwitchPanel, AnimatedLightbox } from '../../components/MotionPrimitives'
 import { adminFetch, adminUpload } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
 import {
@@ -122,6 +123,7 @@ export default function OficinaOrdens() {
   // Modal Assistente 4 Passos
   const [modalOpen, setModalOpen] = useState(false)
   const [step, setStep] = useState(1) // 1 | 2 | 3 | 4
+  const [stepDir, setStepDir] = useState(1)
   const [step2SubTab, setStep2SubTab] = useState('ENTRADA') // 'ENTRADA' | 'SEMAFORO'
   const [editingOs, setEditingOs] = useState(null)
   const [form, setForm] = useState(EMPTY_OS_FORM)
@@ -527,6 +529,7 @@ export default function OficinaOrdens() {
       const saved = await saveOsSilentlyOrToast(true)
       if (!saved) return
     }
+    setStepDir(targetStep > step ? 1 : -1)
     setStep(targetStep)
   }
 
@@ -1082,6 +1085,8 @@ export default function OficinaOrdens() {
               })}
             </div>
 
+            {/* ==================== PASSOS ANIMADOS DO ASSISTENTE ==================== */}
+            <AnimatedSwitchPanel activeKey={`step-${step}`} direction={stepDir}>
             {/* ==================== PASSO 1: CLIENTE & CARRO ==================== */}
             {step === 1 && (
               <div>
@@ -1429,6 +1434,7 @@ export default function OficinaOrdens() {
                   </button>
                 </div>
 
+                <AnimatedSwitchPanel activeKey={step2SubTab}>
                 {step2SubTab === 'ENTRADA' ? (
                   <div className="ofc-os-grid-geral">
                     {/* Resumo fixo do carro selecionado */}
@@ -1719,6 +1725,7 @@ export default function OficinaOrdens() {
                     </div>
                   </div>
                 )}
+                </AnimatedSwitchPanel>
 
                 <div className="ofc-os-footer">
                   <button type="button" className="btn btn-outline" onClick={() => setStep(1)}>
@@ -2422,30 +2429,13 @@ export default function OficinaOrdens() {
                 </div>
               </div>
             )}
+            </AnimatedSwitchPanel>
           </div>
         </div>
       )}
 
-      {/* Lightbox Foto */}
-      {lightboxUrl && (
-        <div className="admin-modal-backdrop" onClick={() => setLightboxUrl(null)}>
-          <div style={{ maxWidth: '90vw', maxHeight: '90vh', position: 'relative' }} onClick={(e) => e.stopPropagation()}>
-            <img
-              src={lightboxUrl}
-              alt="Foto ampliada"
-              style={{ maxWidth: '88vw', maxHeight: '86vh', borderRadius: 10, border: '1px solid var(--line)' }}
-            />
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              style={{ position: 'absolute', top: 10, right: 10 }}
-              onClick={() => setLightboxUrl(null)}
-            >
-              <FaTimes /> Fechar
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Lightbox Foto Animado */}
+      <AnimatedLightbox url={lightboxUrl} onClose={() => setLightboxUrl(null)} alt="Foto ampliada da OS" />
     </AdminLayout>
   )
 }

@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo } from 'react'
 import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom'
+import { AnimatePresence, motion } from 'framer-motion'
 import toast from 'react-hot-toast'
+import { EASE_AUTO, SPRING_SNAPPY } from './MotionPrimitives'
 import {
   FaChartLine,
   FaTruck,
@@ -774,7 +776,7 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
             <small>{user?.email}</small>
           </div>
 
-          {/* Switch de Ambiente: Autopeças ⇄ Centro Automotivo (Oficina) */}
+          {/* Switch de Ambiente: Autopeças ⇄ Centro Automotivo (Oficina) com pílula deslizante spring */}
           <div className="admin-env-switch" role="tablist" aria-label="Alternar ambiente do sistema">
             <button
               type="button"
@@ -784,7 +786,16 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
               onClick={() => handleSwitchEnvironment('AUTOPECAS')}
               title="Acessar gestão de Autopeças, Loja Online e PDV"
             >
-              <FaCubes /> Autopeças
+              {!isOficinaEnv && (
+                <motion.span
+                  layoutId="admin-env-active-pill"
+                  className="admin-env-pill is-autopecas"
+                  transition={SPRING_SNAPPY}
+                />
+              )}
+              <span className="admin-env-btn-content">
+                <FaCubes /> Autopeças
+              </span>
             </button>
             <button
               type="button"
@@ -794,7 +805,16 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
               onClick={() => handleSwitchEnvironment('OFICINA')}
               title="Acessar Centro Automotivo / Oficina Mecânica"
             >
-              <FaWrench /> Oficina
+              {isOficinaEnv && (
+                <motion.span
+                  layoutId="admin-env-active-pill"
+                  className="admin-env-pill is-oficina"
+                  transition={SPRING_SNAPPY}
+                />
+              )}
+              <span className="admin-env-btn-content">
+                <FaWrench /> Oficina
+              </span>
             </button>
           </div>
 
@@ -865,27 +885,38 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
                           </span>
                         </button>
 
-                        {isOpen && (
-                          <div className="admin-nav-submenu" role="group" aria-label={`Submenu de ${item.label}`}>
-                            {item.children.map((child) => {
-                              const active = isChildActive(item, child, location.pathname, searchParams)
-                              return (
-                                <Link
-                                  key={child.to}
-                                  to={child.to}
-                                  className={`admin-nav-sublink ${active ? 'is-active' : ''} ${
-                                    child.isAction ? 'is-action' : ''
-                                  }`}
-                                >
-                                  <span className="admin-nav-subdot">
-                                    {child.isAction ? <FaPlus /> : null}
-                                  </span>
-                                  <span>{child.label}</span>
-                                </Link>
-                              )
-                            })}
-                          </div>
-                        )}
+                        <AnimatePresence initial={false}>
+                          {isOpen && (
+                            <motion.div
+                              className="admin-nav-submenu"
+                              role="group"
+                              aria-label={`Submenu de ${item.label}`}
+                              initial={{ opacity: 0, height: 0 }}
+                              animate={{ opacity: 1, height: 'auto' }}
+                              exit={{ opacity: 0, height: 0 }}
+                              transition={{ duration: 0.2, ease: EASE_AUTO }}
+                              style={{ overflow: 'hidden' }}
+                            >
+                              {item.children.map((child) => {
+                                const active = isChildActive(item, child, location.pathname, searchParams)
+                                return (
+                                  <Link
+                                    key={child.to}
+                                    to={child.to}
+                                    className={`admin-nav-sublink ${active ? 'is-active' : ''} ${
+                                      child.isAction ? 'is-action' : ''
+                                    }`}
+                                  >
+                                    <span className="admin-nav-subdot">
+                                      {child.isAction ? <FaPlus /> : null}
+                                    </span>
+                                    <span>{child.label}</span>
+                                  </Link>
+                                )
+                              })}
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
                       </div>
                     )
                   })}
@@ -934,7 +965,15 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
             </div>
           </header>
 
-          <div className="admin-content">{children}</div>
+          <motion.div
+            key={location.pathname}
+            className="admin-content"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.24, ease: EASE_AUTO }}
+          >
+            {children}
+          </motion.div>
         </section>
       </div>
     </div>

@@ -9,11 +9,11 @@ import {
   FaClipboardCheck,
   FaShieldAlt,
   FaCalendarCheck,
-  FaTimes,
   FaCar,
   FaMapMarkerAlt,
 } from 'react-icons/fa'
 import CarThumbnail from '../../components/CarThumbnail'
+import { StaggerContainer, StaggerItem, AnimatedLightbox } from '../../components/MotionPrimitives'
 import { API_BASE_URL } from '../../services/api'
 import { formatCurrency } from '../../utils/formatCurrency'
 import {
@@ -178,9 +178,9 @@ export default function OsPublica() {
 
   return (
     <div className="os-pub-page">
-      <div className="os-pub-shell">
+      <StaggerContainer className="os-pub-shell">
         {/* Cabeçalho da Oficina */}
-        <div
+        <StaggerItem
           className="os-pub-card"
           style={{
             borderTop: '4px solid #f59e0b',
@@ -275,7 +275,7 @@ export default function OsPublica() {
               })}
             </div>
           )}
-        </div>
+        </StaggerItem>
 
         {/* Bloco de Aprovação Online em 1 Clique (quando for Orçamento / Aguardando Aprovação) */}
         {os.podeAprovarOnline && (
@@ -541,27 +541,9 @@ export default function OsPublica() {
         <footer style={{ textAlign: 'center', color: 'var(--gray)', fontSize: '0.8rem' }}>
           GuinaCar Centro Automotivo · Rua Iguape, 7 - Jd. Maria Helena - Barueri/SP · WhatsApp (11) 99815-8461
         </footer>
-      </div>
+      </StaggerContainer>
 
-      {lightboxUrl && (
-        <div className="admin-modal-backdrop" onClick={() => setLightboxUrl(null)}>
-          <div style={{ maxWidth: '94vw', maxHeight: '90vh', position: 'relative' }} onClick={(e) => e.stopPropagation()}>
-            <img
-              src={lightboxUrl}
-              alt="Foto ampliada"
-              style={{ maxWidth: '92vw', maxHeight: '86vh', borderRadius: 10, border: '1px solid var(--line)' }}
-            />
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              style={{ position: 'absolute', top: 10, right: 10 }}
-              onClick={() => setLightboxUrl(null)}
-            >
-              <FaTimes /> Fechar
-            </button>
-          </div>
-        </div>
-      )}
+      <AnimatedLightbox url={lightboxUrl} onClose={() => setLightboxUrl(null)} alt="Foto ampliada do serviço" />
     </div>
   )
 }

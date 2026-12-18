@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
+import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
+import { AnimatedSwitchPanel, StaggerContainer, StaggerItem, EASE_AUTO } from '../../components/MotionPrimitives'
 import {
   FaDollarSign,
   FaTruck,
@@ -87,44 +89,52 @@ export default function AdminDashboard() {
       ) : (
         <>
           {/* Atalhos Rápidos do Dia */}
-          <div className="admin-quick-strip">
-            <Link to="/pdv" className="admin-quick-card">
-              <span className="admin-quick-ico">
-                <FaCashRegister />
-              </span>
-              <div>
-                <strong>Abrir PDV de Balcão</strong>
-                <span>Iniciar caixa e vendas presenciais</span>
-              </div>
-            </Link>
-            <Link to="/admin/produtos?acao=NOVO" className="admin-quick-card">
-              <span className="admin-quick-ico is-blue">
-                <FaPlus />
-              </span>
-              <div>
-                <strong>Cadastrar Produto</strong>
-                <span>Novo item ou importar XML NF-e</span>
-              </div>
-            </Link>
-            <Link to="/admin/pedidos?tab=ENVIOS" className="admin-quick-card">
-              <span className="admin-quick-ico is-green">
-                <FaTruck />
-              </span>
-              <div>
-                <strong>Fila de Envios</strong>
-                <span>{data.enviosPendentes} pedido(s) prontos p/ despacho</span>
-              </div>
-            </Link>
-            <Link to="/admin/oficina" className="admin-quick-card is-amber">
-              <span className="admin-quick-ico is-amber">
-                <FaWrench />
-              </span>
-              <div>
-                <strong>Ir para a Oficina</strong>
-                <span>Abrir pátio, OS e veículos</span>
-              </div>
-            </Link>
-          </div>
+          <StaggerContainer className="admin-quick-strip">
+            <StaggerItem>
+              <Link to="/pdv" className="admin-quick-card">
+                <span className="admin-quick-ico">
+                  <FaCashRegister />
+                </span>
+                <div>
+                  <strong>Abrir PDV de Balcão</strong>
+                  <span>Iniciar caixa e vendas presenciais</span>
+                </div>
+              </Link>
+            </StaggerItem>
+            <StaggerItem>
+              <Link to="/admin/produtos?acao=NOVO" className="admin-quick-card">
+                <span className="admin-quick-ico is-blue">
+                  <FaPlus />
+                </span>
+                <div>
+                  <strong>Cadastrar Produto</strong>
+                  <span>Novo item ou importar XML NF-e</span>
+                </div>
+              </Link>
+            </StaggerItem>
+            <StaggerItem>
+              <Link to="/admin/pedidos?tab=ENVIOS" className="admin-quick-card">
+                <span className="admin-quick-ico is-green">
+                  <FaTruck />
+                </span>
+                <div>
+                  <strong>Fila de Envios</strong>
+                  <span>{data.enviosPendentes} pedido(s) prontos p/ despacho</span>
+                </div>
+              </Link>
+            </StaggerItem>
+            <StaggerItem>
+              <Link to="/admin/oficina" className="admin-quick-card is-amber">
+                <span className="admin-quick-ico is-amber">
+                  <FaWrench />
+                </span>
+                <div>
+                  <strong>Ir para a Oficina</strong>
+                  <span>Abrir pátio, OS e veículos</span>
+                </div>
+              </Link>
+            </StaggerItem>
+          </StaggerContainer>
 
           {/* KPIs */}
           <div className="admin-kpi-grid">
@@ -205,8 +215,9 @@ export default function AdminDashboard() {
             </button>
           </div>
 
+          <AnimatedSwitchPanel activeKey={dashTab}>
           {dashTab === 'VENDAS' && (
-            <>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 26 }}>
               {/* Gráfico 7 dias + Status */}
               <div className="admin-grid-2">
                 <div className="admin-card panel">
@@ -231,7 +242,12 @@ export default function AdminDashboard() {
                             {Number(day.total) > 0 ? `R$${Math.round(Number(day.total))}` : '—'}
                           </span>
                           <div className="admin-bar-track">
-                            <div className="admin-bar-fill" style={{ height: `${pct}%` }} />
+                            <motion.div
+                              className="admin-bar-fill"
+                              initial={{ height: '0%' }}
+                              animate={{ height: `${pct}%` }}
+                              transition={{ duration: 0.55, ease: EASE_AUTO }}
+                            />
                           </div>
                           <span className="admin-bar-label">{day.data}</span>
                         </div>
@@ -302,11 +318,11 @@ export default function AdminDashboard() {
                   </div>
                 )}
               </div>
-            </>
+            </div>
           )}
 
           {dashTab === 'PEDIDOS' && (
-            <>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 26 }}>
               <div className="admin-card panel">
                 <div className="admin-card-head">
                   <h2>
@@ -390,8 +406,9 @@ export default function AdminDashboard() {
                   </div>
                 )}
               </div>
-            </>
+            </div>
           )}
+          </AnimatedSwitchPanel>
         </>
       )}
     </AdminLayout>

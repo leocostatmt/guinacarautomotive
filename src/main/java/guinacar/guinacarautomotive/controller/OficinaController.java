@@ -34,6 +34,11 @@ public class OficinaController {
         return ResponseEntity.ok(oficinaService.obterDashboard());
     }
 
+    @GetMapping("/revisoes")
+    public ResponseEntity<List<RevisaoPendenteDTO>> listarRevisoes() {
+        return ResponseEntity.ok(oficinaService.listarRevisoesPendentes());
+    }
+
     @GetMapping("/mecanicos")
     public ResponseEntity<List<MecanicoOptionDTO>> listarMecanicos() {
         return ResponseEntity.ok(oficinaService.listarMecanicos());

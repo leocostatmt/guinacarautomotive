@@ -25,6 +25,7 @@ import {
   FaCar,
   FaTools,
   FaClipboardCheck,
+  FaCalendarCheck,
 } from 'react-icons/fa'
 import { useAuth } from '../context/AuthContext'
 import LiveClock from './LiveClock'
@@ -457,11 +458,11 @@ const OFICINA_MENU_SECTIONS = [
       {
         id: 'oficina-dashboard',
         to: '/admin/oficina',
-        label: 'Pátio da Oficina (Hoje)',
+        label: 'Pátio & Boxes (Hoje)',
         icon: FaChartLine,
         roles: ['ADMIN', 'FUNCIONARIO'],
         end: true,
-        keywords: 'dashboard patio box carros elevador resumo oficina',
+        keywords: 'dashboard patio box carros elevador kanban resumo oficina',
       },
       {
         id: 'oficina-ordens',
@@ -469,7 +470,7 @@ const OFICINA_MENU_SECTIONS = [
         label: 'Ordens de Serviço',
         icon: FaClipboardCheck,
         roles: ['ADMIN', 'FUNCIONARIO'],
-        keywords: 'os orcamento manutencao servico pecas fotos whatsapp',
+        keywords: 'os orcamento manutencao servico pecas fotos whatsapp semaforo',
         children: [
           {
             label: 'Todas as OS',
@@ -491,7 +492,7 @@ const OFICINA_MENU_SECTIONS = [
             keywords: 'box mecanico fazendo',
           },
           {
-            label: 'Prontas p/ Retirada',
+            label: 'Prontas p/ Entrega',
             to: '/admin/oficina/ordens?status=PRONTO_RETIRADA',
             match: { status: 'PRONTO_RETIRADA' },
             keywords: 'entrega pdv pagamento',
@@ -502,14 +503,15 @@ const OFICINA_MENU_SECTIONS = [
             match: { status: 'CONCLUIDA' },
             keywords: 'finalizadas historico pagas',
           },
-          {
-            label: 'Nova OS / Orçamento',
-            to: '/admin/oficina/ordens?acao=NOVA',
-            match: { acao: 'NOVA' },
-            isAction: true,
-            keywords: 'abrir criar ordem servico',
-          },
         ],
+      },
+      {
+        id: 'oficina-revisoes',
+        to: '/admin/oficina?aba=REVISOES',
+        label: 'Revisões & Pós-Venda',
+        icon: FaCalendarCheck,
+        roles: ['ADMIN', 'FUNCIONARIO'],
+        keywords: 'revisao preventiva retorno crm whatsapp lembrete oleo',
       },
       {
         id: 'oficina-pdv',
@@ -926,7 +928,7 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
               <h1 className="section-heading">{title}</h1>
               {subtitle && <p className="admin-subtitle">{subtitle}</p>}
             </div>
-            <div className="admin-topbar-actions" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div className="admin-topbar-actions">
               <LiveClock compact />
               {actions}
             </div>

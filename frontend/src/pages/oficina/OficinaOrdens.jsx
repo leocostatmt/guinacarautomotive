@@ -22,6 +22,12 @@ import {
   FaArrowLeft,
   FaArrowRight,
   FaUserPlus,
+  FaLink,
+  FaCopy,
+  FaExternalLinkAlt,
+  FaClipboardCheck,
+  FaCalendarCheck,
+  FaBolt,
 } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import CarThumbnail from '../../components/CarThumbnail'
@@ -34,6 +40,14 @@ import {
   PAGAMENTO_OS_META,
   ETAPAS_FOTO,
   NIVEIS_COMBUSTIVEL,
+  BOXES_OFICINA,
+  PERTENCES_ENTRADA,
+  SEMAFORO_ITENS,
+  COMBOS_REVISAO_RAPIDOS,
+  createEmptyChecklist,
+  parseChecklistJson,
+  countSemaforo,
+  buildPublicOsUrl,
   formatPlaca,
   inferirCarroceria,
   fmtDateTime,
@@ -45,6 +59,7 @@ const EMPTY_OS_FORM = {
   veiculoId: '',
   clienteId: '',
   mecanicoId: '',
+  boxElevador: '',
   status: 'ORCAMENTO',
   kmEntrada: '',
   nivelCombustivel: '1/2',
@@ -53,7 +68,10 @@ const EMPTY_OS_FORM = {
   observacoesInternas: '',
   previsaoEntrega: '',
   garantiaDias: '90',
+  proximaRevisaoData: '',
+  proximaRevisaoKm: '',
   desconto: '0',
+  checklist: createEmptyChecklist(),
   itens: [],
 }
 
@@ -104,6 +122,7 @@ export default function OficinaOrdens() {
   // Modal Assistente 4 Passos
   const [modalOpen, setModalOpen] = useState(false)
   const [step, setStep] = useState(1) // 1 | 2 | 3 | 4
+  const [step2SubTab, setStep2SubTab] = useState('ENTRADA') // 'ENTRADA' | 'SEMAFORO'
   const [editingOs, setEditingOs] = useState(null)
   const [form, setForm] = useState(EMPTY_OS_FORM)
   const [saving, setSaving] = useState(false)
@@ -220,6 +239,7 @@ export default function OficinaOrdens() {
       veiculoId: String(os.veiculo?.id || ''),
       clienteId: String(os.clienteId || ''),
       mecanicoId: os.mecanicoId ? String(os.mecanicoId) : '',
+      boxElevador: os.boxElevador || '',
       status: os.status || 'ORCAMENTO',
       kmEntrada: os.kmEntrada != null ? String(os.kmEntrada) : '',
       nivelCombustivel: os.nivelCombustivel || '1/2',
@@ -228,7 +248,10 @@ export default function OficinaOrdens() {
       observacoesInternas: os.observacoesInternas || '',
       previsaoEntrega: os.previsaoEntrega ? String(os.previsaoEntrega).slice(0, 16) : '',
       garantiaDias: String(os.garantiaDias ?? 90),
+      proximaRevisaoData: os.proximaRevisaoData ? String(os.proximaRevisaoData).slice(0, 10) : '',
+      proximaRevisaoKm: os.proximaRevisaoKm != null ? String(os.proximaRevisaoKm) : '',
       desconto: os.desconto != null ? String(os.desconto) : '0',
+      checklist: parseChecklistJson(os.checklistJson),
       itens: (os.itens || []).map((i) => ({
         _key: `db-${i.id}`,
         id: i.id,
@@ -260,6 +283,7 @@ export default function OficinaOrdens() {
       })
       // Se já veio com veículo da Garagem, pula direto para o Passo 2 (Entrada & Diagnóstico)!
       setStep(vid ? 2 : 1)
+      setStep2SubTab('ENTRADA')
       setCarPickerMode('BUSCAR')
       setCarSearch('')
       setNewEntry(EMPTY_NEW_ENTRY)
@@ -293,6 +317,7 @@ export default function OficinaOrdens() {
         initialStep ||
         (full.status === 'PRONTO_RETIRADA' || full.status === 'CONCLUIDA' || full.statusPagamento === 'PAGO' ? 4 : 3)
       setStep(autoStep)
+      setStep2SubTab('ENTRADA')
       setCarPickerMode('BUSCAR')
       setPecaBusca('')
       setPecaResultados([])
@@ -438,6 +463,10 @@ export default function OficinaOrdens() {
     previsaoEntrega: form.previsaoEntrega ? `${form.previsaoEntrega}:00` : null,
     garantiaDias: Number(form.garantiaDias) || 90,
     desconto: Number(String(form.desconto).replace(',', '.')) || 0,
+    boxElevador: form.boxElevador || null,
+    checklistJson: JSON.stringify(form.checklist || createEmptyChecklist()),
+    proximaRevisaoData: form.proximaRevisaoData || null,
+    proximaRevisaoKm: form.proximaRevisaoKm !== '' ? Number(form.proximaRevisaoKm) : null,
     itens: form.itens.map((it) => ({
       id: it.id || null,
       tipo: it.tipo,
@@ -634,6 +663,99 @@ export default function OficinaOrdens() {
       itens: p.itens.filter((it) => it._key !== key),
     }))
   }
+
+  // ---- Helpers do Checklist de Entrada & Inspeção Multipontos Semáforo ----
+  const togglePertence = (key) => {
+    if (isLocked) return
+    setForm((p) => {
+      const curr = p.checklist?.pertences || []
+      const next = curr.includes(key) ? curr.filter((k) => k !== key) : [...curr, key]
+      return { ...p, checklist: { ...p.checklist, pertences: next } }
+    })
+  }
+
+  const setSemaforoItem = (key, status, notaOverride = undefined) => {
+    if (isLocked) return
+    setForm((p) => {
+      const prevSem = p.checklist?.semaforo || {}
+      const existing = prevSem[key] || {}
+      const nextStatus = status === null ? undefined : status
+      const nextSem = { ...prevSem }
+      if (!nextStatus) {
+        delete nextSem[key]
+      } else {
+        nextSem[key] = {
+          status: nextStatus,
+          nota: notaOverride !== undefined ? notaOverride : (existing.nota || ''),
+        }
+      }
+      return { ...p, checklist: { ...p.checklist, semaforo: nextSem } }
+    })
+  }
+
+  const marcarTodosSemaforoOk = () => {
+    if (isLocked) return
+    setForm((p) => {
+      const nextSem = { ...(p.checklist?.semaforo || {}) }
+      SEMAFORO_ITENS.forEach((it) => {
+        if (!nextSem[it.key]) {
+          nextSem[it.key] = { status: 'OK', nota: '' }
+        }
+      })
+      return { ...p, checklist: { ...p.checklist, semaforo: nextSem } }
+    })
+    toast.success('Itens pendentes marcados como OK (Verde)! Ajuste apenas o que precisar de atenção.')
+  }
+
+  const aplicarComboRevisao = (combo) => {
+    if (isLocked) return
+    const novosItens = combo.servicos.map((s, idx) => ({
+      _key: `combo-${combo.id}-${Date.now()}-${idx}`,
+      tipo: 'SERVICO',
+      servicoCatalogoId: null,
+      codigoReferencia: 'COMBO',
+      descricao: s.descricao,
+      quantidade: 1,
+      valorUnitario: Number(s.valorUnitario || 0),
+      desconto: 0,
+      estoqueBaixadoQtd: 0,
+      mecanicoExecutorId: form.mecanicoId || '',
+      observacao: '',
+    }))
+    setForm((p) => ({ ...p, itens: [...p.itens, ...novosItens] }))
+    toast.success(`Pacote "${combo.label}" adicionado! Você pode ajustar valores na tabela abaixo.`)
+  }
+
+  const aplicarPresetProximaRevisao = (meses, addKm) => {
+    if (isLocked) return
+    const d = new Date()
+    d.setMonth(d.getMonth() + meses)
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const kmBase = Number(form.kmEntrada || selectedVehicle?.kmAtual || 0)
+    const proxKm = kmBase > 0 ? String(kmBase + addKm) : ''
+    setForm((p) => ({
+      ...p,
+      proximaRevisaoData: iso,
+      proximaRevisaoKm: proxKm || p.proximaRevisaoKm,
+    }))
+    toast.success(`Próxima revisão definida para +${meses} meses${proxKm ? ` (${Number(proxKm).toLocaleString('pt-BR')} km)` : ''}!`)
+  }
+
+  const copiarLinkPublicoOs = async () => {
+    const url = buildPublicOsUrl(editingOs?.tokenPublico)
+    if (!url) {
+      toast.error('Salve a OS primeiro para gerar o link do cliente.')
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(url)
+      toast.success('Link de acompanhamento copiado! Agora é só colar no WhatsApp do cliente.')
+    } catch {
+      window.prompt('Copie o link abaixo para enviar ao cliente:', url)
+    }
+  }
+
+  const semaforoStats = useMemo(() => countSemaforo(form.checklist), [form.checklist])
 
   // Upload de fotos na OS
   const handleUploadOsFotos = async (e) => {
@@ -1281,165 +1403,338 @@ export default function OficinaOrdens() {
               </div>
             )}
 
-            {/* ==================== PASSO 2: ENTRADA & DIAGNÓSTICO ==================== */}
+            {/* ==================== PASSO 2: ENTRADA, CHECKLIST & INSPEÇÃO SEMÁFORO ==================== */}
             {step === 2 && (
               <div>
-                <div className="ofc-os-grid-geral">
-                  {/* Resumo fixo do carro selecionado */}
-                  <div className="panel" style={{ padding: 14, background: 'var(--surface-2)' }}>
-                    <CarThumbnail
-                      montadora={selectedVehicle?.montadora || ''}
-                      modelo={selectedVehicle?.modelo || ''}
-                      carroceria={selectedVehicle?.carroceria}
-                      cor={selectedVehicle?.cor || 'PRATA'}
-                      placa={selectedVehicle?.placa || ''}
-                      fotoUrl={selectedVehicle?.fotoUrl}
-                      size="lg"
-                    />
-                    {selectedVehicle && (
-                      <div style={{ marginTop: 12, fontSize: '0.84rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                        <strong style={{ color: '#fff', fontSize: '1rem' }}>
-                          {selectedVehicle.montadora} {selectedVehicle.modelo} {selectedVehicle.anoModelo || ''}
-                        </strong>
-                        <span className="mono" style={{ color: '#fbbf24' }}>
-                          Placa: {formatPlaca(selectedVehicle.placa)} · Cor: {selectedVehicle.cor}
-                        </span>
-                        <span style={{ color: 'var(--gray)' }}>
-                          Cliente: <strong style={{ color: '#fff' }}>{selectedVehicle.clienteNome}</strong>
-                        </span>
-                        {selectedVehicle.clienteTelefone && (
-                          <span className="mono" style={{ color: 'var(--gray)' }}>
-                            WhatsApp: {selectedVehicle.clienteTelefone}
+                {/* Sub-abas limpas dentro do Passo 2 para manter zero poluição visual */}
+                <div className="ofc-tabs" style={{ marginBottom: 20 }}>
+                  <button
+                    type="button"
+                    className={`ofc-tab-btn ${step2SubTab === 'ENTRADA' ? 'is-active' : ''}`}
+                    onClick={() => setStep2SubTab('ENTRADA')}
+                  >
+                    <FaCar /> 2A · Entrada, Box &amp; Diagnóstico
+                  </button>
+                  <button
+                    type="button"
+                    className={`ofc-tab-btn ${step2SubTab === 'SEMAFORO' ? 'is-active' : ''}`}
+                    onClick={() => setStep2SubTab('SEMAFORO')}
+                  >
+                    <FaClipboardCheck /> 2B · Inspeção Semáforo
+                    {semaforoStats.total > 0 && (
+                      <span className="admin-badge admin-badge-amber" style={{ marginLeft: 4 }}>
+                        {semaforoStats.total}/16
+                      </span>
+                    )}
+                  </button>
+                </div>
+
+                {step2SubTab === 'ENTRADA' ? (
+                  <div className="ofc-os-grid-geral">
+                    {/* Resumo fixo do carro selecionado */}
+                    <div className="panel" style={{ padding: 18, background: 'var(--surface-2)' }}>
+                      <CarThumbnail
+                        montadora={selectedVehicle?.montadora || ''}
+                        modelo={selectedVehicle?.modelo || ''}
+                        carroceria={selectedVehicle?.carroceria}
+                        cor={selectedVehicle?.cor || 'PRATA'}
+                        placa={selectedVehicle?.placa || ''}
+                        fotoUrl={selectedVehicle?.fotoUrl}
+                        size="lg"
+                      />
+                      {selectedVehicle && (
+                        <div style={{ marginTop: 14, fontSize: '0.88rem', display: 'flex', flexDirection: 'column', gap: 5 }}>
+                          <strong style={{ color: '#fff', fontSize: '1.05rem' }}>
+                            {selectedVehicle.montadora} {selectedVehicle.modelo} {selectedVehicle.anoModelo || ''}
+                          </strong>
+                          <span className="mono" style={{ color: '#fbbf24' }}>
+                            Placa: {formatPlaca(selectedVehicle.placa)} · Cor: {selectedVehicle.cor}
                           </span>
+                          <span style={{ color: 'var(--gray)' }}>
+                            Cliente: <strong style={{ color: '#fff' }}>{selectedVehicle.clienteNome}</strong>
+                          </span>
+                          {selectedVehicle.clienteTelefone && (
+                            <span className="mono" style={{ color: 'var(--gray)' }}>
+                              WhatsApp: {selectedVehicle.clienteTelefone}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {!isLocked && (
+                        <button
+                          type="button"
+                          className="btn btn-outline ofc-preview-btn"
+                          onClick={() => setStep(1)}
+                        >
+                          <FaCar /> Trocar Carro / Cliente
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Campos claros da entrada na oficina */}
+                    <div className="admin-form-grid">
+                      <div className="form-field admin-form-full">
+                        <label>O que o cliente relatou ao chegar? (Queixa / Pedido)</label>
+                        <textarea
+                          rows={2}
+                          disabled={isLocked}
+                          placeholder="Ex: Barulho ao frear na dianteira, luz de injeção acesa, revisão dos 60.000 km..."
+                          value={form.queixaCliente}
+                          onChange={(e) => setForm((p) => ({ ...p, queixaCliente: e.target.value }))}
+                        />
+                      </div>
+
+                      <div className="form-field">
+                        <label>Mecânico Responsável</label>
+                        <select
+                          value={form.mecanicoId}
+                          disabled={isLocked}
+                          onChange={(e) => setForm((p) => ({ ...p, mecanicoId: e.target.value }))}
+                        >
+                          <option value="">Selecionar mecânico...</option>
+                          {mecanicos.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.nome} {m.mecanico ? `· Mecânico (${Number(m.comissaoPct || 0)}%)` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="form-field">
+                        <label>Box / Elevador (Local no Pátio)</label>
+                        <select
+                          value={form.boxElevador}
+                          disabled={isLocked}
+                          onChange={(e) => setForm((p) => ({ ...p, boxElevador: e.target.value }))}
+                        >
+                          <option value="">Sem box definido</option>
+                          {BOXES_OFICINA.map((b) => (
+                            <option key={b} value={b}>{b}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="form-field">
+                        <label>Situação do Serviço</label>
+                        <select
+                          value={form.status}
+                          disabled={isLocked}
+                          onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}
+                        >
+                          <option value="ORCAMENTO">Orçamento (não baixa peças ainda)</option>
+                          <option value="AGUARDANDO_APROVACAO">Aguardando Aprovação do Cliente</option>
+                          <option value="APROVADA">Aprovada (reserva peças do estoque)</option>
+                          <option value="EM_EXECUCAO">Em Execução no Box (reserva peças)</option>
+                          <option value="AGUARDANDO_PECA">Aguardando Peça</option>
+                          <option value="PRONTO_RETIRADA">Pronto p/ Retirada do Cliente</option>
+                        </select>
+                      </div>
+
+                      <div className="form-field">
+                        <label>KM na Entrada da Oficina</label>
+                        <input
+                          type="number"
+                          min="0"
+                          className="mono"
+                          disabled={isLocked}
+                          placeholder="Ex: 74200"
+                          value={form.kmEntrada}
+                          onChange={(e) => setForm((p) => ({ ...p, kmEntrada: e.target.value }))}
+                        />
+                      </div>
+
+                      <div className="form-field">
+                        <label>Previsão de Entrega</label>
+                        <input
+                          type="datetime-local"
+                          disabled={isLocked}
+                          value={form.previsaoEntrega}
+                          onChange={(e) => setForm((p) => ({ ...p, previsaoEntrega: e.target.value }))}
+                        />
+                      </div>
+
+                      <div className="form-field">
+                        <label>Garantia do Serviço (dias)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          className="mono"
+                          disabled={isLocked}
+                          value={form.garantiaDias}
+                          onChange={(e) => setForm((p) => ({ ...p, garantiaDias: e.target.value }))}
+                        />
+                      </div>
+
+                      <div className="form-field admin-form-full">
+                        <label>Combustível no Tanque na Entrada</label>
+                        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 4 }}>
+                          {NIVEIS_COMBUSTIVEL.map((n) => (
+                            <button
+                              key={n}
+                              type="button"
+                              disabled={isLocked}
+                              className={`ofc-color-chip ${form.nivelCombustivel === n ? 'is-selected' : ''}`}
+                              style={{ padding: '8px 14px', fontSize: '0.84rem' }}
+                              onClick={() => setForm((p) => ({ ...p, nivelCombustivel: n }))}
+                            >
+                              {n}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Checklist Rápido de Pertences na Recepção (proteção jurídica) */}
+                      <div className="form-field admin-form-full">
+                        <label>Checklist de Recepção — Itens Conferidos na Entrada (opcional)</label>
+                        <div className="ofc-check-chips" style={{ marginTop: 6 }}>
+                          {PERTENCES_ENTRADA.map((pItem) => {
+                            const checked = (form.checklist?.pertences || []).includes(pItem.key)
+                            return (
+                              <button
+                                key={pItem.key}
+                                type="button"
+                                disabled={isLocked}
+                                className={`ofc-check-chip ${checked ? 'is-checked' : ''}`}
+                                onClick={() => togglePertence(pItem.key)}
+                              >
+                                {checked ? '✓' : '+'} {pItem.label}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="form-field admin-form-full">
+                        <label>Avarias / Riscos observados na entrada (sai na OS impressa)</label>
+                        <input
+                          disabled={isLocked}
+                          placeholder="Ex: Pequeno risco no para-choque traseiro direito, calota dianteira esquerda riscada..."
+                          value={form.checklist?.avariasEntrada || ''}
+                          onChange={(e) =>
+                            setForm((p) => ({
+                              ...p,
+                              checklist: { ...p.checklist, avariasEntrada: e.target.value },
+                            }))
+                          }
+                        />
+                      </div>
+
+                      <div className="form-field admin-form-full">
+                        <label>Diagnóstico Técnico / Resumo do que foi feito (sai na OS e no link do cliente)</label>
+                        <textarea
+                          rows={3}
+                          disabled={isLocked}
+                          placeholder="Descreva o defeito encontrado, medições e serviços executados no veículo..."
+                          value={form.diagnosticoTecnico}
+                          onChange={(e) => setForm((p) => ({ ...p, diagnosticoTecnico: e.target.value }))}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  /* ---- SUB-ABA 2B: INSPEÇÃO MULTIPONTOS SEMÁFORO (HIGH TORQUE / KAIZEN) ---- */
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                    <div className="ofc-semaforo-header">
+                      <div>
+                        <strong style={{ display: 'block', fontSize: '1rem' }}>
+                          Inspeção Multipontos &ldquo;Semáforo&rdquo; (Laudo Visual do Cliente)
+                        </strong>
+                        <span className="admin-subtext">
+                          Marque o estado de cada sistema do carro. Esse laudo colorido sai na OS impressa e no link de aprovação online!
+                        </span>
+                      </div>
+                      <div className="ofc-semaforo-pills">
+                        <span className="ofc-semaforo-pill is-ok">🟢 {semaforoStats.ok} OK</span>
+                        <span className="ofc-semaforo-pill is-atencao">🟡 {semaforoStats.atencao} Atenção</span>
+                        <span className="ofc-semaforo-pill is-critico">🔴 {semaforoStats.critico} Crítico</span>
+                        {!isLocked && (
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={marcarTodosSemaforoOk}
+                          >
+                            ✓ Marcar Restantes como OK
+                          </button>
                         )}
                       </div>
-                    )}
-                    {!isLocked && (
-                      <button
-                        type="button"
-                        className="btn btn-outline ofc-preview-btn"
-                        onClick={() => setStep(1)}
-                      >
-                        <FaCar /> Trocar Carro / Cliente
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Campos claros da entrada na oficina */}
-                  <div className="admin-form-grid">
-                    <div className="form-field admin-form-full">
-                      <label>O que o cliente relatou ao chegar? (Queixa / Pedido)</label>
-                      <textarea
-                        rows={2}
-                        disabled={isLocked}
-                        placeholder="Ex: Barulho ao frear na dianteira, luz de injeção acesa, revisão dos 60.000 km..."
-                        value={form.queixaCliente}
-                        onChange={(e) => setForm((p) => ({ ...p, queixaCliente: e.target.value }))}
-                      />
                     </div>
 
-                    <div className="form-field">
-                      <label>Mecânico Responsável</label>
-                      <select
-                        value={form.mecanicoId}
-                        disabled={isLocked}
-                        onChange={(e) => setForm((p) => ({ ...p, mecanicoId: e.target.value }))}
-                      >
-                        <option value="">Selecionar mecânico...</option>
-                        {mecanicos.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.nome} {m.mecanico ? `· Mecânico (${Number(m.comissaoPct || 0)}%)` : ''}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="form-field">
-                      <label>Situação do Serviço</label>
-                      <select
-                        value={form.status}
-                        disabled={isLocked}
-                        onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}
-                      >
-                        <option value="ORCAMENTO">Orçamento (não baixa peças ainda)</option>
-                        <option value="AGUARDANDO_APROVACAO">Aguardando Aprovação do Cliente</option>
-                        <option value="APROVADA">Aprovada (reserva peças do estoque)</option>
-                        <option value="EM_EXECUCAO">Em Execução no Box (reserva peças)</option>
-                        <option value="AGUARDANDO_PECA">Aguardando Peça</option>
-                        <option value="PRONTO_RETIRADA">Pronto p/ Retirada do Cliente</option>
-                      </select>
-                    </div>
-
-                    <div className="form-field">
-                      <label>KM na Entrada da Oficina</label>
-                      <input
-                        type="number"
-                        min="0"
-                        className="mono"
-                        disabled={isLocked}
-                        placeholder="Ex: 74200"
-                        value={form.kmEntrada}
-                        onChange={(e) => setForm((p) => ({ ...p, kmEntrada: e.target.value }))}
-                      />
-                    </div>
-
-                    <div className="form-field">
-                      <label>Combustível no Tanque na Entrada</label>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        {NIVEIS_COMBUSTIVEL.map((n) => (
-                          <button
-                            key={n}
-                            type="button"
-                            disabled={isLocked}
-                            className={`ofc-color-chip ${form.nivelCombustivel === n ? 'is-selected' : ''}`}
-                            onClick={() => setForm((p) => ({ ...p, nivelCombustivel: n }))}
+                    <div className="ofc-semaforo-grid">
+                      {SEMAFORO_ITENS.map((item) => {
+                        const val = form.checklist?.semaforo?.[item.key]
+                        const st = typeof val === 'string' ? val : val?.status || ''
+                        const nota = typeof val === 'object' ? val?.nota || '' : ''
+                        return (
+                          <div
+                            key={item.key}
+                            className={`ofc-semaforo-item ${
+                              st === 'OK' ? 'is-ok' : st === 'ATENCAO' ? 'is-atencao' : st === 'CRITICO' ? 'is-critico' : ''
+                            }`}
                           >
-                            {n}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="form-field">
-                      <label>Previsão de Entrega</label>
-                      <input
-                        type="datetime-local"
-                        disabled={isLocked}
-                        value={form.previsaoEntrega}
-                        onChange={(e) => setForm((p) => ({ ...p, previsaoEntrega: e.target.value }))}
-                      />
-                    </div>
-
-                    <div className="form-field">
-                      <label>Garantia do Serviço (dias)</label>
-                      <input
-                        type="number"
-                        min="0"
-                        className="mono"
-                        disabled={isLocked}
-                        value={form.garantiaDias}
-                        onChange={(e) => setForm((p) => ({ ...p, garantiaDias: e.target.value }))}
-                      />
-                    </div>
-
-                    <div className="form-field admin-form-full">
-                      <label>Diagnóstico Técnico / Resumo do que foi feito (sai na OS do cliente)</label>
-                      <textarea
-                        rows={3}
-                        disabled={isLocked}
-                        placeholder="Descreva o defeito encontrado, medições e serviços executados no veículo..."
-                        value={form.diagnosticoTecnico}
-                        onChange={(e) => setForm((p) => ({ ...p, diagnosticoTecnico: e.target.value }))}
-                      />
+                            <div className="ofc-semaforo-row">
+                              <div>
+                                <span className="mono" style={{ fontSize: '0.68rem', color: 'var(--gray)', display: 'block' }}>
+                                  {item.grupo}
+                                </span>
+                                <strong style={{ fontSize: '0.9rem' }}>{item.label}</strong>
+                              </div>
+                              <div className="ofc-semaforo-btns">
+                                <button
+                                  type="button"
+                                  disabled={isLocked}
+                                  className={`ofc-semaforo-btn is-ok ${st === 'OK' ? 'is-active' : ''}`}
+                                  onClick={() => setSemaforoItem(item.key, st === 'OK' ? null : 'OK')}
+                                >
+                                  OK
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isLocked}
+                                  className={`ofc-semaforo-btn is-atencao ${st === 'ATENCAO' ? 'is-active' : ''}`}
+                                  onClick={() => setSemaforoItem(item.key, st === 'ATENCAO' ? null : 'ATENCAO')}
+                                >
+                                  Atenção
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isLocked}
+                                  className={`ofc-semaforo-btn is-critico ${st === 'CRITICO' ? 'is-active' : ''}`}
+                                  onClick={() => setSemaforoItem(item.key, st === 'CRITICO' ? null : 'CRITICO')}
+                                >
+                                  Crítico
+                                </button>
+                              </div>
+                            </div>
+                            {(st === 'ATENCAO' || st === 'CRITICO' || nota) && (
+                              <input
+                                disabled={isLocked}
+                                placeholder="Nota técnica rápida (ex: pastilha com 2mm, vazando retentor)..."
+                                value={nota}
+                                onChange={(e) => setSemaforoItem(item.key, st || 'ATENCAO', e.target.value)}
+                              />
+                            )}
+                          </div>
+                        )
+                      })}
                     </div>
                   </div>
-                </div>
+                )}
 
                 <div className="ofc-os-footer">
                   <button type="button" className="btn btn-outline" onClick={() => setStep(1)}>
                     <FaArrowLeft /> Voltar (Carro)
                   </button>
                   <div className="ofc-os-footer-group">
+                    {step2SubTab === 'ENTRADA' && (
+                      <button
+                        type="button"
+                        className="btn btn-outline"
+                        style={{ borderColor: 'rgba(245,158,11,0.5)', color: '#fde68a' }}
+                        onClick={() => setStep2SubTab('SEMAFORO')}
+                      >
+                        <FaClipboardCheck /> Fazer Inspeção Semáforo (Opcional)
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn btn-primary"
@@ -1456,6 +1751,31 @@ export default function OficinaOrdens() {
             {/* ==================== PASSO 3: PEÇAS, SERVIÇOS & FOTOS ==================== */}
             {step === 3 && (
               <div>
+                {!isLocked && (
+                  <div className="panel" style={{ padding: 16, background: 'var(--surface-2)', marginBottom: 18 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                      <strong style={{ color: '#fde68a', display: 'flex', alignItems: 'center', gap: 7, fontSize: '0.92rem' }}>
+                        <FaBolt /> Pacotes / Revisões Rápidas em 1 Clique
+                      </strong>
+                      <span className="admin-subtext" style={{ margin: 0 }}>
+                        Adicione serviços prontos e ajuste o valor na tabela abaixo se precisar.
+                      </span>
+                    </div>
+                    <div className="ofc-combo-strip">
+                      {COMBOS_REVISAO_RAPIDOS.map((combo) => (
+                        <button
+                          key={combo.id}
+                          type="button"
+                          className="ofc-combo-btn"
+                          onClick={() => aplicarComboRevisao(combo)}
+                        >
+                          <FaPlus size={11} /> {combo.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {!isLocked && (
                   <div className="ofc-os-grid-itens">
                     {/* Bloco Peças */}
@@ -1854,15 +2174,22 @@ export default function OficinaOrdens() {
                   </div>
                 </div>
 
-                {/* Bloco 1: Entregar / Imprimir OS Detalhada para o cliente */}
-                <div className="panel" style={{ padding: 16, marginBottom: 16, borderColor: 'rgba(245,158,11,0.4)' }}>
-                  <h4 style={{ margin: '0 0 8px', color: '#fde68a' }}>
-                    1. Entregar Ordem de Serviço Detalhada ao Cliente
-                  </h4>
-                  <p className="admin-subtext" style={{ margin: '0 0 12px' }}>
-                    A OS impressa (A4) já sai completa com os dados do carro na entrada (placa, KM, combustível, fotos), peças trocadas, serviços realizados, garantia e assinatura.
+                {/* Bloco 1: Entregar / Imprimir OS Detalhada + Link Online de Acompanhamento & Aprovação */}
+                <div className="panel" style={{ padding: 20, marginBottom: 18, borderColor: 'rgba(245,158,11,0.4)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 8 }}>
+                    <h4 style={{ margin: 0, color: '#fde68a' }}>
+                      1. OS Detalhada (A4) &amp; Link Online do Cliente
+                    </h4>
+                    {editingOs.aprovadoOnlinePor && (
+                      <span className="admin-badge admin-badge-green">
+                        ✓ Aprovado online por {editingOs.aprovadoOnlinePor}
+                      </span>
+                    )}
+                  </div>
+                  <p className="admin-subtext" style={{ margin: '0 0 14px' }}>
+                    Imprima a OS completa (com Laudo Semáforo, checklist de entrada e garantia) ou envie o <strong>Link Digital</strong> para o cliente acompanhar as fotos e aprovar pelo celular sem precisar criar conta!
                   </p>
-                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                     <button
                       type="button"
                       className="btn btn-primary"
@@ -1877,10 +2204,86 @@ export default function OficinaOrdens() {
                       className="btn btn-outline"
                       style={{ color: '#4ade80', borderColor: 'rgba(34,197,94,0.5)' }}
                     >
-                      <FaWhatsapp /> Enviar OS no WhatsApp do Cliente
+                      <FaWhatsapp /> Enviar Link + OS no WhatsApp
                     </a>
+                    {editingOs.tokenPublico && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-outline"
+                          onClick={copiarLinkPublicoOs}
+                        >
+                          <FaCopy /> Copiar Link do Cliente
+                        </button>
+                        <a
+                          href={buildPublicOsUrl(editingOs.tokenPublico)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-outline"
+                          title="Abrir exatamente como o cliente vê no celular"
+                        >
+                          <FaLink /> Ver Tela do Cliente <FaExternalLinkAlt size={11} />
+                        </a>
+                      </>
+                    )}
                   </div>
                 </div>
+
+                {/* Bloco 1.5: Programar Próxima Revisão Preventiva (Pós-Venda / Retorno) */}
+                {!isLocked && (
+                  <div className="panel" style={{ padding: 18, marginBottom: 18, background: 'var(--surface-2)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                      <div>
+                        <strong style={{ color: '#fff', display: 'flex', alignItems: 'center', gap: 7, fontSize: '0.94rem' }}>
+                          <FaCalendarCheck style={{ color: '#4ade80' }} /> Agendar Lembrete da Próxima Revisão (Pós-Venda)
+                        </strong>
+                        <span className="admin-subtext">
+                          Sai impresso na OS e aparece na aba &ldquo;Revisões &amp; Pós-Venda&rdquo; para chamar o cliente de volta no WhatsApp.
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button type="button" className="admin-icon-btn" onClick={() => aplicarPresetProximaRevisao(6, 10000)}>
+                          +6 meses / +10 mil km
+                        </button>
+                        <button type="button" className="admin-icon-btn" onClick={() => aplicarPresetProximaRevisao(6, 5000)}>
+                          +6 meses / +5 mil km
+                        </button>
+                        <button type="button" className="admin-icon-btn" onClick={() => aplicarPresetProximaRevisao(12, 10000)}>
+                          +1 ano / +10 mil km
+                        </button>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                      <div className="form-field" style={{ marginBottom: 0, minWidth: 180 }}>
+                        <label>Data Próxima Revisão</label>
+                        <input
+                          type="date"
+                          value={form.proximaRevisaoData}
+                          onChange={(e) => setForm((p) => ({ ...p, proximaRevisaoData: e.target.value }))}
+                        />
+                      </div>
+                      <div className="form-field" style={{ marginBottom: 0, minWidth: 180 }}>
+                        <label>KM Próxima Revisão</label>
+                        <input
+                          type="number"
+                          className="mono"
+                          placeholder="Ex: 84200"
+                          value={form.proximaRevisaoKm}
+                          onChange={(e) => setForm((p) => ({ ...p, proximaRevisaoKm: e.target.value }))}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        style={{ minHeight: 38 }}
+                        disabled={saving}
+                        onClick={() => saveOsSilentlyOrToast(false)}
+                      >
+                        <FaSave /> Salvar Revisão na OS
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Bloco 2: Pagamento e Liberação */}
                 {editingOs.statusPagamento === 'PAGO' ? (

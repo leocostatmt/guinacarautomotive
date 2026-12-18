@@ -302,4 +302,64 @@ class OficinaServiceTest {
         assertFalse(res.jaExistia());
         verify(usuarioRepository, times(1)).save(any(Usuario.class));
     }
+
+    @Test
+    @DisplayName("Link Público da OS: cliente aprova orçamento online pelo token, muda para APROVADA e reserva peças")
+    void deveAprovarOrcamentoOnlinePeloLinkPublico() {
+        String token = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
+        OrdemServico os = new OrdemServico();
+        os.setId(9L);
+        os.setNumeroOs("OS-2026-0009");
+        os.setTokenPublico(token);
+        os.setVeiculo(veiculo);
+        os.setCliente(cliente);
+        os.setMecanico(mecanico);
+        os.setStatus(StatusOrdemServico.ORCAMENTO);
+        os.setTotal(new BigDecimal("180.00"));
+
+        OrdemServicoItem item = new OrdemServicoItem();
+        item.setTipo(TipoItemOrdemServico.PECA_ESTOQUE);
+        item.setProdutoId(500L);
+        item.setDescricao(pastilha.getName());
+        item.setQuantidade(BigDecimal.ONE);
+        item.setValorUnitario(new BigDecimal("180.00"));
+        item.setValorTotal(new BigDecimal("180.00"));
+        item.setEstoqueBaixadoQtd(0);
+        os.adicionarItem(item);
+
+        when(osRepository.findDetailedByTokenPublico(token)).thenReturn(Optional.of(os));
+        when(produtoRepository.findById(500L)).thenReturn(Optional.of(pastilha));
+        when(osRepository.save(any(OrdemServico.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        OrdemServicoPublicaDTO pub = oficinaService.aprovarOsPublica(
+                token, new AprovarOsPublicaRequest("Carlos Motorista", "Pode executar!")
+        );
+
+        assertEquals("APROVADA", pub.status());
+        assertEquals("Carlos Motorista", pub.aprovadoOnlinePor());
+        assertFalse(pub.podeAprovarOnline());
+        assertEquals(4, pastilha.getStock());
+    }
+
+    @Test
+    @DisplayName("Pós-Venda CRM: classifica revisões preventivas em ATRASADA, PROXIMA e AGENDADA")
+    void deveClassificarRevisoesPreventivasPorUrgencia() {
+        OrdemServico osAtrasada = new OrdemServico();
+        osAtrasada.setId(31L);
+        osAtrasada.setNumeroOs("OS-2026-0031");
+        osAtrasada.setVeiculo(veiculo);
+        osAtrasada.setCliente(cliente);
+        osAtrasada.setStatus(StatusOrdemServico.CONCLUIDA);
+        osAtrasada.setKmEntrada(45000);
+        osAtrasada.setProximaRevisaoData(LocalDate.now().minusDays(5));
+        osAtrasada.setProximaRevisaoKm(55000);
+
+        when(osRepository.findByStatusOrderByConcluidoEmDesc(StatusOrdemServico.CONCLUIDA))
+                .thenReturn(List.of(osAtrasada));
+
+        List<RevisaoPendenteDTO> revisoes = oficinaService.listarRevisoesPendentes();
+        assertEquals(1, revisoes.size());
+        assertEquals("ATRASADA", revisoes.get(0).urgencia());
+        assertEquals(55000, revisoes.get(0).proximaRevisaoKm());
+    }
 }

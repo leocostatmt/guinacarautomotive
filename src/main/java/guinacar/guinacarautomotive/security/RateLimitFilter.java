@@ -32,6 +32,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final int LIMIT_CUPOM = 20;         // 20 validações/min por IP (anti-enumeração)
     private static final int LIMIT_FRETE = 30;         // 30 cotações/min por IP (protege cota externa)
     private static final int LIMIT_CONTACT = 6;        // 6 envios/min por IP (anti-spam)
+    private static final int LIMIT_PUBLIC_OS = 25;     // 25 consultas/aprovações/min por IP (link público OS)
     static final int MAX_BUCKETS = 10_000;             // Teto de memória anti-DoS
 
     private record Rule(String group, int limit) {}
@@ -45,12 +46,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain
     ) throws ServletException, IOException {
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
+        String path = request.getRequestURI();
+        boolean isPublicOsGet = "GET".equalsIgnoreCase(request.getMethod()) && path != null && path.startsWith("/api/public/oficina/os/");
+        if (!"POST".equalsIgnoreCase(request.getMethod()) && !isPublicOsGet) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        String path = request.getRequestURI();
         Rule rule = resolverRegra(path);
         if (rule == null) {
             filterChain.doFilter(request, response);
@@ -79,6 +81,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private Rule resolverRegra(String path) {
         if (path == null) return null;
+        if (path.startsWith("/api/public/oficina/os/")) {
+            return new Rule("PUBLIC_OS", LIMIT_PUBLIC_OS);
+        }
         return switch (path) {
             case "/api/auth/login" -> new Rule("AUTH_LOGIN", LIMIT_LOGIN);
             case "/api/auth/cadastro", "/api/auth/recuperar-senha", "/api/auth/redefinir-senha" ->

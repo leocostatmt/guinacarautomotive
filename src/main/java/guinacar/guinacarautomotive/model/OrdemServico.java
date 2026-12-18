@@ -19,8 +19,11 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
 import java.math.BigDecimal;
+import java.security.SecureRandom;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 
 /**
@@ -135,6 +138,24 @@ public class OrdemServico {
     @Column(name = "motivo_cancelamento", length = 250)
     private String motivoCancelamento;
 
+    @Column(name = "token_publico", unique = true, length = 64)
+    private String tokenPublico;
+
+    @Column(name = "box_elevador", length = 40)
+    private String boxElevador;
+
+    @Column(name = "checklist_json", columnDefinition = "TEXT")
+    private String checklistJson;
+
+    @Column(name = "proxima_revisao_data")
+    private LocalDate proximaRevisaoData;
+
+    @Column(name = "proxima_revisao_km")
+    private Integer proximaRevisaoKm;
+
+    @Column(name = "aprovado_online_por", length = 120)
+    private String aprovadoOnlinePor;
+
     @Column(name = "criado_em", nullable = false, updatable = false)
     private LocalDateTime criadoEm;
 
@@ -153,11 +174,22 @@ public class OrdemServico {
     @OrderBy("criadoEm DESC")
     private List<OrdemServicoEvento> eventos = new ArrayList<>();
 
+    private static final SecureRandom TOKEN_RANDOM = new SecureRandom();
+
+    public static String gerarTokenPublicoSeguro() {
+        byte[] bytes = new byte[16];
+        TOKEN_RANDOM.nextBytes(bytes);
+        return HexFormat.of().formatHex(bytes);
+    }
+
     @PrePersist
     protected void aoCriar() {
         LocalDateTime agora = LocalDateTime.now();
         this.criadoEm = agora;
         this.atualizadoEm = agora;
+        if (this.tokenPublico == null || this.tokenPublico.isBlank()) {
+            this.tokenPublico = gerarTokenPublicoSeguro();
+        }
     }
 
     @PreUpdate
@@ -273,6 +305,24 @@ public class OrdemServico {
 
     public String getMotivoCancelamento() { return motivoCancelamento; }
     public void setMotivoCancelamento(String motivoCancelamento) { this.motivoCancelamento = motivoCancelamento; }
+
+    public String getTokenPublico() { return tokenPublico; }
+    public void setTokenPublico(String tokenPublico) { this.tokenPublico = tokenPublico; }
+
+    public String getBoxElevador() { return boxElevador; }
+    public void setBoxElevador(String boxElevador) { this.boxElevador = boxElevador; }
+
+    public String getChecklistJson() { return checklistJson; }
+    public void setChecklistJson(String checklistJson) { this.checklistJson = checklistJson; }
+
+    public LocalDate getProximaRevisaoData() { return proximaRevisaoData; }
+    public void setProximaRevisaoData(LocalDate proximaRevisaoData) { this.proximaRevisaoData = proximaRevisaoData; }
+
+    public Integer getProximaRevisaoKm() { return proximaRevisaoKm; }
+    public void setProximaRevisaoKm(Integer proximaRevisaoKm) { this.proximaRevisaoKm = proximaRevisaoKm; }
+
+    public String getAprovadoOnlinePor() { return aprovadoOnlinePor; }
+    public void setAprovadoOnlinePor(String aprovadoOnlinePor) { this.aprovadoOnlinePor = aprovadoOnlinePor; }
 
     public LocalDateTime getCriadoEm() { return criadoEm; }
     public LocalDateTime getAtualizadoEm() { return atualizadoEm; }

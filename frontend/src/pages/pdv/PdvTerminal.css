@@ -16,18 +16,18 @@
   background: rgba(14, 14, 16, 0.96);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line);
-  padding: 7px 16px;
+  padding: 11px 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 14px;
 }
 
 .pdv-topbar-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
 }
 
@@ -79,19 +79,20 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
 }
 
 .pdv-top-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: var(--radius);
+  gap: 7px;
+  padding: 8px 14px;
+  min-height: 38px;
+  border-radius: 7px;
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--white);
-  font-size: 0.68rem;
+  font-size: 0.76rem;
   font-family: var(--font-mono);
   cursor: pointer;
   transition: all 0.16s ease;
@@ -125,12 +126,12 @@
 .pdv-wizard-shell {
   flex: 1;
   width: 100%;
-  max-width: 840px;
-  margin: 22px auto 40px;
-  padding: 0 18px;
+  max-width: 920px;
+  margin: 28px auto 48px;
+  padding: 0 22px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 24px;
 }
 
 .pdv-timeline {

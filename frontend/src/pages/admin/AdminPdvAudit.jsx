@@ -520,87 +520,91 @@ export default function AdminPdvAudit() {
           className={`admin-tab ${tab === 'CONSISTENCIA' ? 'is-active' : ''}`}
           onClick={() => setTab('CONSISTENCIA')}
         >
-          <FaCheckCircle /> Log de Vendas &amp; Consistência
+          <FaCheckCircle /> Consistência
         </button>
         <button
           type="button"
           className={`admin-tab ${tab === 'RESUMO' ? 'is-active' : ''}`}
           onClick={() => setTab('RESUMO')}
         >
-          <FaChartBar /> Resumo do Dia &amp; Relatórios
+          <FaChartBar /> Resumo do Dia
         </button>
         <button
           type="button"
           className={`admin-tab ${tab === 'OPERADORES' ? 'is-active' : ''}`}
           onClick={() => setTab('OPERADORES')}
         >
-          <FaUserTie /> Relatório de Operadores
+          <FaUserTie /> Operadores
         </button>
         <button
           type="button"
           className={`admin-tab ${tab === 'VENDAS' ? 'is-active' : ''}`}
           onClick={() => setTab('VENDAS')}
         >
-          <FaReceipt /> Histórico de Vendas
+          <FaReceipt /> Vendas
         </button>
         <button
           type="button"
           className={`admin-tab ${tab === 'CAIXAS' ? 'is-active' : ''}`}
           onClick={() => setTab('CAIXAS')}
         >
-          <FaHistory /> Sessões de Caixa
+          <FaHistory /> Caixas
         </button>
         <button
           type="button"
           className={`admin-tab ${tab === 'AUDITORIA' ? 'is-active' : ''}`}
           onClick={() => setTab('AUDITORIA')}
         >
-          <FaClipboardList /> Logs de Auditoria
+          <FaClipboardList /> Auditoria
         </button>
       </div>
 
       {/* ==================== ABA 0: LOG DE VENDAS, ROTINA DIÁRIA & CONSISTÊNCIA POR DATA ==================== */}
       {tab === 'CONSISTENCIA' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div className="admin-toolbar panel" style={{ flexWrap: 'wrap', gap: 10, justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className={`admin-icon-btn ${consistenciaData === hojeIso ? 'is-primary' : ''}`}
-                onClick={() => setConsistenciaData(hojeIso)}
-              >
-                Hoje
-              </button>
-              <button
-                type="button"
-                className={`admin-icon-btn ${consistenciaData === ontemIso ? 'is-primary' : ''}`}
-                onClick={() => setConsistenciaData(ontemIso)}
-              >
-                Ontem
-              </button>
-              <label className="mono" style={{ fontSize: '0.74rem', color: 'var(--gray)' }}>Data:</label>
-              <input
-                type="date"
-                className="admin-select mono"
-                value={consistenciaData}
-                max={hojeIso}
-                onChange={(e) => setConsistenciaData(e.target.value)}
-              />
-              <span style={{ width: 1, height: 22, background: 'var(--line)', margin: '0 4px' }} />
-              {[
-                { code: 'TODOS', label: 'Todos os PDVs' },
-                { code: 'PDV-01', label: 'PDV 1' },
-                { code: 'PDV-02', label: 'PDV 2' },
-              ].map((opt) => (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+          <div className="admin-toolbar panel" style={{ justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+              <div className="admin-filter-group">
                 <button
-                  key={opt.code}
                   type="button"
-                  className={`admin-icon-btn ${consistenciaTerminal === opt.code ? 'is-primary' : ''}`}
-                  onClick={() => setConsistenciaTerminal(opt.code)}
+                  className={`admin-icon-btn ${consistenciaData === hojeIso ? 'is-primary' : ''}`}
+                  onClick={() => setConsistenciaData(hojeIso)}
                 >
-                  {opt.label}
+                  Hoje
                 </button>
-              ))}
+                <button
+                  type="button"
+                  className={`admin-icon-btn ${consistenciaData === ontemIso ? 'is-primary' : ''}`}
+                  onClick={() => setConsistenciaData(ontemIso)}
+                >
+                  Ontem
+                </button>
+                <input
+                  type="date"
+                  className="admin-select mono"
+                  value={consistenciaData}
+                  max={hojeIso}
+                  onChange={(e) => setConsistenciaData(e.target.value)}
+                />
+              </div>
+
+              <div className="admin-filter-group">
+                {[
+                  { code: 'TODOS', label: 'Todos PDVs' },
+                  { code: 'PDV-01', label: 'PDV 1' },
+                  { code: 'PDV-02', label: 'PDV 2' },
+                ].map((opt) => (
+                  <button
+                    key={opt.code}
+                    type="button"
+                    className={`admin-icon-btn ${consistenciaTerminal === opt.code ? 'is-primary' : ''}`}
+                    onClick={() => setConsistenciaTerminal(opt.code)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
               <button type="button" className="admin-icon-btn" onClick={loadConsistenciaDia}>
                 <FaSyncAlt /> Atualizar
               </button>

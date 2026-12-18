@@ -19,6 +19,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.Year;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 @Service
@@ -404,10 +405,14 @@ public class OficinaService {
                 .toList();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public OrdemServicoDetalheDTO obterDetalhe(Long id) {
         OrdemServico os = osRepository.findDetailedById(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Ordem de Serviço não encontrada."));
+        if (isBlank(os.getTokenPublico())) {
+            os.setTokenPublico(OrdemServico.gerarTokenPublicoSeguro());
+            os = osRepository.save(os);
+        }
         return toDetalheDto(os);
     }
 
@@ -452,6 +457,11 @@ public class OficinaService {
         os.setObservacoesInternas(trimOrNull(req.observacoesInternas(), 2000));
         os.setPrevisaoEntrega(req.previsaoEntrega());
         os.setGarantiaDias(req.garantiaDias() != null && req.garantiaDias() >= 0 ? req.garantiaDias() : 90);
+        os.setBoxElevador(trimOrNull(req.boxElevador(), 40));
+        os.setChecklistJson(trimOrNull(req.checklistJson(), 16000));
+        os.setProximaRevisaoData(req.proximaRevisaoData());
+        os.setProximaRevisaoKm(req.proximaRevisaoKm());
+        os.setTokenPublico(OrdemServico.gerarTokenPublicoSeguro());
 
         // Atualiza quilometragem do veículo se maior
         if (os.getKmEntrada() != null && (veiculo.getKmAtual() == null || os.getKmEntrada() > veiculo.getKmAtual())) {
@@ -530,6 +540,17 @@ public class OficinaService {
         os.setPrevisaoEntrega(req.previsaoEntrega());
         if (req.garantiaDias() != null && req.garantiaDias() >= 0) {
             os.setGarantiaDias(req.garantiaDias());
+        }
+        if (req.boxElevador() != null) {
+            os.setBoxElevador(trimOrNull(req.boxElevador(), 40));
+        }
+        if (req.checklistJson() != null) {
+            os.setChecklistJson(trimOrNull(req.checklistJson(), 16000));
+        }
+        os.setProximaRevisaoData(req.proximaRevisaoData());
+        os.setProximaRevisaoKm(req.proximaRevisaoKm());
+        if (isBlank(os.getTokenPublico())) {
+            os.setTokenPublico(OrdemServico.gerarTokenPublicoSeguro());
         }
 
         StatusOrdemServico statusAnterior = os.getStatus();
@@ -873,6 +894,182 @@ public class OficinaService {
         return toDetalheDto(osRepository.save(os));
     }
 
+    // ==================== PÁGINA PÚBLICA DO CLIENTE (LINK & APROVAÇÃO ONLINE) ====================
+
+    @Transactional(readOnly = true)
+    public OrdemServicoPublicaDTO obterOsPublica(String token) {
+        OrdemServico os = buscarPorTokenPublicoValido(token);
+        return toPublicaDto(os);
+    }
+
+    @Transactional
+    public OrdemServicoPublicaDTO aprovarOsPublica(String token, AprovarOsPublicaRequest req) {
+        OrdemServico os = buscarPorTokenPublicoValido(token);
+
+        if (os.getStatus() == StatusOrdemServico.CANCELADA) {
+            throw new RegraNegocioException("Esta Ordem de Serviço foi cancelada e não pode mais ser aprovada.");
+        }
+        if (os.getStatus() != StatusOrdemServico.ORCAMENTO && os.getStatus() != StatusOrdemServico.AGUARDANDO_APROVACAO) {
+            // Já foi aprovada anteriormente — retorna estado atual sem duplicar
+            return toPublicaDto(os);
+        }
+
+        String nomeClientePadrao = os.getCliente() != null && !isBlank(os.getCliente().getNome())
+                ? os.getCliente().getNome()
+                : "Cliente";
+        String aprovador = req != null && !isBlank(req.nomeAprovador())
+                ? trimOrNull(req.nomeAprovador(), 120)
+                : nomeClientePadrao;
+
+        // Tenta reservar peças do estoque (se houver falta, alerta de forma clara)
+        baixarEstoquePendenteDaOs(os);
+
+        LocalDateTime agora = LocalDateTime.now();
+        os.setStatus(StatusOrdemServico.APROVADA);
+        if (os.getAprovadoEm() == null) {
+            os.setAprovadoEm(agora);
+        }
+        os.setAprovadoOnlinePor(aprovador);
+
+        String obs = req != null && !isBlank(req.observacao()) ? " · Obs: " + trimOrNull(req.observacao(), 250) : "";
+        os.adicionarEvento("APROVACAO_ONLINE",
+                "Orçamento aprovado digitalmente pelo cliente (" + aprovador + ") via Link Público" + obs,
+                aprovador);
+
+        return toPublicaDto(osRepository.save(os));
+    }
+
+    private OrdemServico buscarPorTokenPublicoValido(String token) {
+        if (token == null || !token.matches("^[a-fA-F0-9]{16,64}$")) {
+            throw new RecursoNaoEncontradoException("Link de acompanhamento da OS inválido ou expirado.");
+        }
+        return osRepository.findDetailedByTokenPublico(token.trim())
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Ordem de Serviço não encontrada para este link."));
+    }
+
+    private OrdemServicoPublicaDTO toPublicaDto(OrdemServico o) {
+        OficinaVeiculo v = o.getVeiculo();
+        Usuario c = o.getCliente();
+        Usuario m = o.getMecanico();
+
+        String primeiroNome = "Cliente";
+        if (c != null && !isBlank(c.getNome())) {
+            String[] parts = c.getNome().trim().split("\\s+");
+            primeiroNome = parts[0];
+        }
+
+        List<OsItemPublicoDTO> itensPub = o.getItens().stream()
+                .map(i -> new OsItemPublicoDTO(
+                        i.getTipo().name(),
+                        i.getDescricao(),
+                        i.getQuantidade(),
+                        i.getValorUnitario(),
+                        i.getValorTotal()
+                ))
+                .toList();
+
+        List<OsFotoPublicaDTO> fotosPub = o.getFotos().stream()
+                .map(f -> new OsFotoPublicaDTO(f.getUrl(), f.getLegenda(), f.getEtapa().name(), f.getCriadoEm()))
+                .toList();
+
+        boolean podeAprovar = o.getStatus() == StatusOrdemServico.ORCAMENTO
+                || o.getStatus() == StatusOrdemServico.AGUARDANDO_APROVACAO;
+
+        return new OrdemServicoPublicaDTO(
+                o.getNumeroOs(),
+                o.getStatus().name(),
+                o.getStatusPagamento().name(),
+                primeiroNome,
+                v != null ? v.getPlaca() : "",
+                v != null ? v.getMontadora() : "",
+                v != null ? v.getModelo() : "",
+                v != null ? v.getCarroceria().name() : "HATCH",
+                v != null ? v.getCor() : "PRATA",
+                v != null ? v.getAnoModelo() : null,
+                v != null ? v.getFotoUrl() : null,
+                o.getKmEntrada(),
+                o.getNivelCombustivel(),
+                m != null ? m.getNome() : null,
+                o.getBoxElevador(),
+                o.getQueixaCliente(),
+                o.getDiagnosticoTecnico(),
+                o.getChecklistJson(),
+                o.getPrevisaoEntrega(),
+                o.getGarantiaDias(),
+                o.getProximaRevisaoData(),
+                o.getProximaRevisaoKm(),
+                o.getSubtotalPecas(),
+                o.getSubtotalServicos(),
+                o.getDesconto(),
+                o.getTotal(),
+                podeAprovar,
+                o.getAprovadoOnlinePor(),
+                o.getAprovadoEm(),
+                o.getIniciadoEm(),
+                o.getConcluidoEm(),
+                o.getCriadoEm(),
+                itensPub,
+                fotosPub
+        );
+    }
+
+    // ==================== CRM PÓS-VENDA: REVISÕES PREVENTIVAS ====================
+
+    @Transactional(readOnly = true)
+    public List<RevisaoPendenteDTO> listarRevisoesPendentes() {
+        List<OrdemServico> concluidas = osRepository.findByStatusOrderByConcluidoEmDesc(StatusOrdemServico.CONCLUIDA);
+        LocalDate hoje = LocalDate.now();
+        // Considera apenas a OS concluída mais recente de cada veículo (evita duplicar carro no CRM)
+        Map<Long, OrdemServico> ultimaPorVeiculo = new LinkedHashMap<>();
+        for (OrdemServico os : concluidas) {
+            if (os.getVeiculo() == null) continue;
+            ultimaPorVeiculo.putIfAbsent(os.getVeiculo().getId(), os);
+        }
+
+        List<RevisaoPendenteDTO> resultado = new ArrayList<>();
+        for (OrdemServico os : ultimaPorVeiculo.values()) {
+            OficinaVeiculo v = os.getVeiculo();
+            Usuario c = os.getCliente();
+            LocalDate dataBase = os.getConcluidoEm() != null
+                    ? os.getConcluidoEm().toLocalDate()
+                    : (os.getCriadoEm() != null ? os.getCriadoEm().toLocalDate() : hoje);
+
+            LocalDate proxData = os.getProximaRevisaoData() != null
+                    ? os.getProximaRevisaoData()
+                    : dataBase.plusMonths(6);
+            Integer proxKm = os.getProximaRevisaoKm() != null
+                    ? os.getProximaRevisaoKm()
+                    : (os.getKmEntrada() != null && os.getKmEntrada() > 0 ? os.getKmEntrada() + 10000 : null);
+
+            long dias = ChronoUnit.DAYS.between(hoje, proxData);
+            String urgencia = dias < 0 ? "ATRASADA" : (dias <= 30 ? "PROXIMA" : "AGENDADA");
+
+            resultado.add(new RevisaoPendenteDTO(
+                    os.getId(),
+                    os.getNumeroOs(),
+                    v.getId(),
+                    v.getPlaca(),
+                    v.getMontadora(),
+                    v.getModelo(),
+                    v.getCarroceria().name(),
+                    v.getCor(),
+                    v.getAnoModelo(),
+                    c != null ? c.getId() : null,
+                    c != null ? c.getNome() : "—",
+                    c != null ? c.getTelefone() : null,
+                    os.getKmEntrada() != null ? os.getKmEntrada() : v.getKmAtual(),
+                    dataBase,
+                    proxData,
+                    proxKm,
+                    dias,
+                    urgencia
+            ));
+        }
+
+        resultado.sort(Comparator.comparingLong(RevisaoPendenteDTO::diasParaRevisao));
+        return resultado;
+    }
+
     // ==================== DASHBOARD, RELATÓRIOS & EXPORTAÇÃO ====================
 
     @Transactional(readOnly = true)
@@ -925,6 +1122,9 @@ public class OficinaService {
                 : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
         List<ProdutividadeMecanicoDTO> ranking = calcularProdutividadeMecanicos(ordensMes);
+        long revisoesUrgentes = listarRevisoesPendentes().stream()
+                .filter(r -> "ATRASADA".equals(r.urgencia()) || "PROXIMA".equals(r.urgencia()))
+                .count();
 
         return new OficinaDashboardDTO(
                 patio.size(),
@@ -934,6 +1134,7 @@ public class OficinaService {
                 prontosRetirada,
                 pendentesPdv,
                 concluidasMes.size(),
+                revisoesUrgentes,
                 fatTotal.setScale(2, RoundingMode.HALF_UP),
                 fatPecas.setScale(2, RoundingMode.HALF_UP),
                 fatServicos.setScale(2, RoundingMode.HALF_UP),
@@ -1566,6 +1767,12 @@ public class OficinaService {
                 o.getItens() != null ? o.getItens().size() : 0,
                 o.getFotos() != null ? o.getFotos().size() : 0,
                 o.getPedidoPdvId(),
+                o.getTokenPublico(),
+                o.getBoxElevador(),
+                o.getChecklistJson(),
+                o.getProximaRevisaoData(),
+                o.getProximaRevisaoKm(),
+                o.getAprovadoOnlinePor(),
                 o.getCriadoEm(),
                 o.getAtualizadoEm(),
                 o.getConcluidoEm()
@@ -1633,6 +1840,12 @@ public class OficinaService {
                 o.getDesconto(),
                 o.getTotal(),
                 o.isEstoqueBaixado(),
+                o.getTokenPublico(),
+                o.getBoxElevador(),
+                o.getChecklistJson(),
+                o.getProximaRevisaoData(),
+                o.getProximaRevisaoKm(),
+                o.getAprovadoOnlinePor(),
                 o.getAprovadoEm(),
                 o.getIniciadoEm(),
                 o.getConcluidoEm(),

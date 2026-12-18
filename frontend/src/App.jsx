@@ -47,6 +47,7 @@ import OficinaOrdens from './pages/oficina/OficinaOrdens'
 import OficinaVeiculos from './pages/oficina/OficinaVeiculos'
 import OficinaServicos from './pages/oficina/OficinaServicos'
 import OficinaRelatorios from './pages/oficina/OficinaRelatorios'
+import OsPublica from './pages/oficina/OsPublica'
 import PdvTerminal from './pages/pdv/PdvTerminal'
 import NotFound from './pages/NotFound'
 
@@ -61,7 +62,7 @@ function ScrollReset() {
 
 export default function App() {
   const { pathname } = useLocation()
-  const isPdvFullscreen = pathname.startsWith('/pdv')
+  const isFullscreenStandalone = pathname.startsWith('/pdv') || pathname.startsWith('/os/')
 
   return (
     <AuthProvider>
@@ -69,7 +70,7 @@ export default function App() {
       <FavoritesProvider>
         <CartProvider>
           <ScrollReset />
-          {!isPdvFullscreen && <Navbar />}
+          {!isFullscreenStandalone && <Navbar />}
 
           <main>
             <Routes>
@@ -98,6 +99,7 @@ export default function App() {
               <Route path="/politica-de-privacidade" element={<LegalPage type="privacidade" />} />
               <Route path="/termos-de-uso" element={<LegalPage type="termos" />} />
               <Route path="/sobre" element={<LegalPage type="sobre" />} />
+              <Route path="/os/:token" element={<OsPublica />} />
               <Route
                 path="/minha-conta"
                 element={
@@ -275,8 +277,8 @@ export default function App() {
             </Routes>
           </main>
 
-          {!isPdvFullscreen && <Footer />}
-          {!isPdvFullscreen && <ScrollToTop />}
+          {!isFullscreenStandalone && <Footer />}
+          {!isFullscreenStandalone && <ScrollToTop />}
 
           <Toaster
             position="bottom-right"

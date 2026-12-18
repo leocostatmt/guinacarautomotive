@@ -64,6 +64,154 @@ export const ETAPAS_FOTO = [
 
 export const NIVEIS_COMBUSTIVEL = ['RESERVA', '1/4', '1/2', '3/4', 'CHEIO']
 
+export const BOXES_OFICINA = [
+  'Box 1',
+  'Box 2',
+  'Box 3',
+  'Elevador 1',
+  'Elevador 2',
+  'Alinhamento / Rampas',
+  'Diagnóstico / Scanner',
+  'Pátio Externo',
+]
+
+export const PERTENCES_ENTRADA = [
+  { key: 'CHAVE_RESERVA', label: 'Chave Reserva' },
+  { key: 'DOCUMENTO', label: 'Documento (CRLV)' },
+  { key: 'ESTEPE', label: 'Estepe' },
+  { key: 'MACACO', label: 'Macaco / Chave de Roda' },
+  { key: 'TAPETES', label: 'Tapetes' },
+  { key: 'MULTIMIDIA', label: 'Som / Multimídia' },
+  { key: 'MANUAL', label: 'Manual do Veículo' },
+  { key: 'SEM_AVARIAS', label: 'Sem Avarias Visíveis' },
+]
+
+/**
+ * Inspeção Multipontos "Semáforo" (inspirada em High Torque / Kaizen / Frison):
+ * OK (Verde) | ATENCAO (Amarelo) | CRITICO (Vermelho)
+ */
+export const SEMAFORO_ITENS = [
+  { key: 'freios_diant', grupo: 'Freios & Pneus', label: 'Pastilhas e Discos Dianteiros' },
+  { key: 'freios_tras', grupo: 'Freios & Pneus', label: 'Freios Traseiros / Lonas' },
+  { key: 'fluido_freio', grupo: 'Freios & Pneus', label: 'Fluido de Freio (Umidade/Nível)' },
+  { key: 'pneus_rodas', grupo: 'Freios & Pneus', label: 'Pneus, Desgaste e Calibragem' },
+  { key: 'oleo_motor', grupo: 'Motor & Fluidos', label: 'Óleo do Motor e Filtro' },
+  { key: 'arrefecimento', grupo: 'Motor & Fluidos', label: 'Sistema de Arrefecimento / Aditivo' },
+  { key: 'correias', grupo: 'Motor & Fluidos', label: 'Correias (Dentada / Acessórios)' },
+  { key: 'vazamentos', grupo: 'Motor & Fluidos', label: 'Vazamentos (Motor / Câmbio)' },
+  { key: 'amortecedores', grupo: 'Suspensão & Direção', label: 'Amortecedores e Molas' },
+  { key: 'buchas_pivos', grupo: 'Suspensão & Direção', label: 'Buchas, Pivôs e Terminais' },
+  { key: 'direcao', grupo: 'Suspensão & Direção', label: 'Direção e Alinhamento' },
+  { key: 'embreagem_cambio', grupo: 'Suspensão & Direção', label: 'Câmbio e Embreagem' },
+  { key: 'bateria_alternador', grupo: 'Elétrica & Segurança', label: 'Bateria e Alternador' },
+  { key: 'iluminacao', grupo: 'Elétrica & Segurança', label: 'Faróis, Setas e Lanternas' },
+  { key: 'palhetas_vidros', grupo: 'Elétrica & Segurança', label: 'Palhetas e Limpadores' },
+  { key: 'ar_condicionado', grupo: 'Elétrica & Segurança', label: 'Ar-Condicionado e Filtro Cabine' },
+]
+
+export const COMBOS_REVISAO_RAPIDOS = [
+  {
+    id: 'oleo',
+    label: 'Troca de Óleo & Filtros',
+    servicos: [{ descricao: 'Mão de Obra — Troca de Óleo do Motor + Filtros', valorUnitario: 90 }],
+  },
+  {
+    id: 'freios',
+    label: 'Revisão de Freios',
+    servicos: [
+      { descricao: 'Troca de Pastilhas de Freio + Limpeza de Pinças', valorUnitario: 160 },
+      { descricao: 'Sangria e Troca de Fluido de Freio DOT4', valorUnitario: 95 },
+    ],
+  },
+  {
+    id: 'revisao_completa',
+    label: 'Revisão Preventiva Completa',
+    servicos: [
+      { descricao: 'Revisão Preventiva Multipontos (Óleo, Filtros, Freios e Suspensão)', valorUnitario: 280 },
+      { descricao: 'Diagnóstico Eletrônico via Scanner OBD-II', valorUnitario: 110 },
+    ],
+  },
+  {
+    id: 'alinhamento',
+    label: 'Alinhamento + Balanceamento',
+    servicos: [{ descricao: 'Alinhamento de Direção + Balanceamento das 4 Rodas', valorUnitario: 140 }],
+  },
+  {
+    id: 'scanner',
+    label: 'Diagnóstico Scanner',
+    servicos: [{ descricao: 'Diagnóstico Eletrônico Computadorizado (Scanner OBD-II)', valorUnitario: 120 }],
+  },
+]
+
+export function createEmptyChecklist() {
+  return {
+    pertences: [],
+    avariasEntrada: '',
+    semaforo: {}, // { [key]: { status: 'OK'|'ATENCAO'|'CRITICO', nota: '' } }
+  }
+}
+
+export function parseChecklistJson(raw) {
+  if (!raw) return createEmptyChecklist()
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw
+    return {
+      pertences: Array.isArray(parsed?.pertences) ? parsed.pertences : [],
+      avariasEntrada: typeof parsed?.avariasEntrada === 'string' ? parsed.avariasEntrada : '',
+      semaforo: parsed?.semaforo && typeof parsed.semaforo === 'object' ? parsed.semaforo : {},
+    }
+  } catch {
+    return createEmptyChecklist()
+  }
+}
+
+export function countSemaforo(rawOrObj) {
+  const ck = typeof rawOrObj === 'string' || !rawOrObj ? parseChecklistJson(rawOrObj) : rawOrObj
+  let ok = 0
+  let atencao = 0
+  let critico = 0
+  Object.values(ck?.semaforo || {}).forEach((v) => {
+    const st = typeof v === 'string' ? v : v?.status
+    if (st === 'OK') ok++
+    else if (st === 'ATENCAO') atencao++
+    else if (st === 'CRITICO') critico++
+  })
+  return { ok, atencao, critico, total: ok + atencao + critico }
+}
+
+export function buildPublicOsUrl(tokenPublico) {
+  if (!tokenPublico) return ''
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://guinacarautomotive.vercel.app'
+  return `${origin}/os/${tokenPublico}`
+}
+
+export function fmtDateOnly(iso) {
+  if (!iso) return '—'
+  const str = String(iso).slice(0, 10)
+  const parts = str.split('-')
+  if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`
+  return str
+}
+
+export function buildRecallWhatsAppUrl(rev) {
+  if (!rev) return '#'
+  const digits = String(rev.clienteTelefone || '').replace(/\D/g, '')
+  const phone = digits.length >= 10 ? (digits.startsWith('55') ? digits : `55${digits}`) : ''
+  const firstName = String(rev.clienteNome || 'Cliente').split(' ')[0]
+  const placa = formatPlaca(rev.placa || '')
+  const kmText = rev.proximaRevisaoKm ? ` (ou ${Number(rev.proximaRevisaoKm).toLocaleString('pt-BR')} km)` : ''
+  const msg = [
+    `Olá, *${firstName}*! Tudo bem? Aqui é da *GuinaCar Centro Automotivo* 🚗🔧`,
+    '',
+    `Estamos passando para lembrar da *revisão preventiva* do seu *${rev.montadora} ${rev.modelo}* (Placa *${placa}*), prevista para *${fmtDateOnly(rev.proximaRevisaoData)}*${kmText}.`,
+    '',
+    'Manter óleo, filtros e freios em dia evita gastos inesperados e garante sua segurança na estrada.',
+    'Quer que a gente reserve um horário no box pra você esta semana?',
+  ].join('\n')
+  const encoded = encodeURIComponent(msg)
+  return phone ? `https://wa.me/${phone}?text=${encoded}` : `https://wa.me/?text=${encoded}`
+}
+
 export function getCarColor(corKey = 'PRATA') {
   const norm = String(corKey || 'PRATA').trim().toUpperCase()
   return CAR_COLORS.find((c) => c.key === norm) || CAR_COLORS[0]
@@ -149,6 +297,57 @@ export function printOrdemServicoA4(os) {
       </tr>`
           )
           .join('')
+
+  const checklist = parseChecklistJson(os.checklistJson)
+  const semaforoEntries = SEMAFORO_ITENS
+    .map((item) => {
+      const val = checklist.semaforo?.[item.key]
+      const status = typeof val === 'string' ? val : val?.status
+      const nota = typeof val === 'object' ? val?.nota : ''
+      return status ? { ...item, status, nota } : null
+    })
+    .filter(Boolean)
+
+  const semaforoHtml =
+    semaforoEntries.length > 0
+      ? `<div class="section">
+          <h3>LAUDO DE INSPEÇÃO MULTIPONTOS — SEMÁFORO (${semaforoEntries.length} itens)</h3>
+          <table>
+            <thead><tr><th>Item Inspecionado</th><th>Grupo</th><th style="width:120px">Avaliação</th><th>Observação Técnica</th></tr></thead>
+            <tbody>
+              ${semaforoEntries
+                .map((s) => {
+                  const badgeStyle =
+                    s.status === 'CRITICO'
+                      ? 'background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;'
+                      : s.status === 'ATENCAO'
+                        ? 'background:#fef3c7;color:#92400e;border:1px solid #fcd34d;'
+                        : 'background:#dcfce7;color:#166534;border:1px solid #86efac;'
+                  const statusLabel = s.status === 'CRITICO' ? 'CRÍTICO' : s.status === 'ATENCAO' ? 'ATENÇÃO' : 'OK'
+                  return `<tr>
+                    <td><strong>${escapeHtml(s.label)}</strong></td>
+                    <td class="muted">${escapeHtml(s.grupo)}</td>
+                    <td><span style="display:inline-block;padding:2px 8px;border-radius:4px;font-weight:700;font-size:10px;${badgeStyle}">${statusLabel}</span></td>
+                    <td>${escapeHtml(s.nota || '—')}</td>
+                  </tr>`
+                })
+                .join('')}
+            </tbody>
+          </table>
+        </div>`
+      : ''
+
+  const pertencesLabels = PERTENCES_ENTRADA
+    .filter((p) => checklist.pertences.includes(p.key))
+    .map((p) => p.label)
+  const checklistEntradaHtml =
+    pertencesLabels.length > 0 || checklist.avariasEntrada
+      ? `<div class="box" style="margin-bottom:14px;">
+          <h3>Checklist de Entrada (Pertences &amp; Avarias)</h3>
+          ${pertencesLabels.length > 0 ? `<div class="row-kv"><strong>Conferido na entrada:</strong> ${escapeHtml(pertencesLabels.join(' · '))}</div>` : ''}
+          ${checklist.avariasEntrada ? `<div class="row-kv"><strong>Avarias / Observações na recepção:</strong> ${escapeHtml(checklist.avariasEntrada)}</div>` : ''}
+        </div>`
+      : ''
 
   const fotosHtml =
     (os.fotos || []).length > 0
@@ -236,9 +435,12 @@ export function printOrdemServicoA4(os) {
       <div class="row-kv"><strong>Veículo:</strong> ${escapeHtml(os.veiculo?.montadora || '')} ${escapeHtml(os.veiculo?.modelo || '')} ${os.veiculo?.anoModelo ? `(${escapeHtml(os.veiculo.anoModelo)})` : ''}</div>
       <div class="row-kv"><strong>Placa:</strong> ${escapeHtml(formatPlaca(os.veiculo?.placa || ''))} · <strong>Cor:</strong> ${escapeHtml(os.veiculo?.cor || '—')}</div>
       <div class="row-kv"><strong>KM Entrada:</strong> ${Number(os.kmEntrada || 0).toLocaleString('pt-BR')} km · <strong>Combustível:</strong> ${escapeHtml(os.nivelCombustivel || '—')}</div>
+      ${os.boxElevador ? `<div class="row-kv"><strong>Box / Elevador:</strong> ${escapeHtml(os.boxElevador)}</div>` : ''}
       ${os.veiculo?.motorizacao ? `<div class="row-kv"><strong>Motor:</strong> ${escapeHtml(os.veiculo.motorizacao)}</div>` : ''}
     </div>
   </div>
+
+  ${checklistEntradaHtml}
 
   ${
     os.queixaCliente || os.diagnosticoTecnico
@@ -279,6 +481,27 @@ export function printOrdemServicoA4(os) {
       : ''
   }
 
+  ${
+    os.aprovadoOnlinePor
+      ? `<div style="margin-top:6px;text-align:right;font-size:11px;color:#1d4ed8;"><strong>APROVADO DIGITALMENTE POR ${escapeHtml(os.aprovadoOnlinePor)}</strong>${os.aprovadoEm ? ` em ${escapeHtml(fmtDateTime(os.aprovadoEm))}` : ''}</div>`
+      : ''
+  }
+
+  ${
+    os.proximaRevisaoData || os.proximaRevisaoKm
+      ? `<div class="box" style="margin-top:14px;background:#fefce8;border-color:#fde047;">
+          <h3 style="color:#92400e;">Próxima Revisão Preventiva Recomendada</h3>
+          <div class="row-kv">
+            ${os.proximaRevisaoData ? `<strong>Data prevista:</strong> ${escapeHtml(fmtDateOnly(os.proximaRevisaoData))}` : ''}
+            ${os.proximaRevisaoData && os.proximaRevisaoKm ? ' · ' : ''}
+            ${os.proximaRevisaoKm ? `<strong>Quilometragem:</strong> ${Number(os.proximaRevisaoKm).toLocaleString('pt-BR')} km` : ''}
+          </div>
+        </div>`
+      : ''
+  }
+
+  ${semaforoHtml}
+
   ${fotosHtml}
 
   <div class="signs">
@@ -308,12 +531,18 @@ export function buildOsWhatsAppUrl(os) {
       ? `*GUINACAR CENTRO AUTOMOTIVO — Orçamento ${os.numeroOs}*`
       : `*GUINACAR CENTRO AUTOMOTIVO — Ordem de Serviço ${os.numeroOs}*`
 
+  const semCount = countSemaforo(os.checklistJson)
+  const publicLink = buildPublicOsUrl(os.tokenPublico)
+
   const lines = [
     titulo,
     `Cliente: ${os.clienteNome || 'Cliente'}`,
-    `Veículo: ${os.veiculo?.montadora || ''} ${os.veiculo?.modelo || ''} · Placa *${formatPlaca(os.veiculo?.placa || '')}*`,
+    `Veículo: ${os.veiculo?.montadora || os.montadora || ''} ${os.veiculo?.modelo || os.modelo || ''} · Placa *${formatPlaca(os.veiculo?.placa || os.placa || '')}*`,
     os.kmEntrada ? `KM: ${Number(os.kmEntrada).toLocaleString('pt-BR')} km` : '',
     os.mecanicoNome ? `Mecânico: ${os.mecanicoNome}` : '',
+    semCount.total > 0
+      ? `Inspeção Semáforo: 🟢 ${semCount.ok} OK · 🟡 ${semCount.atencao} Atenção · 🔴 ${semCount.critico} Crítico(s)`
+      : '',
     '',
     ...(pecas.length > 0
       ? ['*Peças:*', ...pecas.map((p) => `• ${Number(p.quantidade)}x ${p.descricao} — ${formatCurrency(Number(p.valorTotal))}`), '']
@@ -325,9 +554,13 @@ export function buildOsWhatsAppUrl(os) {
     `*TOTAL: ${formatCurrency(Number(os.total || 0))}*`,
     `Garantia: ${Number(os.garantiaDias || 90)} dias`,
     '',
-    os.status === 'ORCAMENTO' || os.status === 'AGUARDANDO_APROVACAO'
-      ? 'Podemos aprovar e iniciar o serviço no seu veículo?'
-      : `Status atual: *${OS_STATUS_META[os.status]?.label || os.status}*`,
+    publicLink
+      ? (os.status === 'ORCAMENTO' || os.status === 'AGUARDANDO_APROVACAO'
+          ? `📲 *Veja o laudo completo, fotos e aprove seu orçamento online em 1 clique:*\n${publicLink}`
+          : `📲 *Acompanhe o serviço do seu carro, laudo e fotos ao vivo:*\n${publicLink}`)
+      : (os.status === 'ORCAMENTO' || os.status === 'AGUARDANDO_APROVACAO'
+          ? 'Podemos aprovar e iniciar o serviço no seu veículo?'
+          : `Status atual: *${OS_STATUS_META[os.status]?.label || os.status}*`),
   ].filter((l) => l !== '')
 
   const text = encodeURIComponent(lines.join('\n'))

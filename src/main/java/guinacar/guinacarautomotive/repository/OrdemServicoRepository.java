@@ -19,6 +19,12 @@ public interface OrdemServicoRepository extends JpaRepository<OrdemServico, Long
     Optional<OrdemServico> findDetailedById(Long id);
 
     @EntityGraph(attributePaths = {"veiculo", "cliente", "mecanico"})
+    Optional<OrdemServico> findDetailedByTokenPublico(String tokenPublico);
+
+    @EntityGraph(attributePaths = {"veiculo", "cliente", "mecanico"})
+    List<OrdemServico> findByStatusOrderByConcluidoEmDesc(StatusOrdemServico status);
+
+    @EntityGraph(attributePaths = {"veiculo", "cliente", "mecanico"})
     List<OrdemServico> findAllByOrderByCriadoEmDesc();
 
     @EntityGraph(attributePaths = {"veiculo", "cliente", "mecanico"})

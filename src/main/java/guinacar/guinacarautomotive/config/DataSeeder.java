@@ -102,6 +102,14 @@ public class DataSeeder implements CommandLineRunner {
             executarSqlSeguro(stmt, "UPDATE usuarios SET mecanico = false WHERE mecanico IS NULL");
             executarSqlSeguro(stmt, "UPDATE usuarios SET comissao_mecanico_pct = 0 WHERE comissao_mecanico_pct IS NULL");
 
+            // Colunas do Checklist Semáforo, Box/Elevador, Pós-Venda (Revisão) e Link Público na Oficina
+            executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS oficina_ordens_servico ADD COLUMN IF NOT EXISTS token_publico varchar(64)");
+            executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS oficina_ordens_servico ADD COLUMN IF NOT EXISTS box_elevador varchar(40)");
+            executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS oficina_ordens_servico ADD COLUMN IF NOT EXISTS checklist_json text");
+            executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS oficina_ordens_servico ADD COLUMN IF NOT EXISTS proxima_revisao_data date");
+            executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS oficina_ordens_servico ADD COLUMN IF NOT EXISTS proxima_revisao_km integer");
+            executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS oficina_ordens_servico ADD COLUMN IF NOT EXISTS aprovado_online_por varchar(120)");
+
             executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS usuarios DROP CONSTRAINT IF EXISTS usuarios_role_check");
             executarSqlSeguro(stmt,
                     "ALTER TABLE IF EXISTS usuarios ADD CONSTRAINT usuarios_role_check " +

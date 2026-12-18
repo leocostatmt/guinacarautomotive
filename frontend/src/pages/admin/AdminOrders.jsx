@@ -340,7 +340,7 @@ export default function AdminOrders() {
             setPage(0)
           }}
         >
-          <FaTruck /> Fila de Envios do Dia (Prontos p/ Despacho)
+          <FaTruck /> Fila de Envios
         </button>
         <button
           type="button"
@@ -350,7 +350,7 @@ export default function AdminOrders() {
             setPage(0)
           }}
         >
-          <FaUndo /> Devoluções Solicitadas
+          <FaUndo /> Devoluções
         </button>
       </div>
 

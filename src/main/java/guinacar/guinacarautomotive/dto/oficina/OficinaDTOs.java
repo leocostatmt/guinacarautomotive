@@ -1,6 +1,7 @@
 package guinacar.guinacarautomotive.dto.oficina;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -140,7 +141,28 @@ public final class OficinaDTOs {
             LocalDateTime previsaoEntrega,
             Integer garantiaDias,
             BigDecimal desconto,
-            List<OsItemRequest> itens
+            List<OsItemRequest> itens,
+            String boxElevador,
+            String checklistJson,
+            LocalDate proximaRevisaoData,
+            Integer proximaRevisaoKm
+    ) {
+        public OrdemServicoRequest(
+                Long veiculoId, Long clienteId, Long mecanicoId, String status,
+                Integer kmEntrada, String nivelCombustivel, String queixaCliente,
+                String diagnosticoTecnico, String observacoesInternas,
+                LocalDateTime previsaoEntrega, Integer garantiaDias,
+                BigDecimal desconto, List<OsItemRequest> itens
+        ) {
+            this(veiculoId, clienteId, mecanicoId, status, kmEntrada, nivelCombustivel,
+                    queixaCliente, diagnosticoTecnico, observacoesInternas, previsaoEntrega,
+                    garantiaDias, desconto, itens, null, null, null, null);
+        }
+    }
+
+    public record AprovarOsPublicaRequest(
+            String nomeAprovador,
+            String observacao
     ) {}
 
     public record AlterarStatusOsRequest(
@@ -226,6 +248,12 @@ public final class OficinaDTOs {
             int quantidadeItens,
             int quantidadeFotos,
             Long pedidoPdvId,
+            String tokenPublico,
+            String boxElevador,
+            String checklistJson,
+            LocalDate proximaRevisaoData,
+            Integer proximaRevisaoKm,
+            String aprovadoOnlinePor,
             LocalDateTime criadoEm,
             LocalDateTime atualizadoEm,
             LocalDateTime concluidoEm
@@ -263,6 +291,12 @@ public final class OficinaDTOs {
             BigDecimal desconto,
             BigDecimal total,
             boolean estoqueBaixado,
+            String tokenPublico,
+            String boxElevador,
+            String checklistJson,
+            LocalDate proximaRevisaoData,
+            Integer proximaRevisaoKm,
+            String aprovadoOnlinePor,
             LocalDateTime aprovadoEm,
             LocalDateTime iniciadoEm,
             LocalDateTime concluidoEm,
@@ -273,6 +307,83 @@ public final class OficinaDTOs {
             List<OsItemDTO> itens,
             List<OsFotoDTO> fotos,
             List<OsEventoDTO> eventos
+    ) {}
+
+    // ---- Página Pública do Cliente (Link de Acompanhamento & Aprovação Online) ----
+
+    public record OsItemPublicoDTO(
+            String tipo,
+            String descricao,
+            BigDecimal quantidade,
+            BigDecimal valorUnitario,
+            BigDecimal valorTotal
+    ) {}
+
+    public record OsFotoPublicaDTO(
+            String url,
+            String legenda,
+            String etapa,
+            LocalDateTime criadoEm
+    ) {}
+
+    public record OrdemServicoPublicaDTO(
+            String numeroOs,
+            String status,
+            String statusPagamento,
+            String clientePrimeiroNome,
+            String placa,
+            String montadora,
+            String modelo,
+            String carroceria,
+            String cor,
+            Integer anoModelo,
+            String veiculoFotoUrl,
+            Integer kmEntrada,
+            String nivelCombustivel,
+            String mecanicoNome,
+            String boxElevador,
+            String queixaCliente,
+            String diagnosticoTecnico,
+            String checklistJson,
+            LocalDateTime previsaoEntrega,
+            Integer garantiaDias,
+            LocalDate proximaRevisaoData,
+            Integer proximaRevisaoKm,
+            BigDecimal subtotalPecas,
+            BigDecimal subtotalServicos,
+            BigDecimal desconto,
+            BigDecimal total,
+            boolean podeAprovarOnline,
+            String aprovadoOnlinePor,
+            LocalDateTime aprovadoEm,
+            LocalDateTime iniciadoEm,
+            LocalDateTime concluidoEm,
+            LocalDateTime criadoEm,
+            List<OsItemPublicoDTO> itens,
+            List<OsFotoPublicaDTO> fotos
+    ) {}
+
+    // ---- CRM Pós-Venda: Revisões Preventivas & Retornos ----
+
+    public record RevisaoPendenteDTO(
+            Long osId,
+            String numeroOs,
+            Long veiculoId,
+            String placa,
+            String montadora,
+            String modelo,
+            String carroceria,
+            String cor,
+            Integer anoModelo,
+            Long clienteId,
+            String clienteNome,
+            String clienteTelefone,
+            Integer ultimoKm,
+            LocalDate dataUltimaOs,
+            LocalDate proximaRevisaoData,
+            Integer proximaRevisaoKm,
+            long diasParaRevisao,
+            String urgencia // ATRASADA | PROXIMA | AGENDADA
     ) {}
 
     // ---- Dashboard & Relatórios ----
@@ -305,6 +416,7 @@ public final class OficinaDTOs {
             long prontosRetirada,
             long pendentesPdv,
             long concluidasMes,
+            long revisoesPendentesCount,
             BigDecimal faturamentoMesTotal,
             BigDecimal faturamentoMesPecas,
             BigDecimal faturamentoMesServicos,

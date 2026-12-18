@@ -91,6 +91,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/produtos/**", "/api/categorias/**", "/api/marcas/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/cupons/validar", "/api/frete/cotar").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/pagamentos/config").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/public/oficina/os/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/public/oficina/os/*/aprovar").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/webhooks/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/produtos/**", "/api/categorias/**", "/api/marcas/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/produtos/**", "/api/categorias/**", "/api/marcas/**").hasRole("ADMIN")

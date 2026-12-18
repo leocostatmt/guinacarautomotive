@@ -96,8 +96,14 @@ public class DataSeeder implements CommandLineRunner {
     private void sincronizarConstraintsEnum() {
         try (Connection conn = dataSource.getConnection();
              Statement stmt = conn.createStatement()) {
-            stmt.execute("ALTER TABLE IF EXISTS usuarios DROP CONSTRAINT IF EXISTS usuarios_role_check");
-            stmt.execute(
+            // Garante primeiro as colunas críticas de usuarios (login/oficina) de forma isolada
+            executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS usuarios ADD COLUMN IF NOT EXISTS mecanico boolean NOT NULL DEFAULT false");
+            executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS usuarios ADD COLUMN IF NOT EXISTS comissao_mecanico_pct numeric(5,2) DEFAULT 0");
+            executarSqlSeguro(stmt, "UPDATE usuarios SET mecanico = false WHERE mecanico IS NULL");
+            executarSqlSeguro(stmt, "UPDATE usuarios SET comissao_mecanico_pct = 0 WHERE comissao_mecanico_pct IS NULL");
+
+            executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS usuarios DROP CONSTRAINT IF EXISTS usuarios_role_check");
+            executarSqlSeguro(stmt,
                     "ALTER TABLE IF EXISTS usuarios ADD CONSTRAINT usuarios_role_check " +
                             "CHECK (role IN ('USER', 'FUNCIONARIO', 'ADMIN'))");
 
@@ -174,16 +180,19 @@ public class DataSeeder implements CommandLineRunner {
                         END IF;
                     END $$;
                     """);
-            stmt.execute("ALTER TABLE IF EXISTS usuarios ADD COLUMN IF NOT EXISTS mecanico boolean NOT NULL DEFAULT false");
-            stmt.execute("ALTER TABLE IF EXISTS usuarios ADD COLUMN IF NOT EXISTS comissao_mecanico_pct numeric(5,2) DEFAULT 0");
-            stmt.execute("UPDATE usuarios SET mecanico = false WHERE mecanico IS NULL");
-            stmt.execute("UPDATE usuarios SET comissao_mecanico_pct = 0 WHERE comissao_mecanico_pct IS NULL");
-
-            stmt.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_pdv_dia_data_terminal ON pdv_dias_operacionais (data_operacional, terminal_codigo)");
+            executarSqlSeguro(stmt, "CREATE UNIQUE INDEX IF NOT EXISTS idx_pdv_dia_data_terminal ON pdv_dias_operacionais (data_operacional, terminal_codigo)");
 
             log.info("Constraints de enum e colunas incrementais de schema sincronizadas com sucesso.");
         } catch (Exception e) {
             log.warn("Não foi possível atualizar constraints de enum automaticamente: {}", e.getMessage());
+        }
+    }
+
+    private void executarSqlSeguro(Statement stmt, String sql) {
+        try {
+            stmt.execute(sql);
+        } catch (Exception e) {
+            log.warn("Aviso ao executar migração incremental [{}]: {}", sql.substring(0, Math.min(80, sql.length())), e.getMessage());
         }
     }
 

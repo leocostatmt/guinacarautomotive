@@ -61,7 +61,14 @@ export default function Login() {
           navigate('/', { replace: true })
         }
       } else {
-        toast.error('E-mail ou senha incorretos.')
+        const errData = await response.json().catch(() => null)
+        if (response.status === 429) {
+          toast.error(errData?.message || 'Muitas tentativas em sequência. Aguarde 1 minuto e tente novamente.')
+        } else if (response.status >= 500) {
+          toast.error(errData?.message || 'Erro interno no servidor ao fazer login. Tente novamente em instantes.')
+        } else {
+          toast.error(errData?.message || 'E-mail ou senha incorretos.')
+        }
       }
       
     } catch (error) {

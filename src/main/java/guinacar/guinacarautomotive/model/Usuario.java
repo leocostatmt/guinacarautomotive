@@ -58,10 +58,10 @@ public class Usuario {
     @Column(nullable = false)
     private boolean ativo = true;
 
-    @Column(name = "mecanico", nullable = false)
+    @Column(name = "mecanico", nullable = false, columnDefinition = "boolean not null default false")
     private boolean mecanico = false;
 
-    @Column(name = "comissao_mecanico_pct", precision = 5, scale = 2)
+    @Column(name = "comissao_mecanico_pct", precision = 5, scale = 2, columnDefinition = "numeric(5,2) default 0")
     private BigDecimal comissaoMecanicoPct = BigDecimal.ZERO;
 
     @Column(name = "token_recuperacao_senha", length = 255)

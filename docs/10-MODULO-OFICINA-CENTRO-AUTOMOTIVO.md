@@ -16,8 +16,9 @@ No topo do menu lateral da Central Admin ([AdminLayout.jsx](../frontend/src/comp
 
 | Rota | Tela | Funcionalidades Principais |
 | :--- | :--- | :--- |
-| `/admin/oficina` | **Visão Geral & Pátio** | KPIs em tempo real (carros no pátio, orçamentos, em execução, prontos p/ retirada, faturamento do mês Peças x Mão de Obra) + cartões visuais dos carros no pátio com miniatura colorida, placa Mercosul e atalhos de status/impressão/WhatsApp. |
-| `/admin/oficina/ordens` | **Ordens de Serviço & Orçamentos** | Fluxo guiado (`ORÇAMENTO` → `AGUARDANDO APROVAÇÃO` → `APROVADA` → `EM EXECUÇÃO` → `AGUARDANDO PEÇA` → `PRONTO P/ RETIRADA` → `CONCLUÍDA`), seleção/cadastro rápido de veículo, lançamento de peças do estoque + peças avulsas + mão de obra, fotos por etapa, impressão profissional A4, envio no WhatsApp e pagamento dual (direto na OS ou enviado ao Caixa PDV). |
+| `/admin/oficina` | **Pátio & Boxes (Hoje)** | Dividida em 3 abas limpas (**Pátio & Boxes**, **Revisões & Pós-Venda** e **Financeiro & Mecânicos**). Oferece **Quadro Kanban de Boxes** (4 colunas: Orçamentos, No Box/Executando, Prontos p/ Entrega e No Caixa PDV) alternável com Grade Ampla, miniaturas animadas com faróis LED, selos de aprovação online e resumo do Semáforo. |
+| `/admin/oficina/ordens` | **Ordens de Serviço (Assistente 4 Passos)** | **Passo 1:** busca por placa ou cadastro rápido de **Cliente Novo (só Nome + WhatsApp) + Carro** na hora; **Passo 2A/2B:** Box/Elevador, Checklist de Pertences e **Inspeção Multipontos Semáforo (16 itens 🟢🟡🔴)**; **Passo 3:** Peças do estoque, **Pacotes Rápidos 1-Clique**, Serviços e Fotos; **Passo 4:** OS Impressa A4 (com Laudo Semáforo), Link Público no WhatsApp, agendamento de Próxima Revisão e Pagamento Dual (Oficina ou PDV). |
+| `/os/:token` | **Link Público do Cliente (Sem Login)** | Tela mobile-first para o dono do carro acompanhar a linha do tempo ao vivo, ver o Laudo Semáforo, abrir fotos em tela cheia e **Aprovar o Orçamento Online em 1 clique** (atualizando a OS para `APROVADA` e reservando peças). Protegido por token criptográfico de 32 hex + rate limit. |
 | `/admin/oficina/veiculos` | **Garagem / Veículos** | Cadastro de veículos por placa Mercosul/antiga conectado às 24 montadoras e ~300 modelos da base, seletor de cores (pinta a miniatura SVG automaticamente), foto real opcional e histórico completo de OS por placa. |
 | `/admin/oficina/servicos` | **Catálogo de Serviços** | Tabela pré-populada com 15 serviços clássicos (troca de óleo, revisão, freios, suspensão, alinhamento 3D, correia dentada, scanner OBD2, ar-condicionado, etc.) com preço padrão, tempo estimado e garantia. |
 | `/admin/oficina/relatorios` | **Relatórios & Comissões** | Faturamento separado em Peças vs Mão de Obra, taxa de conversão de orçamentos, quebra por forma de pagamento, **Produtividade e Comissões por Mecânico** e exportação para **Excel (`.xlsx`)** e **CSV**. |
@@ -45,11 +46,13 @@ No topo do menu lateral da Central Admin ([AdminLayout.jsx](../frontend/src/comp
 ## 4. Novas Tabelas PostgreSQL & Endpoints REST
 
 - **Tabelas:** `oficina_veiculos`, `oficina_servicos`, `oficina_ordens_servico`, `oficina_os_itens`, `oficina_os_fotos`, `oficina_os_eventos` + colunas `mecanico` e `comissao_mecanico_pct` em `usuarios`.
-- **Endpoints REST (`/api/admin/oficina/**`):**
-  - `GET /dashboard`, `GET /mecanicos`
+- **Endpoints REST (`/api/admin/oficina/**` e `/api/public/oficina/os/**`):**
+  - `GET /dashboard`, `GET /revisoes`, `GET /mecanicos`
+  - `POST /clientes/rapido` (cadastro de cliente na hora exigindo apenas Nome)
   - `GET/POST/PUT /veiculos`, `GET /veiculos/{id}/ordens`
   - `GET/POST/PUT/DELETE /servicos`
   - `GET/POST/PUT /ordens`, `GET /ordens/{id}`, `PATCH /ordens/{id}/status`
   - `POST/DELETE /ordens/{id}/fotos` (+ `POST /api/admin/uploads/oficina`)
   - `POST /ordens/{id}/receber`, `POST /ordens/{id}/enviar-pdv`, `GET /pdv-pendentes`, `POST /ordens/{id}/receber-pdv`
   - `GET /relatorios`, `GET /exportar` (restritos a `ROLE_ADMIN`)
+  - `GET /api/public/oficina/os/{token}` e `POST /api/public/oficina/os/{token}/aprovar` (públicos com token opaco + rate limit)

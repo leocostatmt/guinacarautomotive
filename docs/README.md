@@ -1,13 +1,13 @@
 # Documentação Oficial — GuinaCar Autopeças
 
-Bem-vindo à documentação completa do ecossistema **GuinaCar Automotive** (**E-commerce Full-Stack**, **PDV de Balcão Multi-Terminal Web + `.exe`**, **Central Admin ERP** e **Monitoramento Fiscal SEFAZ-SP**).
+Bem-vindo à documentação completa do ecossistema **GuinaCar Automotive** (**E-commerce Full-Stack**, **PDV de Balcão Multi-Terminal Web + `.exe`**, **Central Admin ERP**, **Centro Automotivo / Oficina Mecânica** e **Monitoramento Fiscal SEFAZ-SP**).
 
 ---
 
 ## Guia Rápido por Público
 
 ### Para os Donos da GuinaCar (`ADMIN`)
-- **Imprima ou compartilhe com a equipe:** **[Manual Prático do Usuário em PDF (Normas ABNT)](./manual-usuario/Manual-do-Usuario-GuinaCar-Autopecas-ABNT.pdf)** — guia visual em linguagem simples (sem termos técnicos) com passo a passo do caixa PDV 1/2, estoque, XML, financeiro e cartão de atalhos imprimível.
+- **Imprima ou compartilhe com a equipe:** **[Manual Prático do Usuário em PDF — Versão 3.0 (Normas ABNT)](./manual-usuario/Manual-do-Usuario-GuinaCar-Autopecas-ABNT.pdf)** — guia visual em linguagem simples (27 páginas, sem termos técnicos) cobrindo Autopeças, PDV 1/2, Estoque/XML, Financeiro, Loja Online, **Oficina Mecânica completa (Kanban de Boxes, OS em 4 passos, Inspeção Semáforo, Link Público de Aprovação e Pós-Venda)** e cartão de atalhos imprimível.
 - Leia o **[01 — Visão Geral e Funcionalidades](./01-VISAO-GERAL-E-FUNCIONALIDADES.md)** para conhecer todos os módulos (E-commerce, PDV 1/2, ERP, Clube GuinaCar, IA e Exportações Excel).
 - Use o **[06 — Manual Operacional: Donos e Funcionários](./06-MANUAL-OPERACIONAL-DONOS-E-FUNCIONARIOS.md)** para rotina diária de PDV (Abertura → Turnos → Redução Z), cadastro com IA, importação de XML de compra, gestão de fornecedores e Checklist de Go-Live.
 - Consulte o **[08 — Módulo Fiscal & Monitoramento SEFAZ](./08-MODULO-FISCAL-E-MONITORAMENTO-SEFAZ.md)** para acompanhar notas em tempo real, tratar rejeições, inutilizar numeração e baixar lotes `.zip` de XMLs para o contador.
@@ -24,7 +24,7 @@ Bem-vindo à documentação completa do ecossistema **GuinaCar Automotive** (**E
 - **[07 — Arquitetura Omnichannel: E-commerce, PDV de Balcão e App Mobile](./07-ARQUITETURA-OMNICHANNEL-MOBILE-E-PDV.md)** — Estado implementado do PDV Web + Desktop `.exe` (`pdv-desktop/`) e arquitetura do futuro App Mobile.
 - **[08 — Módulo Fiscal Antifalhas & Monitoramento SEFAZ](./08-MODULO-FISCAL-E-MONITORAMENTO-SEFAZ.md)** — Motor `FiscalValidationService`, persistência de XML no PostgreSQL, monitoramento ao vivo, diagnóstico de rejeições e suíte de testes automatizados.
 - **[09 — Segurança Cibernética, Auditoria & Blindagem do Sistema](./09-SEGURANCA-E-BLINDAGEM-CIBERNETICA.md)** — Relatório completo das vulnerabilidades corrigidas (JWT, RBAC/IDOR, Magic Bytes, Formula Injection, XXE, HMAC, Headers CSP/HSTS, Electron Sandbox), proteção LGPD e checklist de produção.
-- **[10 — Módulo Centro Automotivo (Oficina Mecânica)](./10-MODULO-OFICINA-CENTRO-AUTOMOTIVO.md)** — Switch `AUTOPEÇAS ⇄ OFICINA`, miniaturas coloridas de carros com placa Mercosul, Ordens de Serviço & Orçamentos com baixa/estorno automático de estoque, fotos no R2, pagamento dual (OS ou PDV) e relatórios de produtividade/comissões dos mecânicos.
+- **[10 — Módulo Centro Automotivo (Oficina Mecânica)](./10-MODULO-OFICINA-CENTRO-AUTOMOTIVO.md)** — Switch `AUTOPEÇAS ⇄ OFICINA`, Quadro Kanban de Boxes, cadastro rápido de cliente na hora, OS guiada em 4 passos, Inspeção Multipontos Semáforo (🟢🟡🔴), Pacotes 1-clique, Link Público de Acompanhamento & Aprovação Online (`/os/:token`), CRM de Revisões Preventivas, pagamento dual (OS ou PDV) e relatórios de comissões.
 
 ---
 

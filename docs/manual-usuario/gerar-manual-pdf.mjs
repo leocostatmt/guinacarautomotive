@@ -27,6 +27,9 @@ const PAGES = {
   fig5: 14,
   fig6: 15,
   fig7: 18,
+  fig8: 19,
+  fig9: 21,
+  fig10: 22,
   // Seções
   s1: 5,
   s1_1: 5,
@@ -58,10 +61,17 @@ const PAGES = {
   s6_2: 17,
   s6_3: 17,
   s7: 18,
-  apA: 19,
-  apB: 20,
-  glossario: 21,
-  referencias: 22,
+  s8: 19,
+  s8_1: 19,
+  s8_2: 19,
+  s8_3: 20,
+  s8_4: 22,
+  s8_5: 23,
+  s8_6: 23,
+  apA: 24,
+  apB: 25,
+  glossario: 26,
+  referencias: 27,
 }
 
 const html = `<!DOCTYPE html>
@@ -97,7 +107,7 @@ const html = `<!DOCTYPE html>
       padding-bottom: 4mm;
     }
     @bottom-left {
-      content: "GuinaCar Autopeças — Manual Prático do Usuário";
+      content: "GuinaCar Autopeças & Centro Automotivo — Manual Prático do Usuário";
       font-family: Arial, Helvetica, sans-serif;
       font-size: 8.5pt;
       color: #71717a;
@@ -314,23 +324,23 @@ const html = `<!DOCTYPE html>
   .toc-item {
     display: flex;
     align-items: baseline;
-    font-size: 11pt;
-    line-height: 1.55;
-    margin-bottom: 3px;
+    font-size: 10pt;
+    line-height: 1.36;
+    margin-bottom: 2px;
   }
 
   .toc-item.lvl-1 {
     font-weight: 700;
     text-transform: uppercase;
-    margin-top: 7px;
+    margin-top: 5px;
     color: #0b0b0c;
   }
 
   .toc-item.lvl-2 {
     font-weight: 400;
-    padding-left: 18px;
+    padding-left: 16px;
     color: #27272a;
-    font-size: 10.5pt;
+    font-size: 9.5pt;
   }
 
   .toc-dots {
@@ -706,28 +716,31 @@ const html = `<!DOCTYPE html>
 <section class="pre-page">
   <div class="cover">
     <div class="cover-top">
-      <p class="cover-org no-indent">GUINACAR AUTOPEÇAS</p>
+      <p class="cover-org no-indent">GUINACAR AUTOPEÇAS &amp; CENTRO AUTOMOTIVO</p>
       <div class="cover-brand-banner">
         <img src="${logoHeader}" alt="Logotipo Oficial GuinaCar Automotive" />
-        <p class="cover-brand-tagline no-indent">Sistema Unificado de Loja, Caixa (PDV), Estoque e Financeiro</p>
+        <p class="cover-brand-tagline no-indent">Sistema Unificado de Autopeças, Caixa (PDV), Estoque, Financeiro e Oficina Mecânica</p>
       </div>
     </div>
 
     <div class="cover-middle">
       <div class="cover-title">
         MANUAL PRÁTICO DO USUÁRIO:<br/>
-        OPERAÇÃO DIÁRIA DA LOJA DE AUTOPEÇAS
+        OPERAÇÃO DIÁRIA DA LOJA DE AUTOPEÇAS<br/>
+        E CENTRO AUTOMOTIVO (OFICINA MECÂNICA)
       </div>
       <div class="cover-divider"></div>
       <p class="cover-subtitle no-indent" style="text-align:center; max-width:92%; margin:0 auto;">
-        Guia passo a passo em linguagem simples para Proprietários, Operadores de Caixa e Equipe de
-        Estoque utilizarem o PDV de Balcão, Controle de Estoque, Financeiro, Relatórios e Loja Virtual no dia a dia.
+        Guia passo a passo em linguagem simples para Proprietários, Operadores de Caixa, Recepcionistas,
+        Mecânicos e Equipe de Estoque utilizarem o PDV de Balcão, Estoque, Financeiro, Loja Virtual e
+        todo o fluxo da Oficina Mecânica no dia a dia.
       </p>
       <div class="cover-badges">
         <span class="cover-badge is-red">PDV 1 &amp; PDV 2 (Web e .exe)</span>
+        <span class="cover-badge" style="background:#fef3c7; border-color:#f59e0b; color:#92400e;">Oficina, Kanban &amp; Semáforo</span>
         <span class="cover-badge">Estoque &amp; Importação XML</span>
-        <span class="cover-badge">Financeiro &amp; Excel</span>
-        <span class="cover-badge">Painel Fiscal Preparado</span>
+        <span class="cover-badge">Link Online do Cliente</span>
+        <span class="cover-badge">Financeiro &amp; Revisões CRM</span>
       </div>
     </div>
 
@@ -748,24 +761,26 @@ const html = `<!DOCTYPE html>
     <div>
       <div class="cover-title" style="font-size:15pt; margin-bottom:22px;">
         MANUAL PRÁTICO DO USUÁRIO:<br/>
-        OPERAÇÃO DIÁRIA DA LOJA DE AUTOPEÇAS
+        OPERAÇÃO DIÁRIA DA LOJA DE AUTOPEÇAS<br/>
+        E CENTRO AUTOMOTIVO (OFICINA MECÂNICA)
       </div>
 
       <div class="title-page-note">
         Manual operacional oficial elaborado para treinamento e consulta diária da equipe da
-        <strong>GuinaCar Autopeças</strong> (Proprietários, Vendedores, Operadores de Caixa e
-        Estoquistas), apresentando de forma prática, visual e sem termos técnicos complexos todas
-        as rotinas do sistema integrado de balcão (PDV), controle de estoque, compras, financeiro,
-        e-commerce e monitoramento fiscal. Formatado segundo as diretrizes das normas
-        ABNT NBR 14724, NBR 6024 e NBR 6027.
+        <strong>GuinaCar Autopeças &amp; Centro Automotivo</strong> (Proprietários, Vendedores,
+        Operadores de Caixa, Recepcionistas, Mecânicos e Estoquistas), apresentando de forma prática,
+        visual e sem termos técnicos complexos todas as rotinas do sistema integrado de balcão (PDV),
+        controle de estoque, compras, financeiro, e-commerce, monitoramento fiscal e gestão completa
+        da oficina mecânica (Ordens de Serviço, Kanban de Boxes, Inspeção Semáforo, Link Público de
+        Aprovação e Pós-Venda). Formatado segundo as diretrizes das normas ABNT NBR 14724, NBR 6024 e NBR 6027.
       </div>
 
       <div class="title-page-meta">
-        <strong>Empresa:</strong> GuinaCar Autopeças · CNPJ: 24.642.205/0001-39<br/>
+        <strong>Empresa:</strong> GuinaCar Autopeças &amp; Centro Automotivo · CNPJ: 24.642.205/0001-39<br/>
         <strong>Endereço:</strong> Rua Iguape, 7 — Jardim Maria Helena, Barueri/SP · CEP 06417-010<br/>
         <strong>Endereço do Sistema:</strong> https://guinacarautomotive.vercel.app<br/>
         <strong>Endereço Direto do Caixa (PDV):</strong> https://guinacarautomotive.vercel.app/pdv<br/>
-        <strong>Versão do Manual:</strong> 2.0 (Sistema Completo Multi-Terminal, ERP Expansível e Central Fiscal)
+        <strong>Versão do Manual:</strong> 3.0 (Sistema Unificado: Autopeças + PDV v1.1 + Oficina Mecânica Completa)
       </div>
     </div>
 
@@ -787,6 +802,9 @@ const html = `<!DOCTYPE html>
     <li class="toc-item" style="font-size:10.2pt;"><span>Figura 5 — Cadastro inteligente com Markup sobre Custo e conversão Caixa → UN</span><span class="toc-dots"></span><span class="toc-page">${PAGES.fig5}</span></li>
     <li class="toc-item" style="font-size:10.2pt;"><span>Figura 6 — Painel Resumo &amp; Gestão PDV (conferência separada PDV 1 × PDV 2)</span><span class="toc-dots"></span><span class="toc-page">${PAGES.fig6}</span></li>
     <li class="toc-item" style="font-size:10.2pt;"><span>Figura 7 — Central de Monitoramento Fiscal em Tempo Real (uso futuro SEFAZ)</span><span class="toc-dots"></span><span class="toc-page">${PAGES.fig7}</span></li>
+    <li class="toc-item" style="font-size:10.2pt;"><span>Figura 8 — Switch Autopeças ⇄ Oficina e Quadro Kanban de Boxes da Oficina</span><span class="toc-dots"></span><span class="toc-page">${PAGES.fig8}</span></li>
+    <li class="toc-item" style="font-size:10.2pt;"><span>Figura 9 — Assistente da Ordem de Serviço em 4 Passos e Inspeção Semáforo</span><span class="toc-dots"></span><span class="toc-page">${PAGES.fig9}</span></li>
+    <li class="toc-item" style="font-size:10.2pt;"><span>Figura 10 — Tela Pública do Cliente no Celular (Acompanhamento e Aprovação Online)</span><span class="toc-dots"></span><span class="toc-page">${PAGES.fig10}</span></li>
   </ul>
 
   <div class="callout callout-info" style="margin-top:28px;">
@@ -841,7 +859,15 @@ const html = `<!DOCTYPE html>
 
     <li class="toc-item lvl-1"><span>7 PAINEL DE NOTAS FISCAIS (PARA USO FUTURO COM A SEFAZ)</span><span class="toc-dots"></span><span class="toc-page">${PAGES.s7}</span></li>
 
-    <li class="toc-item lvl-1"><span>APÊNDICE A — CARTÃO DE ATALHOS DO CAIXA (PARA IMPRIMIR)</span><span class="toc-dots"></span><span class="toc-page">${PAGES.apA}</span></li>
+    <li class="toc-item lvl-1"><span>8 CENTRO AUTOMOTIVO — OFICINA MECÂNICA (ROTINA COMPLETA)</span><span class="toc-dots"></span><span class="toc-page">${PAGES.s8}</span></li>
+    <li class="toc-item lvl-2"><span>8.1 Alternando entre Autopeças e Oficina em 1 clique</span><span class="toc-dots"></span><span class="toc-page">${PAGES.s8_1}</span></li>
+    <li class="toc-item lvl-2"><span>8.2 Pátio &amp; Boxes: Quadro Kanban e acompanhamento visual dos carros</span><span class="toc-dots"></span><span class="toc-page">${PAGES.s8_2}</span></li>
+    <li class="toc-item lvl-2"><span>8.3 Recebendo o carro e abrindo a OS em 4 passos (cliente novo, Semáforo e combos)</span><span class="toc-dots"></span><span class="toc-page">${PAGES.s8_3}</span></li>
+    <li class="toc-item lvl-2"><span>8.4 Link de Acompanhamento &amp; Aprovação Online pelo Cliente no celular</span><span class="toc-dots"></span><span class="toc-page">${PAGES.s8_4}</span></li>
+    <li class="toc-item lvl-2"><span>8.5 Pós-Venda e Revisões Preventivas (chamando clientes no WhatsApp)</span><span class="toc-dots"></span><span class="toc-page">${PAGES.s8_5}</span></li>
+    <li class="toc-item lvl-2"><span>8.6 Garagem de Veículos, Catálogo de Serviços, Comissões e Relatórios</span><span class="toc-dots"></span><span class="toc-page">${PAGES.s8_6}</span></li>
+
+    <li class="toc-item lvl-1"><span>APÊNDICE A — CARTÃO DE ATALHOS DO CAIXA E DA OFICINA (IMPRIMIR)</span><span class="toc-dots"></span><span class="toc-page">${PAGES.apA}</span></li>
     <li class="toc-item lvl-1"><span>APÊNDICE B — GUIA SOS: RESOLVA IMPREVISTOS EM 10 SEGUNDOS</span><span class="toc-dots"></span><span class="toc-page">${PAGES.apB}</span></li>
     <li class="toc-item lvl-1"><span>GLOSSÁRIO SIMPLES (SEM TERMOS DIFÍCEIS)</span><span class="toc-dots"></span><span class="toc-page">${PAGES.glossario}</span></li>
     <li class="toc-item lvl-1"><span>REFERÊNCIAS NORMATIVAS</span><span class="toc-dots"></span><span class="toc-page">${PAGES.referencias}</span></li>
@@ -865,7 +891,7 @@ const html = `<!DOCTYPE html>
     e o valor já aparece na hora no resumo financeiro do proprietário.
   </p>
 
-  <div class="table-caption">Quadro 1 — As 4 grandes áreas do sistema GuinaCar</div>
+  <div class="table-caption">Quadro 1 — As 5 grandes áreas do sistema GuinaCar</div>
   <table class="abnt-table">
     <thead>
       <tr>
@@ -876,15 +902,19 @@ const html = `<!DOCTYPE html>
     <tbody>
       <tr>
         <td><strong>PDV de Balcão<br/>(PDV 1 e PDV 2)</strong></td>
-        <td>Tela rápida de vendas no balcão com leitor de código de barras, cálculo de troco, PIX na tela, impressão de cupom, orçamentos, troca de operador e fechamento de caixa.</td>
+        <td>Tela rápida de vendas no balcão com leitor de código de barras, cálculo de troco, PIX na tela, impressão de cupom, orçamentos, recebimento de OS da Oficina, troca de operador e fechamento de caixa.</td>
+      </tr>
+      <tr>
+        <td><strong>Centro Automotivo<br/>(Oficina Mecânica)</strong></td>
+        <td>Gestão completa da oficina compartilhando o mesmo estoque e clientes da loja: Pátio Kanban por Box/Elevador, cadastro de cliente na hora, OS em 4 passos, Inspeção Semáforo (🟢/🟡/🔴), fotos, aprovação online no WhatsApp e Pós-Venda de revisões.</td>
       </tr>
       <tr>
         <td><strong>Estoque, Compras &amp; Fornecedores</strong></td>
-        <td>Cadastro fácil de peças (com preenchimento inteligente e cálculo automático de lucro), entrada de notas de compra por XML e alerta de peças acabando (5 unidades ou menos).</td>
+        <td>Cadastro fácil de peças (com preenchimento inteligente e cálculo automático de lucro), entrada de notas de compra por XML (convertendo caixa em unidade) e alerta de peças acabando (5 unidades ou menos).</td>
       </tr>
       <tr>
         <td><strong>Financeiro &amp; Planilhas Excel</strong></td>
-        <td>Conferência separada de quanto o PDV 1 e o PDV 2 venderam, desempenho de cada operador, dinheiro na gaveta, conferência de consistência do dia e planilhas prontas para o Excel.</td>
+        <td>Conferência separada de quanto o PDV 1, o PDV 2 e a Oficina faturaram, desempenho de operadores e comissões de mecânicos, conferência de caixa e planilhas prontas para o Excel.</td>
       </tr>
       <tr>
         <td><strong>Loja Online &amp; Clube GuinaCar</strong></td>
@@ -1695,9 +1725,201 @@ const html = `<!DOCTYPE html>
   </ol>
 </div>
 
+<!-- ==================== SEÇÃO 8 (CENTRO AUTOMOTIVO / OFICINA MECÂNICA) ==================== -->
+<div class="section-break">
+  <h1>8 CENTRO AUTOMOTIVO — OFICINA MECÂNICA (ROTINA COMPLETA)</h1>
+
+  <h2>8.1 Alternando entre Autopeças e Oficina em 1 clique</h2>
+  <p>
+    O sistema da <strong>Oficina Mecânica</strong> funciona dentro do mesmo painel da loja,
+    compartilhando o <strong>mesmo estoque de peças</strong>, os <strong>mesmos clientes</strong> e o
+    <strong>mesmo caixa PDV</strong>. Para alternar entre a loja e a oficina, basta clicar no botão
+    seletor no topo do menu lateral esquerdo: <strong>Autopeças (vermelho)</strong> ⇄
+    <strong>Oficina (âmbar/dourado)</strong>.
+  </p>
+
+  <h2>8.2 Pátio &amp; Boxes: Quadro Kanban e acompanhamento visual dos carros</h2>
+  <p>
+    Ao entrar no ambiente <strong>Oficina</strong>, você cai direto no <strong>Pátio &amp; Boxes (Hoje)</strong>.
+    A tela foi dividida em 3 abas limpas para não acumular informação: <strong>Pátio &amp; Boxes</strong>,
+    <strong>Revisões &amp; Pós-Venda</strong> e <strong>Financeiro &amp; Mecânicos</strong> (exclusiva do Dono).
+  </p>
+
+  <div class="figure-block">
+    <p class="figure-title">Figura 8 — Switch Autopeças ⇄ Oficina e Quadro Kanban de Boxes da Oficina</p>
+    <div class="ui-frame">
+      <div class="ui-topbar">
+        <div style="display:flex; gap:6px; align-items:center;">
+          <span class="ui-pill" style="background:#1f1f23; border:1px solid #3f3f46; color:#a1a1aa;">Autopeças</span>
+          <span class="ui-pill" style="background:rgba(245,158,11,0.22); border:1px solid #f59e0b; color:#fef3c7;">🔧 OFICINA (ATIVO)</span>
+        </div>
+        <span class="ui-pill" style="background:#d97706; color:#fff;">+ Receber Carro / Nova OS</span>
+      </div>
+      <div style="display:grid; grid-template-columns: repeat(4, 1fr); gap:6px;">
+        <div style="background:#141416; border:1px solid #27272a; border-top:3px solid #60a5fa; border-radius:5px; padding:7px;">
+          <div style="font-size:7.2pt; font-weight:700; color:#93c5fd; margin-bottom:5px;">ORÇAMENTOS (2)</div>
+          <div style="background:#1c1c20; border:1px solid #2e2e34; border-radius:4px; padding:5px; font-size:6.8pt;">
+            <strong style="color:#fbbf24;">OS-2026-0014</strong><br/>
+            <span style="color:#fff;">VW Gol · ABC-1D23</span><br/>
+            <span style="color:#a1a1aa;">Carlos Silva</span><br/>
+            <span style="color:#4ade80; font-weight:700;">R$ 640,00</span>
+          </div>
+        </div>
+        <div style="background:#141416; border:1px solid #27272a; border-top:3px solid #f59e0b; border-radius:5px; padding:7px;">
+          <div style="font-size:7.2pt; font-weight:700; color:#fcd34d; margin-bottom:5px;">NO BOX / EXECUTANDO (3)</div>
+          <div style="background:#1c1c20; border:1px solid #2e2e34; border-radius:4px; padding:5px; font-size:6.8pt;">
+            <strong style="color:#fbbf24;">OS-2026-0012 · Box 1</strong><br/>
+            <span style="color:#fff;">GM Onix · DEF-4E56</span><br/>
+            <span style="color:#86efac;">✓ Aprovado online</span><br/>
+            <span style="color:#f87171;">🔴 2</span> <span style="color:#fbbf24;">🟡 1</span> <span style="color:#4ade80;">🟢 13</span>
+          </div>
+        </div>
+        <div style="background:#141416; border:1px solid #27272a; border-top:3px solid #22c55e; border-radius:5px; padding:7px;">
+          <div style="font-size:7.2pt; font-weight:700; color:#4ade80; margin-bottom:5px;">PRONTOS P/ ENTREGA (1)</div>
+          <div style="background:#1c1c20; border:1px solid #2e2e34; border-radius:4px; padding:5px; font-size:6.8pt;">
+            <strong style="color:#fbbf24;">OS-2026-0010</strong><br/>
+            <span style="color:#fff;">Corolla · GHI-7J89</span><br/>
+            <span style="color:#a1a1aa;">Mec.: João</span><br/>
+            <span style="color:#4ade80; font-weight:700;">R$ 1.290,00</span>
+          </div>
+        </div>
+        <div style="background:#141416; border:1px solid #27272a; border-top:3px solid #e0122a; border-radius:5px; padding:7px;">
+          <div style="font-size:7.2pt; font-weight:700; color:#fca5a5; margin-bottom:5px;">NO CAIXA PDV (1)</div>
+          <div style="background:#1c1c20; border:1px solid #2e2e34; border-radius:4px; padding:5px; font-size:6.8pt;">
+            <strong style="color:#fbbf24;">OS-2026-0009</strong><br/>
+            <span style="color:#fff;">Compass · KLM-9N01</span><br/>
+            <span style="color:#93c5fd;">Aguardando no PDV</span><br/>
+            <span style="color:#4ade80; font-weight:700;">R$ 880,00</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="source-note">Fonte: Módulo Centro Automotivo GuinaCar Automotive (2026).</p>
+  </div>
+
+  <p>
+    Cada carro aparece com sua <strong>miniatura colorida na cor real</strong> e a <strong>placa estilo Mercosul</strong>.
+    No modo <strong>Quadro de Boxes (Kanban)</strong>, você enxerga em 1 segundo quais carros estão em
+    orçamento, quais estão no elevador/box, quais já estão prontos para o cliente buscar e quais já foram
+    enviados para o caixa. Se preferir, pode alternar para a <strong>Grade Ampla</strong> com 1 clique.
+  </p>
+
+  <h2>8.3 Recebendo o carro e abrindo a OS em 4 passos (cliente novo, Semáforo e combos)</h2>
+  <p>
+    Quando um cliente chega na oficina, clique no botão dourado <strong>+ Receber Carro / Nova OS</strong>.
+    O sistema guia você em <strong>4 passos simples e numerados</strong>:
+  </p>
+
+  <ol class="step-list">
+    <li class="step-item">
+      <span class="step-num">1</span>
+      <div class="step-body"><strong>Passo 1 — Cliente &amp; Carro:</strong> digite a placa se o carro já veio antes. Se for um <strong>cliente novo que nunca comprou na loja</strong>, clique em <strong>+ Cliente ou Carro Novo</strong>: basta preencher <strong>Nome</strong>, <strong>WhatsApp</strong> e os dados básicos do carro (<strong>Placa, Montadora, Modelo e Cor</strong>) — <em>não precisa criar senha, e-mail nem CPF obrigatório</em>! Em 1 clique o cliente e o carro já ficam cadastrados.</div>
+    </li>
+    <li class="step-item">
+      <span class="step-num">2</span>
+      <div class="step-body"><strong>Passo 2 — Entrada, Checklist de Pertences &amp; Inspeção Semáforo:</strong> na aba <strong>2A (Entrada)</strong>, registre a queixa do cliente, escolha o <strong>Mecânico</strong>, o <strong>Box/Elevador</strong>, o KM de entrada, o nível de combustível e marque os pertences deixados no carro (<em>Chave Reserva, Documento, Estepe, Macaco, avarias visíveis</em>) para proteção jurídica da oficina. Na aba <strong>2B (Inspeção Semáforo)</strong>, avalie até 16 itens vitais (Freios, Pneus, Óleo, Arrefecimento, Suspensão, Bateria) clicando em <strong style="color:#16a34a;">OK (Verde)</strong>, <strong style="color:#d97706;">Atenção (Amarelo)</strong> ou <strong style="color:#dc2626;">Crítico (Vermelho)</strong> — ou use <strong>Marcar Restantes como OK</strong> para ganhar velocidade.</div>
+    </li>
+    <li class="step-item">
+      <span class="step-num">3</span>
+      <div class="step-body"><strong>Passo 3 — Peças, Pacotes Rápidos, Serviços &amp; Fotos:</strong> lance peças direto do <strong>estoque da autopeças</strong> (o sistema só baixa do estoque quando a OS é aprovada ou entra em execução; se cancelar, estorna sozinho!), lance peças avulsas, use os botões de <strong>Pacotes Rápidos em 1 Clique</strong> (<em>Troca de Óleo &amp; Filtros, Revisão de Freios, Revisão Completa, Alinhamento, Scanner</em>) e anexe <strong>fotos do carro</strong> (Entrada, Diagnóstico, Execução e Entrega).</div>
+    </li>
+    <li class="step-item">
+      <span class="step-num">4</span>
+      <div class="step-body"><strong>Passo 4 — Entrega, OS Detalhada (A4), Link do Cliente &amp; Pagamento:</strong> quando o cliente chegar para buscar o carro, clique em <strong>Imprimir OS Detalhada (A4)</strong> (já sai com todos os dados da entrada, Laudo Semáforo colorido, peças, serviços, garantia e espaço para assinatura), programe a <strong>Próxima Revisão</strong> em 1 clique (<em>+6 meses / +10 mil km</em>) e escolha como receber: <strong>Opção A — Receber Agora na Oficina</strong> (PIX, Cartão ou Dinheiro) ou <strong>Opção B — Enviar para o Caixa PDV</strong> (aparece no botão <em>OS Oficina</em> do caixa).</div>
+    </li>
+  </ol>
+
+  <div class="figure-block">
+    <p class="figure-title">Figura 9 — Assistente da Ordem de Serviço em 4 Passos e Inspeção Multipontos Semáforo</p>
+    <div class="ui-frame">
+      <div style="display:grid; grid-template-columns: repeat(4, 1fr); gap:6px; margin-bottom:10px;">
+        <div class="tl-step" style="border-top-color:#16a34a;"><strong>✓ 1. Cliente &amp; Carro</strong><span>Busca placa ou cadastra na hora</span></div>
+        <div class="tl-step" style="border-top-color:#f59e0b; background:rgba(245,158,11,0.14);"><strong>2. Entrada &amp; Semáforo</strong><span>Box, pertences e laudo 🟢🟡🔴</span></div>
+        <div class="tl-step"><strong>3. Peças, Combos &amp; Fotos</strong><span>Estoque loja + mão de obra</span></div>
+        <div class="tl-step"><strong>4. Entrega &amp; Pagamento</strong><span>OS A4, WhatsApp, Oficina/PDV</span></div>
+      </div>
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+        <div style="background:#141416; border:1px solid rgba(239,68,68,0.55); border-radius:6px; padding:8px; font-size:7.6pt;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="color:#fff;">Pastilhas e Discos Dianteiros</strong>
+            <span class="ui-pill red">🔴 CRÍTICO</span>
+          </div>
+          <div style="color:#fca5a5; margin-top:4px;">Obs.: Pastilha com apenas 2mm — troca recomendada imediata</div>
+        </div>
+        <div style="background:#141416; border:1px solid rgba(245,158,11,0.55); border-radius:6px; padding:8px; font-size:7.6pt;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="color:#fff;">Fluido de Freio (DOT4)</strong>
+            <span class="ui-pill" style="background:rgba(245,158,11,0.2); border:1px solid #f59e0b; color:#fde68a;">🟡 ATENÇÃO</span>
+          </div>
+          <div style="color:#fde68a; margin-top:4px;">Obs.: Umidade acima de 3% — recomenda-se sangria</div>
+        </div>
+      </div>
+    </div>
+    <p class="source-note">Fonte: Assistente de OS e Inspeção Multipontos GuinaCar Automotive (2026).</p>
+  </div>
+
+  <h2>8.4 Link de Acompanhamento &amp; Aprovação Online pelo Cliente no celular</h2>
+  <p>
+    Cada Ordem de Serviço gera automaticamente um <strong>link exclusivo e seguro</strong> para o dono do
+    carro. No Passo 4 (ou clicando no botão <strong>WhatsApp</strong> no Pátio), você envia a mensagem pronta
+    com esse link direto para o celular do cliente — <strong>sem que ele precise baixar aplicativo nem criar senha</strong>!
+  </p>
+
+  <div class="figure-block">
+    <p class="figure-title">Figura 10 — Tela Pública do Cliente no Celular (Acompanhamento ao Vivo e Aprovação em 1 Clique)</p>
+    <div class="ui-frame">
+      <div class="ui-topbar">
+        <strong style="color:#fbbf24;">GUINACAR CENTRO AUTOMOTIVO · OS-2026-0012</strong>
+        <span class="ui-pill green">● APROVAÇÃO DIGITAL</span>
+      </div>
+      <div style="display:grid; grid-template-columns: 1.3fr 1fr; gap:10px; font-size:7.6pt; color:#d4d4d8;">
+        <div style="background:#141416; border:1px solid #27272a; border-radius:6px; padding:8px;">
+          <strong style="color:#fff;">O que o cliente vê no celular:</strong><br/>
+          • Miniatura do carro, placa, KM e linha do tempo ao vivo;<br/>
+          • Laudo colorido do Semáforo (🔴 Crítico · 🟡 Atenção · 🟢 OK);<br/>
+          • Fotos reais das peças gastas e do serviço executado;<br/>
+          • Valores transparentes de Peças, Mão de Obra e Garantia.
+        </div>
+        <div style="background:rgba(34,197,94,0.12); border:1px solid rgba(34,197,94,0.5); border-radius:6px; padding:8px; display:flex; flex-direction:column; justify-content:space-between;">
+          <div>
+            <strong style="color:#4ade80;">Aprovação em 1 Toque:</strong><br/>
+            <span>O cliente clica em <strong>APROVAR ORÇAMENTO AGORA</strong>.</span>
+          </div>
+          <div style="margin-top:6px; background:#16a34a; color:#fff; text-align:center; padding:5px; border-radius:4px; font-weight:700;">
+            ✓ APROVAR ORÇAMENTO (R$ 640,00)
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="source-note">Fonte: Página Pública de Transparência Digital GuinaCar Automotive (2026).</p>
+  </div>
+
+  <p>
+    Assim que o cliente aprova pelo celular, o sistema <strong>muda o status da OS automaticamente para Aprovada</strong>,
+    reserva as peças no estoque e registra o nome e a hora da aprovação digital no histórico da OS!
+  </p>
+
+  <h2>8.5 Pós-Venda e Revisões Preventivas (chamando clientes no WhatsApp)</h2>
+  <p>
+    Na aba <strong>Revisões &amp; Pós-Venda</strong> (no menu lateral ou no topo do Pátio), o sistema mostra
+    automaticamente os carros cuja próxima revisão preventiva (ex.: 6 meses ou 10.000 km) está
+    <strong style="color:#dc2626;">Atrasada</strong> ou <strong style="color:#d97706;">Vencendo nos próximos 30 dias</strong>.
+    Basta clicar no botão verde <strong>Chamar no WhatsApp</strong> que o sistema já abre a conversa com
+    uma mensagem educada e personalizada com o nome do cliente, modelo do carro, placa e data da revisão!
+  </p>
+
+  <h2>8.6 Garagem de Veículos, Catálogo de Serviços, Comissões e Relatórios</h2>
+  <ul>
+    <li><strong>Garagem / Veículos:</strong> mostra todos os carros atendidos na oficina com miniatura colorida, placa Mercosul, KM atual e o botão <strong>Histórico</strong> (prontuário completo de todas as manutenções já feitas naquele carro).</li>
+    <li><strong>Catálogo de Serviços:</strong> tabela padrão de mão de obra da oficina (troca de óleo, freios, suspensão, alinhamento, scanner) para lançar serviços com preço padronizado em 1 clique.</li>
+    <li><strong>Mecânicos &amp; Comissões:</strong> em <strong>Mecânicos &amp; Equipe</strong>, o Dono marca quem é mecânico e define a <strong>% de comissão sobre a mão de obra</strong>. O sistema calcula automaticamente o valor de comissão de cada mecânico no mês!</li>
+    <li><strong>Relatórios &amp; Excel da Oficina:</strong> separa faturamento em <strong>Peças × Mão de Obra</strong>, taxa de conversão de orçamentos, ranking de mecânicos, serviços mais realizados e exportação pronta em <strong>Excel (.xlsx)</strong> e <strong>CSV</strong>.</li>
+  </ul>
+</div>
+
 <!-- ==================== APÊNDICE A (CARTÃO PARA IMPRIMIR) ==================== -->
 <div class="section-break">
-  <h1>APÊNDICE A — CARTÃO DE ATALHOS DO CAIXA (PARA IMPRIMIR)</h1>
+  <h1>APÊNDICE A — CARTÃO DE ATALHOS DO CAIXA E DA OFICINA (IMPRIMIR)</h1>
   <p class="no-indent" style="margin-bottom:14px;">
     <strong>Dica:</strong> imprima esta página e cole ao lado do monitor do <strong>PDV 1</strong> e do
     <strong>PDV 2</strong> para consulta rápida durante o atendimento no balcão!
@@ -1769,7 +1991,13 @@ const html = `<!DOCTYPE html>
     <div style="margin-top:12px; padding:10px 12px; background:#fef2f2; border:1px solid #fca5a5; border-radius:6px; font-size:9.8pt; line-height:1.45;">
       <strong style="color:#b91c1c;">ORDEM OBRIGATÓRIA TODOS OS DIAS NO PDV 1 E PDV 2:</strong><br/>
       <strong>1º</strong> Escolher o PDV → <strong>2º</strong> Abrir o Dia → <strong>3º</strong> Entrada de Operador (troco) →
-      <strong>4º</strong> Vender / Troca de Turno → <strong>5º</strong> Fechar Turno (contar gaveta) → <strong>6º</strong> Redução Z no fim do dia.
+      <strong>4º</strong> Vender / Receber OS / Troca de Turno → <strong>5º</strong> Fechar Turno (contar gaveta) → <strong>6º</strong> Redução Z no fim do dia.
+    </div>
+
+    <div style="margin-top:10px; padding:10px 12px; background:#fffbeb; border:1px solid #fcd34d; border-radius:6px; font-size:9.8pt; line-height:1.45;">
+      <strong style="color:#92400e;">FLUXO SIMPLES DA OFICINA MECÂNICA (4 PASSOS NA OS):</strong><br/>
+      <strong>Passo 1:</strong> Escolher carro ou cadastrar Cliente + Carro na hora → <strong>Passo 2:</strong> Entrada, Box e Inspeção Semáforo (🟢🟡🔴) →
+      <strong>Passo 3:</strong> Peças do estoque, Pacotes 1-Clique e Fotos → <strong>Passo 4:</strong> Imprimir OS A4, enviar Link no WhatsApp e receber na Oficina ou no Caixa PDV.
     </div>
   </div>
 </div>
@@ -1783,7 +2011,7 @@ const html = `<!DOCTYPE html>
   </p>
 
   <div class="table-caption">Quadro 3 — Perguntas frequentes e soluções rápidas no dia a dia</div>
-  <table class="abnt-table">
+  <table class="abnt-table" style="font-size:9.5pt;">
     <thead>
       <tr>
         <th style="width:36%;">O que aconteceu?</th>
@@ -1823,6 +2051,18 @@ const html = `<!DOCTYPE html>
         <td><strong>O cupom não saiu na impressora térmica</strong></td>
         <td>Verifique se a impressora está ligada com papel e, no aplicativo do caixa, confira no menu superior <strong>Impressora Térmica</strong> se ela está selecionada. Você sempre pode reimprimir a 2ª via no histórico de vendas!</td>
       </tr>
+      <tr>
+        <td><strong>Chegou um cliente novo na oficina e ele não tem cadastro</strong></td>
+        <td>Clique em <strong>+ Receber Carro / Nova OS → + Cliente ou Carro Novo</strong>. Basta digitar o <strong>Nome</strong>, o <strong>WhatsApp</strong> e a placa/modelo do carro — não exige CPF, e-mail nem senha!</td>
+      </tr>
+      <tr>
+        <td><strong>O cliente da oficina desistiu do orçamento. As peças somem do estoque?</strong></td>
+        <td><strong>Não!</strong> Enquanto a OS está em <em>Orçamento</em>, o estoque não é baixado. E mesmo se já tiver sido aprovada, ao clicar em <strong>Cancelar OS</strong> todas as peças voltam automaticamente para o estoque da loja.</td>
+      </tr>
+      <tr>
+        <td><strong>Como receber o pagamento de uma OS no caixa PDV?</strong></td>
+        <td>No Passo 4 da OS, clique em <strong>Enviar para o Caixa PDV</strong>. Depois, no PDV de Balcão, clique no botão <strong>OS Oficina</strong> no topo, escolha o carro e receba normalmente (entra na gaveta e na Redução Z!).</td>
+      </tr>
     </tbody>
   </table>
   <p class="source-note">Fonte: Guia de suporte operacional GuinaCar Automotive (2026).</p>
@@ -1836,7 +2076,7 @@ const html = `<!DOCTYPE html>
     telas do sistema:
   </p>
 
-  <table class="abnt-table">
+  <table class="abnt-table" style="font-size:9.5pt;">
     <thead>
       <tr>
         <th style="width:28%;">Palavra na Tela</th>
@@ -1892,6 +2132,22 @@ const html = `<!DOCTYPE html>
         <td><strong>Dashboard</strong></td>
         <td>Painel inicial de resumo do Dono com os números mais importantes da loja no dia e no mês.</td>
       </tr>
+      <tr>
+        <td><strong>Ordem de Serviço (OS)</strong></td>
+        <td>Documento oficial da oficina com dados do carro na entrada, laudo técnico, peças usadas, mão de obra, fotos, garantia e total a pagar.</td>
+      </tr>
+      <tr>
+        <td><strong>Inspeção Semáforo (🟢🟡🔴)</strong></td>
+        <td>Checklist visual de 16 pontos críticos do carro (Verde = OK, Amarelo = Atenção, Vermelho = Crítico/Trocar), usado nas maiores oficinas do Brasil.</td>
+      </tr>
+      <tr>
+        <td><strong>Quadro Kanban / Boxes</strong></td>
+        <td>Painel visual em colunas que mostra em qual etapa cada carro está na oficina (Orçamento, No Box, Pronto ou No Caixa PDV).</td>
+      </tr>
+      <tr>
+        <td><strong>Link Público da OS</strong></td>
+        <td>Endereço seguro enviado no WhatsApp para o cliente ver fotos, laudo Semáforo e aprovar o orçamento pelo celular em 1 clique, sem senha.</td>
+      </tr>
     </tbody>
   </table>
   <p class="source-note">Fonte: Elaborado para o treinamento da equipe GuinaCar Autopeças (2026).</p>
@@ -1916,7 +2172,7 @@ const html = `<!DOCTYPE html>
     BRASIL. Lei nº 13.709, de 14 de agosto de 2018. Lei Geral de Proteção de Dados Pessoais (LGPD). <strong>Diário Oficial da União</strong>, Brasília, DF, 15 ago. 2018.
   </p>
   <p class="no-indent" style="margin-bottom:14px; line-height:1.35;">
-    GUINACAR AUTOPEÇAS. <strong>Documentação Técnica e Operacional da Plataforma GuinaCar Automotive</strong> (Documentos 01 a 08). Barueri, SP: GuinaCar Automotive, 2026.
+    GUINACAR AUTOPEÇAS. <strong>Documentação Técnica e Operacional da Plataforma GuinaCar Automotive</strong> (Documentos 01 a 10). Barueri, SP: GuinaCar Automotive, 2026.
   </p>
 
   <div style="margin-top:44px; background:#0b0b0c; border-radius:8px; border-bottom:4px solid #e0122a; padding:18px 20px; text-align:center; color:#d4d4d8; font-size:9.5pt;">
@@ -1967,3 +2223,4 @@ execFileSync(
 
 const stats = fs.statSync(pdfOutPath)
 console.log(`PDF ABNT gerado com sucesso! (${Math.round(stats.size / 1024)} KB) -> ${pdfOutPath}`)
+try { fs.unlinkSync(htmlOutPath) } catch {}

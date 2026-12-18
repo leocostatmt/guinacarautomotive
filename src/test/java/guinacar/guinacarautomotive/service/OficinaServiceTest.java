@@ -364,6 +364,82 @@ class OficinaServiceTest {
     }
 
     @Test
+    @DisplayName("Excluir OS: estorna estoque reservado, registra auditoria e remove a OS (ADMIN ou FUNCIONARIO)")
+    void deveExcluirOsEstornandoEstoque() {
+        pastilha.setStock(3); // 2 já baixadas desta OS
+        OrdemServico os = new OrdemServico();
+        os.setId(60L);
+        os.setNumeroOs("OS-2026-0060");
+        os.setVeiculo(veiculo);
+        os.setCliente(cliente);
+        os.setStatus(StatusOrdemServico.EM_EXECUCAO);
+        os.setStatusPagamento(StatusPagamentoOs.PENDENTE);
+        os.setEstoqueBaixado(true);
+
+        OrdemServicoItem item = new OrdemServicoItem();
+        item.setTipo(TipoItemOrdemServico.PECA_ESTOQUE);
+        item.setProdutoId(500L);
+        item.setDescricao(pastilha.getName());
+        item.setQuantidade(new BigDecimal("2"));
+        item.setEstoqueBaixadoQtd(2);
+        os.adicionarItem(item);
+
+        Usuario funcionario = new Usuario();
+        funcionario.setId(7L);
+        funcionario.setNome("Atendente");
+        funcionario.setRole(Role.FUNCIONARIO);
+
+        when(osRepository.findDetailedById(60L)).thenReturn(Optional.of(os));
+        when(usuarioRepository.findById(7L)).thenReturn(Optional.of(funcionario));
+        when(produtoRepository.findById(500L)).thenReturn(Optional.of(pastilha));
+
+        oficinaService.excluirOrdem(60L, 7L);
+
+        assertEquals(5, pastilha.getStock(), "Peças reservadas devem voltar ao estoque");
+        verify(pdvAuditLogRepository).save(any(PdvAuditLog.class));
+        verify(osRepository).delete(os);
+    }
+
+    @Test
+    @DisplayName("Excluir OS: bloqueia OS recebida no PDV e OS paga para FUNCIONARIO")
+    void deveBloquearExclusaoDeOsPagaOuRecebidaNoPdv() {
+        OrdemServico osPdv = new OrdemServico();
+        osPdv.setId(61L);
+        osPdv.setNumeroOs("OS-2026-0061");
+        osPdv.setVeiculo(veiculo);
+        osPdv.setCliente(cliente);
+        osPdv.setStatus(StatusOrdemServico.CONCLUIDA);
+        osPdv.setStatusPagamento(StatusPagamentoOs.PAGO);
+        osPdv.setPedidoPdvId(99L);
+
+        OrdemServico osPaga = new OrdemServico();
+        osPaga.setId(62L);
+        osPaga.setNumeroOs("OS-2026-0062");
+        osPaga.setVeiculo(veiculo);
+        osPaga.setCliente(cliente);
+        osPaga.setStatus(StatusOrdemServico.CONCLUIDA);
+        osPaga.setStatusPagamento(StatusPagamentoOs.PAGO);
+
+        Usuario funcionario = new Usuario();
+        funcionario.setId(7L);
+        funcionario.setNome("Atendente");
+        funcionario.setRole(Role.FUNCIONARIO);
+
+        when(osRepository.findDetailedById(61L)).thenReturn(Optional.of(osPdv));
+        when(osRepository.findDetailedById(62L)).thenReturn(Optional.of(osPaga));
+        when(usuarioRepository.findById(7L)).thenReturn(Optional.of(funcionario));
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(operador));
+
+        assertThrows(RegraNegocioException.class, () -> oficinaService.excluirOrdem(61L, 1L));
+        assertThrows(RegraNegocioException.class, () -> oficinaService.excluirOrdem(62L, 7L));
+        verify(osRepository, never()).delete(any(OrdemServico.class));
+
+        // ADMIN pode excluir OS paga direto na oficina (sem cupom PDV)
+        oficinaService.excluirOrdem(62L, 1L);
+        verify(osRepository).delete(osPaga);
+    }
+
+    @Test
     @DisplayName("OS + Fotos: atualizar serviços/peças e anexar/remover fotos preserva 100% dos itens e totais")
     void devePreservarServicosEPecasAoAnexarERemoverFotos() {
         OrdemServico os = new OrdemServico();

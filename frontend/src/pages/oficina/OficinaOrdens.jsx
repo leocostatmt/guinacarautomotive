@@ -872,6 +872,37 @@ export default function OficinaOrdens() {
     }
   }
 
+  // Excluir OS definitivamente (ADMIN e FUNCIONARIO) — estorna peças reservadas ao estoque
+  const excluirOsPorId = async (osId, numeroOs) => {
+    const ok = window.confirm(
+      `EXCLUIR DEFINITIVAMENTE a ${numeroOs || 'OS'}?\n\n` +
+        'Esta ação não pode ser desfeita. As peças reservadas voltam ao estoque automaticamente e todo o histórico/fotos da OS serão apagados.\n\n' +
+        'Se o cliente só desistiu, prefira "Cancelar OS" para manter o registro.'
+    )
+    if (!ok) return false
+    setSaving(true)
+    try {
+      await adminFetch(`/api/admin/oficina/ordens/${osId}`, { method: 'DELETE' })
+      toast.success(`${numeroOs || 'OS'} excluída e peças devolvidas ao estoque.`)
+      loadOrdens()
+      return true
+    } catch (err) {
+      toast.error(err.message || 'Não foi possível excluir a OS')
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleExcluirOsAberta = async () => {
+    if (!editingOs) return
+    const done = await excluirOsPorId(editingOs.id, editingOs.numeroOs)
+    if (done) {
+      setIsDirty(false)
+      setModalOpen(false)
+    }
+  }
+
   // Cancelar OS
   const handleCancelarOs = async () => {
     if (!editingOs) return
@@ -1120,6 +1151,16 @@ export default function OficinaOrdens() {
                             onClick={() => openExistingOs(o.id, 4)}
                           >
                             Entregar / OS
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-icon-btn"
+                            style={{ color: '#f87171' }}
+                            title="Excluir OS definitivamente"
+                            disabled={saving}
+                            onClick={() => excluirOsPorId(o.id, o.numeroOs)}
+                          >
+                            <FaTrash /> Excluir
                           </button>
                         </div>
                       </td>
@@ -2566,6 +2607,16 @@ export default function OficinaOrdens() {
                         <FaBan /> Cancelar OS
                       </button>
                     )}
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      style={{ color: '#fff', background: 'rgba(220,38,38,0.35)', borderColor: '#ef4444' }}
+                      disabled={saving}
+                      onClick={handleExcluirOsAberta}
+                      title="Excluir esta OS definitivamente"
+                    >
+                      <FaTrash /> Excluir OS
+                    </button>
                   </div>
                   <button type="button" className="btn btn-outline" onClick={handleCloseModal}>
                     Fechar Janela

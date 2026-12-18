@@ -159,6 +159,15 @@ public class OficinaController {
         return ResponseEntity.ok(oficinaService.alterarStatus(id, request, operador != null ? operador.getId() : null));
     }
 
+    @DeleteMapping("/ordens/{id}")
+    public ResponseEntity<Void> excluirOrdem(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetailsImpl operador
+    ) {
+        oficinaService.excluirOrdem(id, operador != null ? operador.getId() : null);
+        return ResponseEntity.noContent().build();
+    }
+
     // ---- Fotos da OS ----
 
     @PostMapping("/ordens/{id}/fotos")

@@ -2056,6 +2056,10 @@ const html = `<!DOCTYPE html>
         <td>Clique em <strong>+ Receber Carro / Nova OS → + Cliente ou Carro Novo</strong>. Basta digitar o <strong>Nome</strong>, o <strong>WhatsApp</strong> e a placa/modelo do carro — não exige CPF, e-mail nem senha!</td>
       </tr>
       <tr>
+        <td><strong>Preciso apagar uma OS criada por engano</strong></td>
+        <td>Na lista <strong>Ordens de Serviço</strong> clique em <strong>Excluir</strong> (ou, dentro da OS no Passo 4, em <strong>Excluir OS</strong>) e confirme. As peças reservadas voltam ao estoque sozinhas. Se o cliente só desistiu, prefira <strong>Cancelar OS</strong> para manter o histórico. OS já recebida no Caixa PDV não pode ser excluída, e OS paga na oficina só o Dono apaga.</td>
+      </tr>
+      <tr>
         <td><strong>O cliente da oficina desistiu do orçamento. As peças somem do estoque?</strong></td>
         <td><strong>Não!</strong> Enquanto a OS está em <em>Orçamento</em>, o estoque não é baixado. E mesmo se já tiver sido aprovada, ao clicar em <strong>Cancelar OS</strong> todas as peças voltam automaticamente para o estoque da loja.</td>
       </tr>

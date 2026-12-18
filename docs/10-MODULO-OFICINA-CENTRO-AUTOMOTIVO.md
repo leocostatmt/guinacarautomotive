@@ -51,7 +51,7 @@ No topo do menu lateral da Central Admin ([AdminLayout.jsx](../frontend/src/comp
   - `POST /clientes/rapido` (cadastro de cliente na hora exigindo apenas Nome)
   - `GET/POST/PUT /veiculos`, `GET /veiculos/{id}/ordens`
   - `GET/POST/PUT/DELETE /servicos`
-  - `GET/POST/PUT /ordens`, `GET /ordens/{id}`, `PATCH /ordens/{id}/status`
+  - `GET/POST/PUT /ordens`, `GET /ordens/{id}`, `PATCH /ordens/{id}/status`, `DELETE /ordens/{id}` (exclusão definitiva por `ADMIN` ou `FUNCIONARIO`: estorna peças reservadas ao estoque e registra `OS_OFICINA_EXCLUIDA` na auditoria; bloqueada para OS recebida no Caixa PDV (cupom vinculado); OS paga direto na oficina só pode ser excluída por `ADMIN`)
   - `POST/DELETE /ordens/{id}/fotos` (+ `POST /api/admin/uploads/oficina`)
   - `POST /ordens/{id}/receber`, `POST /ordens/{id}/enviar-pdv`, `GET /pdv-pendentes`, `POST /ordens/{id}/receber-pdv`
   - `GET /relatorios`, `GET /exportar` (restritos a `ROLE_ADMIN`)

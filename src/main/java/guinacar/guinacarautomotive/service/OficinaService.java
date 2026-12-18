@@ -634,6 +634,44 @@ public class OficinaService {
         return toDetalheDto(osRepository.save(os));
     }
 
+    @Transactional
+    public void excluirOrdem(Long id, Long operadorId) {
+        OrdemServico os = osRepository.findDetailedById(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Ordem de Serviço não encontrada."));
+
+        Usuario operador = operadorId != null ? usuarioRepository.findById(operadorId).orElse(null) : null;
+
+        // Integridade financeira: OS recebida no caixa PDV gerou venda/cupom e entrou na gaveta e na Redução Z
+        if (os.getPedidoPdvId() != null) {
+            throw new RegraNegocioException(
+                    "Esta OS já foi recebida no Caixa PDV (cupom vinculado) e não pode ser excluída para preservar o caixa e a Redução Z. "
+                            + "Use o cancelamento da venda no PDV caso precise estornar.");
+        }
+        // OS paga direto na oficina entra no faturamento: somente o Dono (ADMIN) pode excluir
+        if (os.getStatusPagamento() == StatusPagamentoOs.PAGO
+                && (operador == null || operador.getRole() != Role.ADMIN)) {
+            throw new RegraNegocioException(
+                    "Esta OS já está paga e compõe o faturamento da oficina. Somente o Dono (ADMIN) pode excluí-la.");
+        }
+
+        // Estorna qualquer peça reservada/baixada do estoque antes de excluir definitivamente
+        estornarTodoEstoqueDaOs(os);
+
+        if (operador != null) {
+            PdvAuditLog audit = new PdvAuditLog();
+            audit.setOperador(operador);
+            audit.setOperadorNome(operador.getNome());
+            audit.setOperadorRole(operador.getRole().name());
+            audit.setAcao("OS_OFICINA_EXCLUIDA");
+            audit.setValor(os.getTotal());
+            String placa = os.getVeiculo() != null ? formatarPlaca(os.getVeiculo().getPlaca()) : "—";
+            audit.setDetalhes("OS " + os.getNumeroOs() + " (" + placa + " · Status: " + os.getStatus().name() + ") excluída definitivamente.");
+            pdvAuditLogRepository.save(audit);
+        }
+
+        osRepository.delete(os);
+    }
+
     // ==================== FOTOS DA OS ====================
 
     @Transactional

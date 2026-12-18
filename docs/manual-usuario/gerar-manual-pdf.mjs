@@ -1821,7 +1821,7 @@ const html = `<!DOCTYPE html>
     </li>
     <li class="step-item">
       <span class="step-num">3</span>
-      <div class="step-body"><strong>Passo 3 — Peças, Pacotes Rápidos, Serviços &amp; Fotos:</strong> lance peças direto do <strong>estoque da autopeças</strong> (o sistema só baixa do estoque quando a OS é aprovada ou entra em execução; se cancelar, estorna sozinho!), lance peças avulsas, use os botões de <strong>Pacotes Rápidos em 1 Clique</strong> (<em>Troca de Óleo &amp; Filtros, Revisão de Freios, Revisão Completa, Alinhamento, Scanner</em>) e anexe <strong>fotos do carro</strong> (Entrada, Diagnóstico, Execução e Entrega).</div>
+      <div class="step-body"><strong>Passo 3 — Peças, Pacotes Rápidos, Serviços &amp; Fotos:</strong> lance peças direto do <strong>estoque da autopeças</strong> (o sistema só baixa do estoque quando a OS é aprovada ou entra em execução; se cancelar, estorna sozinho!), escolha serviços da tabela para incluir na hora (ou digite peça/serviço avulso apertando <strong>Enter</strong>), use os botões de <strong>Pacotes Rápidos em 1 Clique</strong> (<em>Troca de Óleo &amp; Filtros, Revisão de Freios, Revisão Completa, Alinhamento, Scanner</em>) e anexe <strong>fotos do carro</strong> (o sistema salva automaticamente suas peças e serviços antes de anexar fotos, ao trocar de passo ou ao fechar a janela).</div>
     </li>
     <li class="step-item">
       <span class="step-num">4</span>

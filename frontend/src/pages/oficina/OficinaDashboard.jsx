@@ -340,7 +340,7 @@ export default function OficinaDashboard() {
                           </strong>
                         </div>
 
-                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                        <div className="ofc-patio-actions">
                           {os.status === 'ORCAMENTO' || os.status === 'AGUARDANDO_APROVACAO' ? (
                             <button
                               type="button"

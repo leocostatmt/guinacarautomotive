@@ -309,7 +309,7 @@ export default function OficinaVeiculos() {
                 >
                   <FaHistory /> Histórico ({v.totalOrdens})
                 </button>
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div className="ofc-patio-actions">
                   <button
                     type="button"
                     className="admin-icon-btn"

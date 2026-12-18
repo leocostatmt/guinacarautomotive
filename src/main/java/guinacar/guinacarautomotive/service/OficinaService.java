@@ -75,8 +75,28 @@ public class OficinaService {
 
     @Transactional(readOnly = true)
     public List<VeiculoDTO> listarVeiculos(String busca, Boolean ativo) {
-        String termo = busca != null ? busca.trim() : null;
-        return veiculoRepository.buscar(termo, ativo).stream()
+        String termo = busca != null ? busca.trim().toLowerCase(Locale.ROOT) : "";
+        String termoPlaca = normalizarPlaca(busca);
+        return veiculoRepository.findAllByOrderByAtualizadoEmDesc().stream()
+                .filter(v -> ativo == null || v.isAtivo() == ativo)
+                .filter(v -> {
+                    if (termo.isEmpty()) return true;
+                    String placa = v.getPlaca() != null ? v.getPlaca().toUpperCase(Locale.ROOT) : "";
+                    String mont = v.getMontadora() != null ? v.getMontadora().toLowerCase(Locale.ROOT) : "";
+                    String mod = v.getModelo() != null ? v.getModelo().toLowerCase(Locale.ROOT) : "";
+                    String cor = v.getCor() != null ? v.getCor().toLowerCase(Locale.ROOT) : "";
+                    String cliNome = v.getCliente() != null && v.getCliente().getNome() != null
+                            ? v.getCliente().getNome().toLowerCase(Locale.ROOT) : "";
+                    String cliCpf = v.getCliente() != null && v.getCliente().getCpf() != null ? v.getCliente().getCpf() : "";
+                    String cliTel = v.getCliente() != null && v.getCliente().getTelefone() != null ? v.getCliente().getTelefone() : "";
+                    return (!termoPlaca.isEmpty() && placa.contains(termoPlaca))
+                            || mont.contains(termo)
+                            || mod.contains(termo)
+                            || cor.contains(termo)
+                            || cliNome.contains(termo)
+                            || cliCpf.contains(termo)
+                            || cliTel.contains(termo);
+                })
                 .map(this::toVeiculoDto)
                 .toList();
     }
@@ -170,11 +190,20 @@ public class OficinaService {
 
     @Transactional(readOnly = true)
     public List<ServicoCatalogoDTO> listarServicos(String busca, String categoria, Boolean ativo) {
-        return servicoRepository.buscar(
-                busca != null ? busca.trim() : null,
-                categoria != null && !"TODOS".equalsIgnoreCase(categoria) ? categoria.trim() : null,
-                ativo
-        ).stream().map(this::toServicoDto).toList();
+        String termo = busca != null ? busca.trim().toLowerCase(Locale.ROOT) : "";
+        String cat = (categoria != null && !"TODOS".equalsIgnoreCase(categoria.trim()))
+                ? categoria.trim().toUpperCase(Locale.ROOT) : "";
+        return servicoRepository.findAllByOrderByCategoriaAscNomeAsc().stream()
+                .filter(s -> ativo == null || s.isAtivo() == ativo)
+                .filter(s -> cat.isEmpty() || cat.equalsIgnoreCase(s.getCategoria()))
+                .filter(s -> {
+                    if (termo.isEmpty()) return true;
+                    String nome = s.getNome() != null ? s.getNome().toLowerCase(Locale.ROOT) : "";
+                    String desc = s.getDescricao() != null ? s.getDescricao().toLowerCase(Locale.ROOT) : "";
+                    return nome.contains(termo) || desc.contains(termo);
+                })
+                .map(this::toServicoDto)
+                .toList();
     }
 
     @Transactional
@@ -240,9 +269,54 @@ public class OficinaService {
         LocalDateTime inicio = dataInicio != null ? dataInicio.atStartOfDay() : null;
         LocalDateTime fim = dataFim != null ? LocalDateTime.of(dataFim, LocalTime.of(23, 59, 59, 999_000_000)) : null;
 
-        return osRepository.buscarAdmin(status, mecanicoId, statusPag, inicio, fim, busca != null ? busca.trim() : null)
+        List<OrdemServico> base = (inicio != null && fim != null)
+                ? osRepository.findPeriodo(inicio, fim)
+                : osRepository.findAllByOrderByCriadoEmDesc();
+
+        return filtrarOrdens(base, status, mecanicoId, statusPag, inicio, fim, busca)
                 .stream()
                 .map(this::toResumoDto)
+                .toList();
+    }
+
+    private List<OrdemServico> filtrarOrdens(
+            List<OrdemServico> base,
+            StatusOrdemServico status,
+            Long mecanicoId,
+            StatusPagamentoOs statusPag,
+            LocalDateTime inicio,
+            LocalDateTime fim,
+            String busca
+    ) {
+        String termo = busca != null ? busca.trim().toLowerCase(Locale.ROOT) : "";
+        String termoPlaca = normalizarPlaca(busca);
+        return base.stream()
+                .filter(o -> status == null || o.getStatus() == status)
+                .filter(o -> mecanicoId == null || (o.getMecanico() != null && mecanicoId.equals(o.getMecanico().getId())))
+                .filter(o -> statusPag == null || o.getStatusPagamento() == statusPag)
+                .filter(o -> inicio == null || (o.getCriadoEm() != null && !o.getCriadoEm().isBefore(inicio)))
+                .filter(o -> fim == null || (o.getCriadoEm() != null && !o.getCriadoEm().isAfter(fim)))
+                .filter(o -> {
+                    if (termo.isEmpty()) return true;
+                    String num = o.getNumeroOs() != null ? o.getNumeroOs().toLowerCase(Locale.ROOT) : "";
+                    String placa = o.getVeiculo() != null && o.getVeiculo().getPlaca() != null
+                            ? o.getVeiculo().getPlaca().toUpperCase(Locale.ROOT) : "";
+                    String mont = o.getVeiculo() != null && o.getVeiculo().getMontadora() != null
+                            ? o.getVeiculo().getMontadora().toLowerCase(Locale.ROOT) : "";
+                    String mod = o.getVeiculo() != null && o.getVeiculo().getModelo() != null
+                            ? o.getVeiculo().getModelo().toLowerCase(Locale.ROOT) : "";
+                    String cli = o.getCliente() != null && o.getCliente().getNome() != null
+                            ? o.getCliente().getNome().toLowerCase(Locale.ROOT) : "";
+                    String cpf = o.getCliente() != null && o.getCliente().getCpf() != null ? o.getCliente().getCpf() : "";
+                    String queixa = o.getQueixaCliente() != null ? o.getQueixaCliente().toLowerCase(Locale.ROOT) : "";
+                    return num.contains(termo)
+                            || (!termoPlaca.isEmpty() && placa.contains(termoPlaca))
+                            || mont.contains(termo)
+                            || mod.contains(termo)
+                            || cli.contains(termo)
+                            || cpf.contains(termo)
+                            || queixa.contains(termo);
+                })
                 .toList();
     }
 
@@ -800,7 +874,15 @@ public class OficinaService {
         LocalDateTime inicio = inicioDate.atStartOfDay();
         LocalDateTime fim = LocalDateTime.of(fimDate, LocalTime.of(23, 59, 59, 999_000_000));
 
-        List<OrdemServico> ordens = osRepository.buscarAdmin(statusFilter, mecanicoId, null, inicio, fim, null);
+        List<OrdemServico> ordens = filtrarOrdens(
+                osRepository.findPeriodo(inicio, fim),
+                statusFilter,
+                mecanicoId,
+                null,
+                null,
+                null,
+                null
+        );
 
         long orcamentos = 0;
         long emAndamento = 0;

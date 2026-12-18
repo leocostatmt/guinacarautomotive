@@ -245,10 +245,11 @@ export default function OficinaOrdens() {
   const openNewOs = useCallback(
     (preVehicleId = '') => {
       setEditingOs(null)
-      const v = veiculos.find((x) => String(x.id) === String(preVehicleId))
+      const vid = preVehicleId ? String(preVehicleId) : ''
+      const v = vid ? veiculos.find((x) => String(x.id) === vid) : null
       setForm({
         ...EMPTY_OS_FORM,
-        veiculoId: v ? String(v.id) : '',
+        veiculoId: vid,
         clienteId: v ? String(v.clienteId) : '',
         kmEntrada: v?.kmAtual ? String(v.kmAtual) : '',
       })
@@ -260,6 +261,19 @@ export default function OficinaOrdens() {
     },
     [veiculos]
   )
+
+  // Quando a lista de veículos termina de carregar após abrir via ?veiculoId=..., completa cliente e KM
+  useEffect(() => {
+    if (!modalOpen || editingOs || !form.veiculoId || veiculos.length === 0) return
+    const v = veiculos.find((x) => String(x.id) === String(form.veiculoId))
+    if (v && (!form.clienteId || String(form.clienteId) !== String(v.clienteId))) {
+      setForm((p) => ({
+        ...p,
+        clienteId: String(v.clienteId || ''),
+        kmEntrada: p.kmEntrada !== '' ? p.kmEntrada : (v.kmAtual ? String(v.kmAtual) : ''),
+      }))
+    }
+  }, [modalOpen, editingOs, form.veiculoId, form.clienteId, veiculos])
 
   const openExistingOs = useCallback(async (id) => {
     try {
@@ -862,12 +876,12 @@ export default function OficinaOrdens() {
 
             {/* ========== ABA 1: VEÍCULO, CLIENTE & DIAGNÓSTICO ========== */}
             {activeTab === 'GERAL' && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 340px) 1fr', gap: 20, alignItems: 'start' }}>
+              <div className="ofc-os-grid-geral">
                 {/* Coluna Esquerda: Preview Visual do Veículo */}
                 <div className="panel" style={{ padding: 14, background: 'var(--surface-2)' }}>
                   <CarThumbnail
-                    montadora={selectedVehicle?.montadora || 'Selecione'}
-                    modelo={selectedVehicle?.modelo || 'o veículo'}
+                    montadora={selectedVehicle?.montadora || ''}
+                    modelo={selectedVehicle?.modelo || ''}
                     carroceria={selectedVehicle?.carroceria}
                     cor={selectedVehicle?.cor || 'PRATA'}
                     placa={selectedVehicle?.placa || ''}
@@ -900,11 +914,10 @@ export default function OficinaOrdens() {
                   {!isLocked && (
                     <button
                       type="button"
-                      className="btn btn-outline btn-block btn-sm"
-                      style={{ marginTop: 12 }}
+                      className="btn btn-outline ofc-preview-btn"
                       onClick={() => setQuickCarOpen((v) => !v)}
                     >
-                      <FaPlus /> {quickCarOpen ? 'Fechar Cadastro Rápido' : 'Cadastrar Novo Veículo na Hora'}
+                      <FaPlus /> {quickCarOpen ? 'Fechar Cadastro Rápido' : 'Cadastrar Veículo na Hora'}
                     </button>
                   )}
                 </div>
@@ -1186,16 +1199,16 @@ export default function OficinaOrdens() {
             {activeTab === 'ITENS' && (
               <div>
                 {!isLocked && (
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 18 }}>
+                  <div className="ofc-os-grid-itens">
                     {/* Bloco Peças */}
                     <div className="panel" style={{ padding: 14, background: 'var(--surface-2)' }}>
                       <h4 style={{ margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: 6, color: '#fca5a5' }}>
                         <FaCubes /> Adicionar Peças (Estoque GuinaCar ou Avulsa)
                       </h4>
                       <div style={{ position: 'relative', marginBottom: 10 }}>
-                        <FaSearch style={{ position: 'absolute', left: 10, top: 11, color: 'var(--gray)', fontSize: '0.8rem' }} />
+                        <FaSearch style={{ position: 'absolute', left: 11, top: 13, color: 'var(--gray)', fontSize: '0.8rem', pointerEvents: 'none' }} />
                         <input
-                          style={{ width: '100%', paddingLeft: 30 }}
+                          style={{ width: '100%', paddingLeft: 32 }}
                           placeholder="Buscar peça no estoque por nome, SKU ou código de barras..."
                           value={pecaBusca}
                           onChange={(e) => setPecaBusca(e.target.value)}
@@ -1234,6 +1247,7 @@ export default function OficinaOrdens() {
                                   cursor: 'pointer',
                                   display: 'flex',
                                   justifyContent: 'space-between',
+                                  alignItems: 'center',
                                   gap: 8,
                                 }}
                               >
@@ -1256,7 +1270,7 @@ export default function OficinaOrdens() {
                         <span className="admin-subtext" style={{ display: 'block', marginBottom: 6 }}>
                           Ou lançar peça avulsa / comprada fora:
                         </span>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 0.7fr 0.7fr auto', gap: 6 }}>
+                        <div className="ofc-inline-add-3">
                           <input
                             placeholder="Nome da peça avulsa"
                             value={avulsaNome}
@@ -1280,7 +1294,7 @@ export default function OficinaOrdens() {
                             value={avulsaValor}
                             onChange={(e) => setAvulsaValor(e.target.value)}
                           />
-                          <button type="button" className="btn btn-outline btn-sm" onClick={addPecaAvulsa}>
+                          <button type="button" className="btn btn-outline btn-sm" style={{ height: 38 }} onClick={addPecaAvulsa} title="Adicionar peça avulsa">
                             <FaPlus />
                           </button>
                         </div>
@@ -1292,9 +1306,9 @@ export default function OficinaOrdens() {
                       <h4 style={{ margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: 6, color: '#fcd34d' }}>
                         <FaTools /> Adicionar Serviço / Mão de Obra
                       </h4>
-                      <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+                      <div style={{ display: 'flex', gap: 8, marginBottom: 10, alignItems: 'center' }}>
                         <select
-                          style={{ flex: 1 }}
+                          style={{ flex: 1, minWidth: 0 }}
                           value={servSelectId}
                           onChange={(e) => setServSelectId(e.target.value)}
                         >
@@ -1308,6 +1322,7 @@ export default function OficinaOrdens() {
                         <button
                           type="button"
                           className="btn btn-primary btn-sm"
+                          style={{ height: 38, whiteSpace: 'nowrap' }}
                           disabled={!servSelectId}
                           onClick={addServicoCatalogo}
                         >
@@ -1319,7 +1334,7 @@ export default function OficinaOrdens() {
                         <span className="admin-subtext" style={{ display: 'block', marginBottom: 6 }}>
                           Ou digitar serviço / mão de obra avulsa:
                         </span>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1.8fr 0.9fr auto', gap: 6 }}>
+                        <div className="ofc-inline-add-2">
                           <input
                             placeholder="Descrição do serviço realizado"
                             value={servAvulsoNome}
@@ -1334,7 +1349,7 @@ export default function OficinaOrdens() {
                             value={servAvulsoValor}
                             onChange={(e) => setServAvulsoValor(e.target.value)}
                           />
-                          <button type="button" className="btn btn-outline btn-sm" onClick={addServicoAvulso}>
+                          <button type="button" className="btn btn-outline btn-sm" style={{ height: 38 }} onClick={addServicoAvulso} title="Adicionar serviço avulso">
                             <FaPlus />
                           </button>
                         </div>
@@ -1590,12 +1605,9 @@ export default function OficinaOrdens() {
             )}
 
             {/* ==================== BARRA DE AÇÕES DO RODAPÉ DA OS ==================== */}
-            <div
-              className="admin-modal-footer"
-              style={{ flexWrap: 'wrap', justifyContent: 'space-between', gap: 10, marginTop: 18 }}
-            >
+            <div className="ofc-os-footer">
               {/* Ações de Comunicação / Impressão / Cancelamento */}
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <div className="ofc-os-footer-group">
                 {editingOs && (
                   <>
                     <button
@@ -1603,7 +1615,7 @@ export default function OficinaOrdens() {
                       className="btn btn-outline btn-sm"
                       onClick={() => printOrdemServicoA4(editingOs)}
                     >
-                      <FaPrint /> Imprimir OS / Orçamento (A4)
+                      <FaPrint /> Imprimir OS (A4)
                     </button>
                     <a
                       href={buildOsWhatsAppUrl(editingOs)}
@@ -1612,7 +1624,7 @@ export default function OficinaOrdens() {
                       className="btn btn-outline btn-sm"
                       style={{ color: '#4ade80', borderColor: 'rgba(34,197,94,0.45)' }}
                     >
-                      <FaWhatsapp /> Enviar WhatsApp
+                      <FaWhatsapp /> WhatsApp
                     </a>
                     {!isLocked && (
                       <button
@@ -1630,7 +1642,7 @@ export default function OficinaOrdens() {
               </div>
 
               {/* Ações Principais: Salvar / Enviar PDV / Finalizar e Receber */}
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <div className="ofc-os-footer-group">
                 {!isLocked && (
                   <button type="button" className="btn btn-primary" disabled={saving} onClick={handleSaveOs}>
                     <FaSave /> {saving ? 'Salvando...' : editingOs ? 'Salvar Alterações' : 'Criar Ordem de Serviço'}
@@ -1646,7 +1658,7 @@ export default function OficinaOrdens() {
                       disabled={saving}
                       onClick={handleEnviarPdv}
                     >
-                      <FaCashRegister /> Enviar ao Caixa PDV
+                      <FaCashRegister /> Enviar ao PDV
                     </button>
                     <button
                       type="button"
@@ -1658,7 +1670,7 @@ export default function OficinaOrdens() {
                         setPayModalOpen(true)
                       }}
                     >
-                      <FaCheckCircle /> Finalizar &amp; Receber na OS
+                      <FaCheckCircle /> Finalizar &amp; Receber
                     </button>
                   </>
                 )}

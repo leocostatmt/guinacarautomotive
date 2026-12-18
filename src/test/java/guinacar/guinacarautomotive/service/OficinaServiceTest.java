@@ -269,7 +269,7 @@ class OficinaServiceTest {
         verify(produtoRepository, never()).save(any());
 
         // 3. Relatório calcula comissão de 30% sobre R$ 200,00 de mão de obra = R$ 60,00
-        when(osRepository.buscarAdmin(any(), any(), any(), any(), any(), any())).thenReturn(List.of(os));
+        when(osRepository.findPeriodo(any(), any())).thenReturn(List.of(os));
         OficinaRelatorioDTO rel = oficinaService.obterRelatorio(LocalDate.now(), LocalDate.now(), null, null);
         assertEquals(new BigDecimal("380.00"), rel.faturamentoTotal());
         assertEquals(new BigDecimal("60.00"), rel.totalComissoes());

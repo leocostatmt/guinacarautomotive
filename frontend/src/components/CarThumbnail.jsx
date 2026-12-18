@@ -166,7 +166,9 @@ export default function CarThumbnail({
         />
       )}
 
-      {montadora && <span className="ofc-car-brand-pill mono">{montadora}</span>}
+      {montadora && montadora.trim() && (
+        <span className="ofc-car-brand-pill mono">{montadora}</span>
+      )}
 
       {showPlate && placa && (
         <div className="ofc-mercosul-plate mono" title={`Placa ${formatPlaca(placa)}`}>

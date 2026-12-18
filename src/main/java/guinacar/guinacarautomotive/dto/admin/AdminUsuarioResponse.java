@@ -1,5 +1,6 @@
 package guinacar.guinacarautomotive.dto.admin;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 public record AdminUsuarioResponse(
@@ -12,6 +13,8 @@ public record AdminUsuarioResponse(
         String cargo,
         String departamento,
         boolean ativo,
-        LocalDateTime criadoEm
+        LocalDateTime criadoEm,
+        boolean mecanico,
+        BigDecimal comissaoMecanicoPct
 ) {
 }

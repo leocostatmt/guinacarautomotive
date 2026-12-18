@@ -16,6 +16,14 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
 
     List<Usuario> findByAtivoTrue();
 
+    @Query("""
+            SELECT u FROM Usuario u
+            WHERE u.ativo = true
+              AND (u.mecanico = true OR u.role IN (guinacar.guinacarautomotive.model.Role.ADMIN, guinacar.guinacarautomotive.model.Role.FUNCIONARIO))
+            ORDER BY u.mecanico DESC, u.nome ASC
+            """)
+    List<Usuario> findEquipeOficinaAtiva();
+
     Optional<Usuario> findByEmail(String email);
 
     Optional<Usuario> findByEmailIgnoreCase(String email);

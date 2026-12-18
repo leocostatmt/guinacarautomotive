@@ -45,9 +45,11 @@ import {
   FaFileInvoice,
   FaEyeSlash,
   FaShoppingCart,
+  FaWrench,
 } from 'react-icons/fa'
 import { useAuth } from '../../context/AuthContext'
 import LiveClock from '../../components/LiveClock'
+import PdvOficinaModal from '../oficina/PdvOficinaModal'
 import { adminFetch } from '../../services/adminApi'
 import { API_BASE_URL } from '../../services/api'
 import { formatCurrency } from '../../utils/formatCurrency'
@@ -302,6 +304,8 @@ export default function PdvTerminal() {
 
   const [pickupsModalOpen, setPickupsModalOpen] = useState(false)
   const [pickupsList, setPickupsList] = useState([])
+  const [oficinaModalOpen, setOficinaModalOpen] = useState(false)
+  const [oficinaPendentesCount, setOficinaPendentesCount] = useState(0)
   const [pickupsSearch, setPickupsSearch] = useState('')
   const [loadingPickups, setLoadingPickups] = useState(false)
   const [pickupReceiver, setPickupReceiver] = useState({})
@@ -489,6 +493,19 @@ export default function PdvTerminal() {
       setLoadingPickups(false)
     }
   }, [])
+
+  const loadOficinaPendentesCount = useCallback(async () => {
+    try {
+      const res = await adminFetch('/api/admin/oficina/pdv-pendentes')
+      setOficinaPendentesCount(Array.isArray(res) ? res.length : 0)
+    } catch {
+      setOficinaPendentesCount(0)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadOficinaPendentesCount()
+  }, [loadOficinaPendentesCount])
 
   useEffect(() => {
     loadCaixaAtual()
@@ -1576,6 +1593,19 @@ export default function PdvTerminal() {
           </button>
           <button type="button" className="pdv-top-btn" onClick={() => setQuotesModalOpen(true)}>
             <FaFileAlt /> Orçamentos [F7]
+          </button>
+          <button
+            type="button"
+            className="pdv-top-btn"
+            style={
+              oficinaPendentesCount > 0
+                ? { borderColor: 'rgba(245, 158, 11, 0.7)', color: '#fde68a', background: 'rgba(245, 158, 11, 0.14)' }
+                : undefined
+            }
+            onClick={() => setOficinaModalOpen(true)}
+            title="Receber Ordens de Serviço da Oficina Mecânica no caixa do PDV"
+          >
+            <FaWrench style={{ color: '#f59e0b' }} /> OS Oficina ({oficinaPendentesCount})
           </button>
           {sessao && (
             <>
@@ -4829,6 +4859,18 @@ export default function PdvTerminal() {
           </div>
         </div>
       )}
+      <PdvOficinaModal
+        open={oficinaModalOpen}
+        onClose={() => {
+          setOficinaModalOpen(false)
+          loadOficinaPendentesCount()
+        }}
+        sessaoAberta={Boolean(sessao)}
+        onReceived={() => {
+          loadOficinaPendentesCount()
+          loadCaixaAtual(selectedTerminal)
+        }}
+      />
     </div>
   )
 }

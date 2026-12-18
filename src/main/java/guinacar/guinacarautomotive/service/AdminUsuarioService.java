@@ -22,6 +22,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 
 @Service
@@ -106,6 +108,9 @@ public class AdminUsuarioService {
         usuario.setCargo(trimOrNull(request.cargo()));
         usuario.setDepartamento(trimOrNull(request.departamento()));
         usuario.setAtivo(request.ativo() == null || request.ativo());
+        boolean ehMecanico = Boolean.TRUE.equals(request.mecanico());
+        usuario.setMecanico(ehMecanico);
+        usuario.setComissaoMecanicoPct(normalizarComissao(ehMecanico ? request.comissaoMecanicoPct() : BigDecimal.ZERO));
 
         return toResponse(usuarioRepository.save(usuario));
     }
@@ -143,6 +148,14 @@ public class AdminUsuarioService {
         usuario.setCargo(trimOrNull(request.cargo()));
         usuario.setDepartamento(trimOrNull(request.departamento()));
         usuario.setAtivo(novoAtivo);
+        if (request.mecanico() != null) {
+            usuario.setMecanico(request.mecanico());
+        }
+        if (request.comissaoMecanicoPct() != null) {
+            usuario.setComissaoMecanicoPct(normalizarComissao(usuario.isMecanico() ? request.comissaoMecanicoPct() : BigDecimal.ZERO));
+        } else if (!usuario.isMecanico()) {
+            usuario.setComissaoMecanicoPct(BigDecimal.ZERO);
+        }
 
         if (request.novaSenha() != null && !request.novaSenha().isBlank()) {
             passwordPolicyValidator.validar(request.novaSenha());
@@ -207,6 +220,16 @@ public class AdminUsuarioService {
         return value.trim();
     }
 
+    private BigDecimal normalizarComissao(BigDecimal pct) {
+        if (pct == null || pct.compareTo(BigDecimal.ZERO) < 0) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        if (pct.compareTo(new BigDecimal("100")) > 0) {
+            throw new RegraNegocioException("A comissão sobre mão de obra deve estar entre 0% e 100%.");
+        }
+        return pct.setScale(2, RoundingMode.HALF_UP);
+    }
+
     public AdminUsuarioResponse toResponse(Usuario u) {
         return new AdminUsuarioResponse(
                 u.getId(),
@@ -218,6 +241,8 @@ public class AdminUsuarioService {
                 u.getCargo(),
                 u.getDepartamento(),
                 u.isAtivo(),
-                u.getCriadoEm());
+                u.getCriadoEm(),
+                u.isMecanico(),
+                u.getComissaoMecanicoPct() != null ? u.getComissaoMecanicoPct() : BigDecimal.ZERO);
     }
 }

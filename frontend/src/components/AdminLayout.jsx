@@ -21,10 +21,15 @@ import {
   FaSearch,
   FaTimes,
   FaPlus,
+  FaWrench,
+  FaCar,
+  FaTools,
+  FaClipboardCheck,
 } from 'react-icons/fa'
 import { useAuth } from '../context/AuthContext'
 import LiveClock from './LiveClock'
 import '../pages/admin/AdminPages.css'
+import '../pages/oficina/OficinaPages.css'
 
 const MENU_SECTIONS = [
   {
@@ -435,6 +440,186 @@ const MENU_SECTIONS = [
   },
 ]
 
+const OFICINA_MENU_SECTIONS = [
+  {
+    id: 'oficina-operacao',
+    title: 'Centro Automotivo · Pátio',
+    items: [
+      {
+        id: 'oficina-dashboard',
+        to: '/admin/oficina',
+        label: 'Visão Geral & Pátio',
+        icon: FaChartLine,
+        roles: ['ADMIN', 'FUNCIONARIO'],
+        end: true,
+        keywords: 'dashboard patio box carros elevador resumo oficina',
+      },
+      {
+        id: 'oficina-ordens',
+        basePath: '/admin/oficina/ordens',
+        label: 'Ordens de Serviço',
+        icon: FaClipboardCheck,
+        roles: ['ADMIN', 'FUNCIONARIO'],
+        keywords: 'os orcamento manutencao servico pecas fotos whatsapp',
+        children: [
+          {
+            label: 'Todas as OS',
+            to: '/admin/oficina/ordens?status=TODOS',
+            match: { status: 'TODOS' },
+            isDefault: true,
+            keywords: 'lista todas ordens',
+          },
+          {
+            label: 'Orçamentos',
+            to: '/admin/oficina/ordens?status=ORCAMENTO',
+            match: { status: 'ORCAMENTO' },
+            keywords: 'cotacao aprovacao cliente',
+          },
+          {
+            label: 'Em Execução',
+            to: '/admin/oficina/ordens?status=EM_EXECUCAO',
+            match: { status: 'EM_EXECUCAO' },
+            keywords: 'box mecanico fazendo',
+          },
+          {
+            label: 'Prontas p/ Retirada',
+            to: '/admin/oficina/ordens?status=PRONTO_RETIRADA',
+            match: { status: 'PRONTO_RETIRADA' },
+            keywords: 'entrega pdv pagamento',
+          },
+          {
+            label: 'OS Concluídas',
+            to: '/admin/oficina/ordens?status=CONCLUIDA',
+            match: { status: 'CONCLUIDA' },
+            keywords: 'finalizadas historico pagas',
+          },
+          {
+            label: 'Nova OS / Orçamento',
+            to: '/admin/oficina/ordens?acao=NOVA',
+            match: { acao: 'NOVA' },
+            isAction: true,
+            keywords: 'abrir criar ordem servico',
+          },
+        ],
+      },
+      {
+        id: 'oficina-pdv',
+        to: '/pdv',
+        label: 'Caixa PDV (Receber OS)',
+        icon: FaCashRegister,
+        roles: ['ADMIN', 'FUNCIONARIO'],
+        highlight: true,
+        keywords: 'caixa receber pagamento balcao',
+      },
+    ],
+  },
+  {
+    id: 'oficina-cadastros',
+    title: 'Veículos, Serviços & Equipe',
+    items: [
+      {
+        id: 'oficina-veiculos',
+        basePath: '/admin/oficina/veiculos',
+        label: 'Garagem / Veículos',
+        icon: FaCar,
+        roles: ['ADMIN', 'FUNCIONARIO'],
+        keywords: 'carros placas mercosul clientes km historico',
+        children: [
+          {
+            label: 'Todos os Veículos',
+            to: '/admin/oficina/veiculos?view=TODOS',
+            match: { view: 'TODOS' },
+            isDefault: true,
+            keywords: 'lista garagem carros',
+          },
+          {
+            label: 'Cadastrar Veículo',
+            to: '/admin/oficina/veiculos?acao=NOVO',
+            match: { acao: 'NOVO' },
+            isAction: true,
+            keywords: 'novo carro placa',
+          },
+        ],
+      },
+      {
+        id: 'oficina-servicos',
+        basePath: '/admin/oficina/servicos',
+        label: 'Catálogo de Serviços',
+        icon: FaTools,
+        roles: ['ADMIN', 'FUNCIONARIO'],
+        keywords: 'mao de obra tabela precos revisao alinhamento freio',
+        children: [
+          {
+            label: 'Tabela de Serviços',
+            to: '/admin/oficina/servicos?view=TODOS',
+            match: { view: 'TODOS' },
+            isDefault: true,
+            keywords: 'servicos padrao',
+          },
+          {
+            label: 'Novo Serviço',
+            to: '/admin/oficina/servicos?acao=NOVO',
+            match: { acao: 'NOVO' },
+            isAction: true,
+            keywords: 'cadastrar mao de obra',
+          },
+        ],
+      },
+      {
+        id: 'oficina-mecanicos',
+        to: '/admin/funcionarios',
+        label: 'Mecânicos & Equipe',
+        icon: FaUserTie,
+        roles: ['ADMIN'],
+        keywords: 'mecanicos comissao funcionarios equipe',
+      },
+      {
+        id: 'oficina-clientes',
+        to: '/admin/clientes',
+        label: 'Clientes da Loja',
+        icon: FaUsers,
+        roles: ['ADMIN'],
+        keywords: 'proprietarios donos carros',
+      },
+    ],
+  },
+  {
+    id: 'oficina-gestao',
+    title: 'Gestão & Produtividade',
+    items: [
+      {
+        id: 'oficina-relatorios',
+        basePath: '/admin/oficina/relatorios',
+        label: 'Relatórios & Comissões',
+        icon: FaFileInvoiceDollar,
+        roles: ['ADMIN'],
+        keywords: 'faturamento pecas mao de obra comissao mecanico excel',
+        children: [
+          {
+            label: 'Faturamento & Peças x MO',
+            to: '/admin/oficina/relatorios?tab=RESUMO',
+            match: { tab: 'RESUMO' },
+            isDefault: true,
+            keywords: 'receita pecas servicos conversao',
+          },
+          {
+            label: 'Produtividade & Comissões',
+            to: '/admin/oficina/relatorios?tab=MECANICOS',
+            match: { tab: 'MECANICOS' },
+            keywords: 'ranking mecanicos comissao',
+          },
+          {
+            label: 'Listagem & Exportação',
+            to: '/admin/oficina/relatorios?tab=ORDENS',
+            match: { tab: 'ORDENS' },
+            keywords: 'excel csv planilha',
+          },
+        ],
+      },
+    ],
+  },
+]
+
 function normalizeText(str) {
   return String(str || '')
     .normalize('NFD')
@@ -467,10 +652,13 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
   const location = useLocation()
   const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search])
 
+  const isOficinaEnv = location.pathname.startsWith('/admin/oficina')
+  const activeSections = isOficinaEnv ? OFICINA_MENU_SECTIONS : MENU_SECTIONS
+
   const [menuQuery, setMenuQuery] = useState('')
   const [expandedGroups, setExpandedGroups] = useState(() => {
     const initial = {}
-    MENU_SECTIONS.forEach((sec) => {
+    ;[...MENU_SECTIONS, ...OFICINA_MENU_SECTIONS].forEach((sec) => {
       sec.items.forEach((it) => {
         if (it.children && it.basePath === location.pathname) {
           initial[it.id] = true
@@ -482,14 +670,23 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
 
   // Auto-expande o módulo correspondente à rota atual sempre que navegar
   useEffect(() => {
-    MENU_SECTIONS.forEach((sec) => {
+    activeSections.forEach((sec) => {
       sec.items.forEach((it) => {
         if (it.children && it.basePath === location.pathname) {
           setExpandedGroups((prev) => (prev[it.id] ? prev : { ...prev, [it.id]: true }))
         }
       })
     })
-  }, [location.pathname])
+  }, [location.pathname, activeSections])
+
+  const handleSwitchEnvironment = (targetEnv) => {
+    setMenuQuery('')
+    if (targetEnv === 'OFICINA') {
+      if (!isOficinaEnv) navigate('/admin/oficina')
+    } else {
+      if (isOficinaEnv) navigate(user?.role === 'ADMIN' ? '/admin' : '/admin/pedidos')
+    }
+  }
 
   const handleLogout = () => {
     logout()
@@ -505,7 +702,7 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
 
   const filteredSections = useMemo(() => {
     const role = user?.role
-    return MENU_SECTIONS.map((sec) => {
+    return activeSections.map((sec) => {
       const items = sec.items
         .filter((it) => it.roles.includes(role))
         .map((it) => {
@@ -531,11 +728,11 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
 
       return { ...sec, items }
     }).filter((sec) => sec.items.length > 0)
-  }, [user?.role, normalizedQuery])
+  }, [user?.role, normalizedQuery, activeSections])
 
   // Breadcrumb automático baseado na rota e subaba atual
   const breadcrumb = useMemo(() => {
-    for (const sec of MENU_SECTIONS) {
+    for (const sec of activeSections) {
       for (const it of sec.items) {
         if (it.to === location.pathname) {
           return { moduleLabel: it.label, moduleTo: it.to, subLabel: null }
@@ -551,12 +748,12 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
       }
     }
     return null
-  }, [location.pathname, searchParams])
+  }, [location.pathname, searchParams, activeSections])
 
   return (
     <div className="page admin-page">
       <div className="admin-shell">
-        <aside className="admin-sidebar panel">
+        <aside className={`admin-sidebar panel ${isOficinaEnv ? 'is-oficina-mode' : ''}`}>
           <div className="admin-brand-box">
             <div className="admin-brand-badge">
               <FaShieldAlt />
@@ -564,6 +761,30 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
             </div>
             <strong>{user?.nome || 'Gestor GuinaCar'}</strong>
             <small>{user?.email}</small>
+          </div>
+
+          {/* Switch de Ambiente: Autopeças ⇄ Centro Automotivo (Oficina) */}
+          <div className="admin-env-switch" role="tablist" aria-label="Alternar ambiente do sistema">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!isOficinaEnv}
+              className={`admin-env-btn is-autopecas ${!isOficinaEnv ? 'is-active' : ''}`}
+              onClick={() => handleSwitchEnvironment('AUTOPECAS')}
+              title="Acessar gestão de Autopeças, Loja Online e PDV"
+            >
+              <FaCubes /> Autopeças
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isOficinaEnv}
+              className={`admin-env-btn is-oficina ${isOficinaEnv ? 'is-active' : ''}`}
+              onClick={() => handleSwitchEnvironment('OFICINA')}
+              title="Acessar Centro Automotivo / Oficina Mecânica"
+            >
+              <FaWrench /> Oficina
+            </button>
           </div>
 
           {/* Busca rápida no menu ERP */}
@@ -677,7 +898,9 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
             <div>
               {breadcrumb && (
                 <nav className="admin-breadcrumb mono" aria-label="Localização atual">
-                  <Link to={user?.role === 'ADMIN' ? '/admin' : '/admin/pedidos'}>Central Admin</Link>
+                  <Link to={isOficinaEnv ? '/admin/oficina' : user?.role === 'ADMIN' ? '/admin' : '/admin/pedidos'}>
+                    {isOficinaEnv ? 'Centro Automotivo (Oficina)' : 'Central Admin'}
+                  </Link>
                   <span className="admin-breadcrumb-sep">›</span>
                   <Link to={breadcrumb.moduleTo}>{breadcrumb.moduleLabel}</Link>
                   {breadcrumb.subLabel && (

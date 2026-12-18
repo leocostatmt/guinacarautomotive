@@ -11,6 +11,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
@@ -56,6 +57,12 @@ public class Usuario {
 
     @Column(nullable = false)
     private boolean ativo = true;
+
+    @Column(name = "mecanico", nullable = false)
+    private boolean mecanico = false;
+
+    @Column(name = "comissao_mecanico_pct", precision = 5, scale = 2)
+    private BigDecimal comissaoMecanicoPct = BigDecimal.ZERO;
 
     @Column(name = "token_recuperacao_senha", length = 255)
     private String tokenRecuperacaoSenha;
@@ -162,6 +169,22 @@ public class Usuario {
 
     public void setAtivo(boolean ativo) {
         this.ativo = ativo;
+    }
+
+    public boolean isMecanico() {
+        return mecanico;
+    }
+
+    public void setMecanico(boolean mecanico) {
+        this.mecanico = mecanico;
+    }
+
+    public BigDecimal getComissaoMecanicoPct() {
+        return comissaoMecanicoPct;
+    }
+
+    public void setComissaoMecanicoPct(BigDecimal comissaoMecanicoPct) {
+        this.comissaoMecanicoPct = comissaoMecanicoPct;
     }
 
     public String getTokenRecuperacaoSenha() {

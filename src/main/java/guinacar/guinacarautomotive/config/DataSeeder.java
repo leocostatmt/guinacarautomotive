@@ -3,6 +3,7 @@ package guinacar.guinacarautomotive.config;
 import guinacar.guinacarautomotive.model.Categoria;
 import guinacar.guinacarautomotive.model.ModeloVeiculo;
 import guinacar.guinacarautomotive.model.Montadora;
+import guinacar.guinacarautomotive.model.OficinaServicoCatalogo;
 import guinacar.guinacarautomotive.model.OpcaoVeiculo;
 import guinacar.guinacarautomotive.model.Produto;
 import guinacar.guinacarautomotive.model.ProdutoSpec;
@@ -11,6 +12,7 @@ import guinacar.guinacarautomotive.model.Usuario;
 import guinacar.guinacarautomotive.repository.CategoriaRepository;
 import guinacar.guinacarautomotive.repository.ModeloVeiculoRepository;
 import guinacar.guinacarautomotive.repository.MontadoraRepository;
+import guinacar.guinacarautomotive.repository.OficinaServicoCatalogoRepository;
 import guinacar.guinacarautomotive.repository.OpcaoVeiculoRepository;
 import guinacar.guinacarautomotive.repository.ProdutoRepository;
 import guinacar.guinacarautomotive.repository.UsuarioRepository;
@@ -39,6 +41,7 @@ public class DataSeeder implements CommandLineRunner {
     private final MontadoraRepository montadoraRepository;
     private final ModeloVeiculoRepository modeloVeiculoRepository;
     private final OpcaoVeiculoRepository opcaoVeiculoRepository;
+    private final OficinaServicoCatalogoRepository oficinaServicoRepository;
     private final UsuarioRepository usuarioRepository;
     private final ProdutoRepository produtoRepository;
     private final PasswordEncoder passwordEncoder;
@@ -50,6 +53,7 @@ public class DataSeeder implements CommandLineRunner {
                       MontadoraRepository montadoraRepository,
                       ModeloVeiculoRepository modeloVeiculoRepository,
                       OpcaoVeiculoRepository opcaoVeiculoRepository,
+                      OficinaServicoCatalogoRepository oficinaServicoRepository,
                       UsuarioRepository usuarioRepository,
                       ProdutoRepository produtoRepository,
                       PasswordEncoder passwordEncoder,
@@ -60,6 +64,7 @@ public class DataSeeder implements CommandLineRunner {
         this.montadoraRepository = montadoraRepository;
         this.modeloVeiculoRepository = modeloVeiculoRepository;
         this.opcaoVeiculoRepository = opcaoVeiculoRepository;
+        this.oficinaServicoRepository = oficinaServicoRepository;
         this.usuarioRepository = usuarioRepository;
         this.produtoRepository = produtoRepository;
         this.passwordEncoder = passwordEncoder;
@@ -80,6 +85,7 @@ public class DataSeeder implements CommandLineRunner {
         seedAdminPadrao();
         seedConsumidorFinalPdv();
         seedProdutosIniciais();
+        seedServicosOficina();
     }
 
     /**
@@ -168,6 +174,11 @@ public class DataSeeder implements CommandLineRunner {
                         END IF;
                     END $$;
                     """);
+            stmt.execute("ALTER TABLE IF EXISTS usuarios ADD COLUMN IF NOT EXISTS mecanico boolean NOT NULL DEFAULT false");
+            stmt.execute("ALTER TABLE IF EXISTS usuarios ADD COLUMN IF NOT EXISTS comissao_mecanico_pct numeric(5,2) DEFAULT 0");
+            stmt.execute("UPDATE usuarios SET mecanico = false WHERE mecanico IS NULL");
+            stmt.execute("UPDATE usuarios SET comissao_mecanico_pct = 0 WHERE comissao_mecanico_pct IS NULL");
+
             stmt.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_pdv_dia_data_terminal ON pdv_dias_operacionais (data_operacional, terminal_codigo)");
 
             log.info("Constraints de enum e colunas incrementais de schema sincronizadas com sucesso.");
@@ -256,6 +267,36 @@ public class DataSeeder implements CommandLineRunner {
                 List.of(new ProdutoSpec("Aplicação", "Motores 1.0 / 1.4 / 1.6"), new ProdutoSpec("Troca", "60.000 km")));
 
         log.info("Seed de produtos iniciais executado com sucesso.");
+    }
+
+    private void seedServicosOficina() {
+        List<OficinaServicoCatalogo> padrao = List.of(
+                new OficinaServicoCatalogo("Troca de Óleo e Filtro do Motor", "REVISAO", "Substituição de óleo lubrificante, filtro de óleo e inspeção de vazamentos.", new BigDecimal("80.00"), 40, 90),
+                new OficinaServicoCatalogo("Revisão Preventiva Completa", "REVISAO", "Check-up completo de 30 itens: freios, suspensão, fluidos, filtros, correias e scanner.", new BigDecimal("220.00"), 120, 90),
+                new OficinaServicoCatalogo("Troca de Pastilhas de Freio (Par)", "FREIOS", "Substituição de pastilhas dianteiras ou traseiras, limpeza de pinças e teste de frenagem.", new BigDecimal("120.00"), 60, 90),
+                new OficinaServicoCatalogo("Troca de Discos e Pastilhas de Freio", "FREIOS", "Substituição do conjunto de discos e pastilhas com limpeza e lubrificação de guias.", new BigDecimal("190.00"), 90, 90),
+                new OficinaServicoCatalogo("Sangria e Troca de Fluido de Freio", "FREIOS", "Substituição completa do fluido DOT4 e sangria nas 4 rodas.", new BigDecimal("110.00"), 45, 90),
+                new OficinaServicoCatalogo("Troca de Amortecedores (Par)", "SUSPENSAO", "Substituição de amortecedores, batentes, coifas e coxins.", new BigDecimal("240.00"), 120, 90),
+                new OficinaServicoCatalogo("Revisão de Suspensão (Pivôs, Terminais e Buchas)", "SUSPENSAO", "Mão de obra para troca de componentes de suspensão com inspeção geral.", new BigDecimal("260.00"), 150, 90),
+                new OficinaServicoCatalogo("Alinhamento 3D + Balanceamento (4 Rodas)", "ALINHAMENTO", "Alinhamento computadorizado da direção e balanceamento das 4 rodas.", new BigDecimal("140.00"), 60, 30),
+                new OficinaServicoCatalogo("Troca de Kit Correia Dentada + Tensor", "MOTOR", "Substituição da correia sincronizadora, tensor e conferência de ponto do motor.", new BigDecimal("350.00"), 180, 90),
+                new OficinaServicoCatalogo("Limpeza de Bicos Injetores e Corpo TBI", "MOTOR", "Limpeza ultrassônica dos bicos injetores, descarbonização TBI e calibração.", new BigDecimal("180.00"), 90, 90),
+                new OficinaServicoCatalogo("Troca de Velas e Cabos de Ignição", "ELETRICA", "Substituição de velas, cabos/bobinas e teste de centelha.", new BigDecimal("95.00"), 45, 90),
+                new OficinaServicoCatalogo("Diagnóstico Eletrônico via Scanner OBD2", "DIAGNOSTICO", "Leitura de códigos de falha, parâmetros em tempo real e reset de luz de injeção.", new BigDecimal("100.00"), 40, 30),
+                new OficinaServicoCatalogo("Troca de Kit de Embreagem", "TRANSMISSAO", "Remoção de câmbio, troca de platô, disco, rolamento/atuador e teste de rodagem.", new BigDecimal("520.00"), 300, 90),
+                new OficinaServicoCatalogo("Higienização e Troca de Filtro de Cabine", "AR_CONDICIONADO", "Oxi-sanitização do sistema de ar-condicionado e troca do filtro antipólen.", new BigDecimal("90.00"), 40, 30),
+                new OficinaServicoCatalogo("Recarga de Gás do Ar-Condicionado", "AR_CONDICIONADO", "Vácuo, teste de estanqueidade e recarga de gás refrigerante R134a.", new BigDecimal("210.00"), 75, 90)
+        );
+        int inseridos = 0;
+        for (OficinaServicoCatalogo s : padrao) {
+            if (!oficinaServicoRepository.existsByNomeIgnoreCase(s.getNome())) {
+                oficinaServicoRepository.save(s);
+                inseridos++;
+            }
+        }
+        if (inseridos > 0) {
+            log.info("Catálogo inicial de serviços da Oficina Mecânica populado: +{} serviço(s).", inseridos);
+        }
     }
 
     private void criarProdutoSeed(String slug, String nome, String fabricante, String descricao,

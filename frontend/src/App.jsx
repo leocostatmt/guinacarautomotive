@@ -42,6 +42,11 @@ import AdminUsers from './pages/admin/AdminUsers'
 import AdminReports from './pages/admin/AdminReports'
 import AdminPdvAudit from './pages/admin/AdminPdvAudit'
 import AdminNotasFiscais from './pages/admin/AdminNotasFiscais'
+import OficinaDashboard from './pages/oficina/OficinaDashboard'
+import OficinaOrdens from './pages/oficina/OficinaOrdens'
+import OficinaVeiculos from './pages/oficina/OficinaVeiculos'
+import OficinaServicos from './pages/oficina/OficinaServicos'
+import OficinaRelatorios from './pages/oficina/OficinaRelatorios'
 import PdvTerminal from './pages/pdv/PdvTerminal'
 import NotFound from './pages/NotFound'
 
@@ -212,6 +217,48 @@ export default function App() {
                 element={
                   <AdminRoute allowedRoles={['ADMIN', 'FUNCIONARIO']}>
                     <AdminNotasFiscais />
+                  </AdminRoute>
+                }
+              />
+
+              {/* Centro Automotivo / Oficina Mecânica */}
+              <Route
+                path="/admin/oficina"
+                element={
+                  <AdminRoute allowedRoles={['ADMIN', 'FUNCIONARIO']}>
+                    <OficinaDashboard />
+                  </AdminRoute>
+                }
+              />
+              <Route
+                path="/admin/oficina/ordens"
+                element={
+                  <AdminRoute allowedRoles={['ADMIN', 'FUNCIONARIO']}>
+                    <OficinaOrdens />
+                  </AdminRoute>
+                }
+              />
+              <Route
+                path="/admin/oficina/veiculos"
+                element={
+                  <AdminRoute allowedRoles={['ADMIN', 'FUNCIONARIO']}>
+                    <OficinaVeiculos />
+                  </AdminRoute>
+                }
+              />
+              <Route
+                path="/admin/oficina/servicos"
+                element={
+                  <AdminRoute allowedRoles={['ADMIN', 'FUNCIONARIO']}>
+                    <OficinaServicos />
+                  </AdminRoute>
+                }
+              />
+              <Route
+                path="/admin/oficina/relatorios"
+                element={
+                  <AdminRoute allowedRoles={['ADMIN']}>
+                    <OficinaRelatorios />
                   </AdminRoute>
                 }
               />

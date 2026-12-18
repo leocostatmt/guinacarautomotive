@@ -1,0 +1,408 @@
+/* =========================================
+   MÓDULO CENTRO AUTOMOTIVO (OFICINA MECÂNICA)
+   Mesma identidade GuinaCar Dark + Âmbar/Vermelho
+   ========================================= */
+
+/* ---- Switch de Ambiente no Menu Lateral ---- */
+.admin-env-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  padding: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.admin-env-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--gray);
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.admin-env-btn:hover {
+  color: var(--white);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.admin-env-btn.is-active.is-autopecas {
+  background: rgba(224, 18, 42, 0.18);
+  border-color: rgba(224, 18, 42, 0.55);
+  color: #fff;
+  box-shadow: 0 2px 10px rgba(224, 18, 42, 0.22);
+}
+
+.admin-env-btn.is-active.is-oficina {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.55);
+  color: #fef3c7;
+  box-shadow: 0 2px 10px rgba(245, 158, 11, 0.2);
+}
+
+.admin-env-btn.is-active.is-oficina svg {
+  color: #f59e0b;
+}
+
+.admin-env-btn.is-active.is-autopecas svg {
+  color: var(--red);
+}
+
+.admin-sidebar.is-oficina-mode .admin-nav-sublink.is-active {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.admin-sidebar.is-oficina-mode .admin-nav-sublink.is-active .admin-nav-subdot {
+  background: #f59e0b;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.65);
+}
+
+/* ---- Miniatura Visual de Carro + Placa Mercosul ---- */
+.ofc-car-thumb {
+  position: relative;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 20%, rgba(255, 255, 255, 0.07), rgba(11, 11, 12, 0.95) 75%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ofc-car-thumb.is-sm {
+  width: 112px;
+  height: 68px;
+  padding: 6px 8px 14px;
+}
+
+.ofc-car-thumb.is-md {
+  width: 100%;
+  height: 116px;
+  padding: 12px 14px 20px;
+}
+
+.ofc-car-thumb.is-lg {
+  width: 100%;
+  height: 158px;
+  padding: 16px 20px 26px;
+}
+
+.ofc-car-svg {
+  width: 100%;
+  height: 100%;
+  max-width: 220px;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.5));
+}
+
+.ofc-car-real-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ofc-car-brand-pill {
+  position: absolute;
+  top: 7px;
+  left: 8px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(11, 11, 12, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #e4e4e7;
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  backdrop-filter: blur(4px);
+}
+
+.ofc-car-thumb.is-sm .ofc-car-brand-pill {
+  display: none;
+}
+
+.ofc-mercosul-plate {
+  position: absolute;
+  bottom: 6px;
+  right: 8px;
+  background: #f8fafc;
+  color: #09090b;
+  border: 1.5px solid #1e293b;
+  border-radius: 4px;
+  overflow: hidden;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 72px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.ofc-car-thumb.is-sm .ofc-mercosul-plate {
+  min-width: 58px;
+  bottom: 4px;
+  right: 5px;
+}
+
+.ofc-mercosul-top {
+  width: 100%;
+  background: #1d4ed8;
+  color: #fff;
+  font-size: 0.44rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-align: center;
+  line-height: 1.3;
+  padding: 1px 4px;
+}
+
+.ofc-mercosul-code {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 1px 5px;
+  line-height: 1.25;
+}
+
+.ofc-car-thumb.is-sm .ofc-mercosul-code {
+  font-size: 0.58rem;
+}
+
+/* ---- Grade Visual do Pátio & Veículos ---- */
+.ofc-patio-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.ofc-patio-card {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid var(--line);
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+
+.ofc-patio-card:hover {
+  border-color: rgba(245, 158, 11, 0.45);
+  transform: translateY(-2px);
+}
+
+.ofc-patio-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.ofc-patio-os-num {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #fbbf24;
+}
+
+.ofc-patio-title {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--white);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ofc-patio-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8rem;
+  color: var(--gray);
+}
+
+.ofc-patio-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  margin-top: auto;
+}
+
+/* ---- Swatches de Cores do Carro ---- */
+.ofc-color-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.ofc-color-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--gray);
+  font-size: 0.76rem;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.ofc-color-chip:hover {
+  color: var(--white);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.ofc-color-chip.is-selected {
+  color: #fff;
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.ofc-color-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  flex-shrink: 0;
+}
+
+/* ---- Modal OS Full-Width Limpo e Espaçado ---- */
+.ofc-os-modal {
+  width: min(1180px, 96vw) !important;
+  max-width: 1180px !important;
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+.ofc-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ofc-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--gray);
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ofc-tab-btn.is-active {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: #f59e0b;
+  color: #fff;
+}
+
+.ofc-summary-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  padding: 14px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--line);
+  margin-top: 14px;
+}
+
+.ofc-summary-cell span {
+  display: block;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  color: var(--gray);
+  letter-spacing: 0.06em;
+}
+
+.ofc-summary-cell strong {
+  font-size: 1.15rem;
+  color: var(--white);
+}
+
+/* ---- Galeria de Fotos da OS ---- */
+.ofc-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.ofc-photo-card {
+  position: relative;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.ofc-photo-card img {
+  width: 100%;
+  height: 140px;
+  object-fit: cover;
+  display: block;
+  cursor: pointer;
+}
+
+.ofc-photo-meta {
+  padding: 8px 10px;
+  font-size: 0.75rem;
+  color: var(--gray);
+}
+
+/* ---- Barra Proporcional Peças vs Mão de Obra ---- */
+.ofc-split-bar {
+  height: 14px;
+  border-radius: 999px;
+  overflow: hidden;
+  display: flex;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.ofc-split-pecas {
+  background: linear-gradient(90deg, #e0122a, #f87171);
+  transition: width 0.3s ease;
+}
+
+.ofc-split-servicos {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+  transition: width 0.3s ease;
+}
+
+@media (max-width: 900px) {
+  .ofc-summary-bar {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .ofc-patio-grid {
+    grid-template-columns: 1fr;
+  }
+}

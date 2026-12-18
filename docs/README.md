@@ -24,6 +24,7 @@ Bem-vindo à documentação completa do ecossistema **GuinaCar Automotive** (**E
 - **[07 — Arquitetura Omnichannel: E-commerce, PDV de Balcão e App Mobile](./07-ARQUITETURA-OMNICHANNEL-MOBILE-E-PDV.md)** — Estado implementado do PDV Web + Desktop `.exe` (`pdv-desktop/`) e arquitetura do futuro App Mobile.
 - **[08 — Módulo Fiscal Antifalhas & Monitoramento SEFAZ](./08-MODULO-FISCAL-E-MONITORAMENTO-SEFAZ.md)** — Motor `FiscalValidationService`, persistência de XML no PostgreSQL, monitoramento ao vivo, diagnóstico de rejeições e suíte de testes automatizados.
 - **[09 — Segurança Cibernética, Auditoria & Blindagem do Sistema](./09-SEGURANCA-E-BLINDAGEM-CIBERNETICA.md)** — Relatório completo das vulnerabilidades corrigidas (JWT, RBAC/IDOR, Magic Bytes, Formula Injection, XXE, HMAC, Headers CSP/HSTS, Electron Sandbox), proteção LGPD e checklist de produção.
+- **[10 — Módulo Centro Automotivo (Oficina Mecânica)](./10-MODULO-OFICINA-CENTRO-AUTOMOTIVO.md)** — Switch `AUTOPEÇAS ⇄ OFICINA`, miniaturas coloridas de carros com placa Mercosul, Ordens de Serviço & Orçamentos com baixa/estorno automático de estoque, fotos no R2, pagamento dual (OS ou PDV) e relatórios de produtividade/comissões dos mecânicos.
 
 ---
 

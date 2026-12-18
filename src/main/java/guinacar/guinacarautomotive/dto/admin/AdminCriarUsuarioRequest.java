@@ -4,6 +4,8 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+import java.math.BigDecimal;
+
 public record AdminCriarUsuarioRequest(
         @NotBlank(message = "Informe o nome completo")
         @Size(min = 3, max = 150)
@@ -27,6 +29,8 @@ public record AdminCriarUsuarioRequest(
 
         String cargo,
         String departamento,
-        Boolean ativo
+        Boolean ativo,
+        Boolean mecanico,
+        BigDecimal comissaoMecanicoPct
 ) {
 }

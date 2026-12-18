@@ -43,6 +43,22 @@ public class AdminUploadController {
             @RequestParam("files") MultipartFile[] files,
             HttpServletRequest request
     ) {
+        return processarUploadImagens(files, "produtos", request);
+    }
+
+    @PostMapping("/oficina")
+    public ResponseEntity<Map<String, Object>> uploadFotosOficina(
+            @RequestParam("files") MultipartFile[] files,
+            HttpServletRequest request
+    ) {
+        return processarUploadImagens(files, "oficina", request);
+    }
+
+    private ResponseEntity<Map<String, Object>> processarUploadImagens(
+            MultipartFile[] files,
+            String pasta,
+            HttpServletRequest request
+    ) {
         if (files == null || files.length == 0) {
             throw new RegraNegocioException("Selecione ao menos uma imagem para enviar");
         }
@@ -64,8 +80,8 @@ public class AdminUploadController {
 
             // Validação de assinatura binária real (magic bytes): bloqueia HTML/SVG/JS disfarçados de imagem
             DetectedImage detected = validarAssinaturaBinaria(file);
-            String url = cloudStorageService.salvarImagemProduto(
-                    file, detected.extension(), detected.contentType(), request);
+            String url = cloudStorageService.salvarImagem(
+                    file, pasta, detected.extension(), detected.contentType(), request);
             urls.add(url);
         }
 

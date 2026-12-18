@@ -1,0 +1,279 @@
+package guinacar.guinacarautomotive.service;
+
+import guinacar.guinacarautomotive.dto.oficina.OficinaDTOs.*;
+import guinacar.guinacarautomotive.exception.RegraNegocioException;
+import guinacar.guinacarautomotive.model.*;
+import guinacar.guinacarautomotive.repository.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class OficinaServiceTest {
+
+    @Mock private OficinaVeiculoRepository veiculoRepository;
+    @Mock private OficinaServicoCatalogoRepository servicoRepository;
+    @Mock private OrdemServicoRepository osRepository;
+    @Mock private UsuarioRepository usuarioRepository;
+    @Mock private ProdutoRepository produtoRepository;
+    @Mock private CaixaSessaoRepository caixaSessaoRepository;
+    @Mock private PedidoRepository pedidoRepository;
+    @Mock private PdvAuditLogRepository pdvAuditLogRepository;
+
+    private OficinaService oficinaService;
+
+    private Usuario cliente;
+    private Usuario mecanico;
+    private Usuario operador;
+    private OficinaVeiculo veiculo;
+    private Produto pastilha;
+
+    @BeforeEach
+    void setup() {
+        oficinaService = new OficinaService(
+                veiculoRepository, servicoRepository, osRepository,
+                usuarioRepository, produtoRepository,
+                caixaSessaoRepository, pedidoRepository, pdvAuditLogRepository
+        );
+
+        cliente = new Usuario();
+        cliente.setId(10L);
+        cliente.setNome("Carlos Motorista");
+        cliente.setEmail("carlos@teste.com");
+        cliente.setTelefone("11999998888");
+        cliente.setRole(Role.USER);
+
+        mecanico = new Usuario();
+        mecanico.setId(20L);
+        mecanico.setNome("João Mecânico");
+        mecanico.setCargo("Mecânico Chefe");
+        mecanico.setRole(Role.FUNCIONARIO);
+        mecanico.setMecanico(true);
+        mecanico.setComissaoMecanicoPct(new BigDecimal("30.00"));
+
+        operador = new Usuario();
+        operador.setId(1L);
+        operador.setNome("Admin GuinaCar");
+        operador.setRole(Role.ADMIN);
+
+        veiculo = new OficinaVeiculo();
+        veiculo.setId(100L);
+        veiculo.setCliente(cliente);
+        veiculo.setPlaca("ABC1D23");
+        veiculo.setMontadora("Chevrolet");
+        veiculo.setModelo("Onix");
+        veiculo.setCarroceria(CarroceriaVeiculo.HATCH);
+        veiculo.setCor("PRATA");
+        veiculo.setAnoModelo(2022);
+        veiculo.setKmAtual(45000);
+
+        pastilha = new Produto();
+        pastilha.setId(500L);
+        pastilha.setSlug("pastilha-freio-onix");
+        pastilha.setSku("PF-ONIX-01");
+        pastilha.setName("Pastilha de Freio Dianteira Bosch");
+        pastilha.setPrice(new BigDecimal("180.00"));
+        pastilha.setStock(5);
+    }
+
+    @Test
+    @DisplayName("Carroceria: infere corretamente Hatch, Sedan, SUV, Picape, Van e Esportivo pelo modelo")
+    void deveInferirCarroceriaPorModelo() {
+        assertEquals(CarroceriaVeiculo.HATCH, OficinaService.inferirCarroceriaPorModelo("Onix"));
+        assertEquals(CarroceriaVeiculo.SEDAN, OficinaService.inferirCarroceriaPorModelo("Corolla"));
+        assertEquals(CarroceriaVeiculo.SUV, OficinaService.inferirCarroceriaPorModelo("Compass"));
+        assertEquals(CarroceriaVeiculo.PICAPE, OficinaService.inferirCarroceriaPorModelo("Hilux"));
+        assertEquals(CarroceriaVeiculo.VAN, OficinaService.inferirCarroceriaPorModelo("Fiorino"));
+        assertEquals(CarroceriaVeiculo.ESPORTIVO, OficinaService.inferirCarroceriaPorModelo("Camaro"));
+    }
+
+    @Test
+    @DisplayName("OS: orçamento calcula totais sem baixar estoque; aprovação baixa estoque e cancelamento estorna")
+    void fluxoCompletoReservaEEstornoDeEstoque() {
+        when(veiculoRepository.findById(100L)).thenReturn(Optional.of(veiculo));
+        when(usuarioRepository.findById(10L)).thenReturn(Optional.of(cliente));
+        when(usuarioRepository.findById(20L)).thenReturn(Optional.of(mecanico));
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(operador));
+        when(produtoRepository.findById(500L)).thenReturn(Optional.of(pastilha));
+        when(osRepository.findMaxId()).thenReturn(0L);
+        when(osRepository.save(any(OrdemServico.class))).thenAnswer(inv -> {
+            OrdemServico o = inv.getArgument(0);
+            if (o.getId() == null) o.setId(1L);
+            return o;
+        });
+
+        // 1. Cria em modo ORCAMENTO (2 pastilhas x 180 = 360 + 1 serviço 140 - desconto 20 = 480)
+        OrdemServicoRequest req = new OrdemServicoRequest(
+                100L, 10L, 20L, "ORCAMENTO", 46000, "1/2",
+                "Chiado ao frear", null, null, null, 90, new BigDecimal("20.00"),
+                List.of(
+                        new OsItemRequest(null, "PECA_ESTOQUE", 500L, null, null, null, new BigDecimal("2"), null, null, null, null),
+                        new OsItemRequest(null, "SERVICO", null, null, null, "Troca de Pastilhas", BigDecimal.ONE, new BigDecimal("140.00"), null, 20L, null)
+                )
+        );
+
+        OrdemServicoDetalheDTO criada = oficinaService.criarOrdem(req, 1L);
+        assertEquals(new BigDecimal("360.00"), criada.subtotalPecas());
+        assertEquals(new BigDecimal("140.00"), criada.subtotalServicos());
+        assertEquals(new BigDecimal("480.00"), criada.total());
+        assertFalse(criada.estoqueBaixado(), "Orçamento ainda não deve baixar estoque");
+        assertEquals(5, pastilha.getStock(), "Estoque deve permanecer 5 enquanto for orçamento");
+
+        // Prepara entidade salva para as transições de status
+        OrdemServico osEntity = new OrdemServico();
+        osEntity.setId(1L);
+        osEntity.setNumeroOs(criada.numeroOs());
+        osEntity.setVeiculo(veiculo);
+        osEntity.setCliente(cliente);
+        osEntity.setMecanico(mecanico);
+        osEntity.setStatus(StatusOrdemServico.ORCAMENTO);
+        osEntity.setSubtotalPecas(new BigDecimal("360.00"));
+        osEntity.setSubtotalServicos(new BigDecimal("140.00"));
+        osEntity.setDesconto(new BigDecimal("20.00"));
+        osEntity.setTotal(new BigDecimal("480.00"));
+
+        OrdemServicoItem itemPeca = new OrdemServicoItem();
+        itemPeca.setTipo(TipoItemOrdemServico.PECA_ESTOQUE);
+        itemPeca.setProdutoId(500L);
+        itemPeca.setDescricao(pastilha.getName());
+        itemPeca.setQuantidade(new BigDecimal("2"));
+        itemPeca.setValorUnitario(new BigDecimal("180.00"));
+        itemPeca.setValorTotal(new BigDecimal("360.00"));
+        itemPeca.setEstoqueBaixadoQtd(0);
+        osEntity.adicionarItem(itemPeca);
+
+        when(osRepository.findDetailedById(1L)).thenReturn(Optional.of(osEntity));
+
+        // 2. Aprova e inicia execução -> baixa 2 unidades do estoque (5 -> 3)
+        OrdemServicoDetalheDTO emExec = oficinaService.alterarStatus(1L, new AlterarStatusOsRequest("EM_EXECUCAO", null), 1L);
+        assertTrue(emExec.estoqueBaixado(), "Ao iniciar execução, estoque deve ser reservado/baixado");
+        assertEquals(3, pastilha.getStock(), "Estoque deveria cair de 5 para 3");
+        assertEquals(2, itemPeca.getEstoqueBaixadoQtd());
+
+        // 3. Cancela OS -> estorna 2 unidades de volta ao estoque (3 -> 5)
+        OrdemServicoDetalheDTO cancelada = oficinaService.alterarStatus(1L, new AlterarStatusOsRequest("CANCELADA", "Cliente desistiu"), 1L);
+        assertEquals("CANCELADA", cancelada.status());
+        assertFalse(cancelada.estoqueBaixado());
+        assertEquals(5, pastilha.getStock(), "Cancelamento deve estornar as 2 unidades ao estoque");
+        assertEquals(0, itemPeca.getEstoqueBaixadoQtd());
+    }
+
+    @Test
+    @DisplayName("OS: bloqueia aprovação se não houver estoque suficiente da peça")
+    void deveBloquearAprovacaoSemEstoqueSuficiente() {
+        pastilha.setStock(1);
+        OrdemServico os = new OrdemServico();
+        os.setId(2L);
+        os.setNumeroOs("OS-2026-0002");
+        os.setVeiculo(veiculo);
+        os.setCliente(cliente);
+        os.setStatus(StatusOrdemServico.ORCAMENTO);
+
+        OrdemServicoItem item = new OrdemServicoItem();
+        item.setTipo(TipoItemOrdemServico.PECA_ESTOQUE);
+        item.setProdutoId(500L);
+        item.setDescricao(pastilha.getName());
+        item.setQuantidade(new BigDecimal("3"));
+        item.setEstoqueBaixadoQtd(0);
+        os.adicionarItem(item);
+
+        when(osRepository.findDetailedById(2L)).thenReturn(Optional.of(os));
+        when(produtoRepository.findById(500L)).thenReturn(Optional.of(pastilha));
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(operador));
+
+        RegraNegocioException ex = assertThrows(RegraNegocioException.class,
+                () -> oficinaService.alterarStatus(2L, new AlterarStatusOsRequest("APROVADA", null), 1L));
+        assertTrue(ex.getMessage().contains("Estoque insuficiente"));
+        assertEquals(1, pastilha.getStock());
+    }
+
+    @Test
+    @DisplayName("Pagamento Dual + Comissão: envia OS ao PDV e recebe no caixa aberto sem baixar estoque duas vezes")
+    void deveEnviarEReceberOsNoPdvSemDuplaBaixaECalcularComissao() {
+        OrdemServico os = new OrdemServico();
+        os.setId(3L);
+        os.setNumeroOs("OS-2026-0003");
+        os.setVeiculo(veiculo);
+        os.setCliente(cliente);
+        os.setMecanico(mecanico);
+        os.setStatus(StatusOrdemServico.EM_EXECUCAO);
+        os.setSubtotalPecas(new BigDecimal("180.00"));
+        os.setSubtotalServicos(new BigDecimal("200.00"));
+        os.setDesconto(BigDecimal.ZERO);
+        os.setTotal(new BigDecimal("380.00"));
+        os.setEstoqueBaixado(true);
+
+        OrdemServicoItem pecaItem = new OrdemServicoItem();
+        pecaItem.setId(11L);
+        pecaItem.setTipo(TipoItemOrdemServico.PECA_ESTOQUE);
+        pecaItem.setProdutoId(500L);
+        pecaItem.setDescricao(pastilha.getName());
+        pecaItem.setQuantidade(BigDecimal.ONE);
+        pecaItem.setValorUnitario(new BigDecimal("180.00"));
+        pecaItem.setValorTotal(new BigDecimal("180.00"));
+        pecaItem.setEstoqueBaixadoQtd(1); // já baixada ao entrar em execução!
+        os.adicionarItem(pecaItem);
+
+        OrdemServicoItem servItem = new OrdemServicoItem();
+        servItem.setId(12L);
+        servItem.setTipo(TipoItemOrdemServico.SERVICO);
+        servItem.setDescricao("Revisão Completa de Freios");
+        servItem.setQuantidade(BigDecimal.ONE);
+        servItem.setValorUnitario(new BigDecimal("200.00"));
+        servItem.setValorTotal(new BigDecimal("200.00"));
+        servItem.setMecanicoExecutor(mecanico);
+        os.adicionarItem(servItem);
+
+        CaixaSessao caixaAberto = new CaixaSessao();
+        caixaAberto.setId(9L);
+        caixaAberto.setTerminalCodigo("PDV-01");
+        caixaAberto.setOperador(operador);
+        caixaAberto.setStatus(StatusCaixa.ABERTO);
+
+        when(osRepository.findDetailedById(3L)).thenReturn(Optional.of(os));
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(operador));
+        when(caixaSessaoRepository.findFirstByOperadorIdAndStatusOrderByAbertoEmDesc(1L, StatusCaixa.ABERTO))
+                .thenReturn(Optional.of(caixaAberto));
+        when(pedidoRepository.save(any(Pedido.class))).thenAnswer(inv -> {
+            Pedido p = inv.getArgument(0);
+            p.setId(77L);
+            return p;
+        });
+        when(osRepository.save(any(OrdemServico.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        // 1. Envia ao PDV
+        OrdemServicoDetalheDTO enviada = oficinaService.enviarParaPdv(3L, 1L);
+        assertEquals("ENVIADO_PDV", enviada.statusPagamento());
+        assertEquals("PRONTO_RETIRADA", enviada.status());
+
+        // 2. Recebe no PDV via PIX
+        OrdemServicoDetalheDTO paga = oficinaService.receberOsNoPdv(3L, new ReceberOsRequest("PIX", 1, null, null, null), 1L);
+        assertEquals("CONCLUIDA", paga.status());
+        assertEquals("PAGO", paga.statusPagamento());
+        assertEquals(77L, paga.pedidoPdvId());
+        assertEquals(new BigDecimal("380.00"), caixaAberto.getTotalVendasPix());
+        assertEquals(1, caixaAberto.getQuantidadeVendas());
+        // Produto não deve ter sido buscado nem baixado novamente
+        verify(produtoRepository, never()).save(any());
+
+        // 3. Relatório calcula comissão de 30% sobre R$ 200,00 de mão de obra = R$ 60,00
+        when(osRepository.buscarAdmin(any(), any(), any(), any(), any(), any())).thenReturn(List.of(os));
+        OficinaRelatorioDTO rel = oficinaService.obterRelatorio(LocalDate.now(), LocalDate.now(), null, null);
+        assertEquals(new BigDecimal("380.00"), rel.faturamentoTotal());
+        assertEquals(new BigDecimal("60.00"), rel.totalComissoes());
+        assertEquals(1, rel.mecanicos().size());
+        assertEquals(new BigDecimal("60.00"), rel.mecanicos().get(0).valorComissao());
+    }
+}

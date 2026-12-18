@@ -76,13 +76,18 @@ public class CloudStorageService {
     }
 
     public String salvarImagemProduto(MultipartFile file, String extensao, String contentType, HttpServletRequest request) {
+        return salvarImagem(file, "produtos", extensao, contentType, request);
+    }
+
+    public String salvarImagem(MultipartFile file, String pasta, String extensao, String contentType, HttpServletRequest request) {
+        String pastaSegura = ("oficina".equalsIgnoreCase(pasta)) ? "oficina" : "produtos";
         String nomeArquivo = UUID.randomUUID() + extensao;
 
         if (isCloudStorageAtivo()) {
-            return uploadParaS3Compativel(file, "produtos/" + nomeArquivo, contentType);
+            return uploadParaS3Compativel(file, pastaSegura + "/" + nomeArquivo, contentType);
         }
 
-        return salvarEmDiscoLocal(file, nomeArquivo, request);
+        return salvarEmDiscoLocal(file, pastaSegura, nomeArquivo, request);
     }
 
     private String uploadParaS3Compativel(MultipartFile file, String objectKey, String contentType) {
@@ -149,8 +154,8 @@ public class CloudStorageService {
         }
     }
 
-    private String salvarEmDiscoLocal(MultipartFile file, String nomeArquivo, HttpServletRequest request) {
-        Path pastaDestino = Paths.get(uploadDir, "produtos").toAbsolutePath().normalize();
+    private String salvarEmDiscoLocal(MultipartFile file, String pastaSegura, String nomeArquivo, HttpServletRequest request) {
+        Path pastaDestino = Paths.get(uploadDir, pastaSegura).toAbsolutePath().normalize();
         try {
             Files.createDirectories(pastaDestino);
             Path destino = pastaDestino.resolve(nomeArquivo).normalize();
@@ -163,7 +168,7 @@ public class CloudStorageService {
         }
 
         String baseUrl = resolverBaseUrlPublica(request);
-        return baseUrl + "/uploads/produtos/" + nomeArquivo;
+        return baseUrl + "/uploads/" + pastaSegura + "/" + nomeArquivo;
     }
 
     private String resolverBaseUrlPublica(HttpServletRequest request) {

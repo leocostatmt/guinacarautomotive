@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { FaPlus, FaEdit, FaTimes, FaToggleOn, FaToggleOff, FaTrash, FaExclamationTriangle } from 'react-icons/fa'
+import { FaPlus, FaEdit, FaTimes, FaToggleOn, FaToggleOff, FaTrash, FaExclamationTriangle, FaWrench } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import AdminExportButtons from '../../components/AdminExportButtons'
 import { useAuth } from '../../context/AuthContext'
@@ -62,6 +62,8 @@ export default function AdminUsers({ mode = 'CLIENTES' }) {
     cargo: '',
     departamento: '',
     ativo: true,
+    mecanico: false,
+    comissaoMecanicoPct: '0',
   })
 
   const loadUsers = useCallback(async () => {
@@ -105,6 +107,8 @@ export default function AdminUsers({ mode = 'CLIENTES' }) {
       cargo: isStaff ? 'Vendedor' : '',
       departamento: isStaff ? 'Vendas' : '',
       ativo: true,
+      mecanico: false,
+      comissaoMecanicoPct: '0',
     })
     setModalOpen(true)
   }
@@ -140,6 +144,8 @@ export default function AdminUsers({ mode = 'CLIENTES' }) {
       cargo: u.cargo || '',
       departamento: u.departamento || '',
       ativo: Boolean(u.ativo),
+      mecanico: Boolean(u.mecanico),
+      comissaoMecanicoPct: u.comissaoMecanicoPct != null ? String(u.comissaoMecanicoPct) : '0',
     })
     setModalOpen(true)
   }
@@ -160,6 +166,8 @@ export default function AdminUsers({ mode = 'CLIENTES' }) {
             departamento: form.departamento,
             ativo: form.ativo,
             novaSenha: form.senha.trim() || null,
+            mecanico: Boolean(form.mecanico),
+            comissaoMecanicoPct: form.mecanico ? Number(form.comissaoMecanicoPct || 0) : 0,
           },
         })
         toast.success(`${isStaff ? 'Funcionário' : 'Cliente'} atualizado com sucesso!`)
@@ -176,6 +184,8 @@ export default function AdminUsers({ mode = 'CLIENTES' }) {
             cargo: form.cargo,
             departamento: form.departamento,
             ativo: form.ativo,
+            mecanico: Boolean(form.mecanico),
+            comissaoMecanicoPct: form.mecanico ? Number(form.comissaoMecanicoPct || 0) : 0,
           },
         })
         toast.success(`${isStaff ? 'Funcionário' : 'Cliente'} cadastrado com sucesso!`)
@@ -307,6 +317,15 @@ export default function AdminUsers({ mode = 'CLIENTES' }) {
                           <td>
                             <strong>{u.cargo || '—'}</strong>
                             <span className="admin-subtext">{u.departamento || '—'}</span>
+                            {u.mecanico && (
+                              <span
+                                className="admin-badge admin-badge-amber"
+                                style={{ marginTop: 4, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                              >
+                                <FaWrench size={10} /> Mecânico
+                                {Number(u.comissaoMecanicoPct || 0) > 0 ? ` · ${Number(u.comissaoMecanicoPct)}% MO` : ''}
+                              </span>
+                            )}
                           </td>
                         )}
                         <td>
@@ -476,8 +495,57 @@ export default function AdminUsers({ mode = 'CLIENTES' }) {
                         id="u-depto"
                         value={form.departamento}
                         onChange={(e) => setForm((p) => ({ ...p, departamento: e.target.value }))}
-                        placeholder="Ex: Vendas, Expedição, Estoque"
+                        placeholder="Ex: Vendas, Oficina, Estoque"
                       />
+                    </div>
+                    <div
+                      className="form-field admin-form-full"
+                      style={{
+                        padding: '12px 14px',
+                        borderRadius: 8,
+                        background: 'rgba(245, 158, 11, 0.08)',
+                        border: '1px solid rgba(245, 158, 11, 0.3)',
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                      }}
+                    >
+                      <label style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, cursor: 'pointer', color: '#fef3c7', textTransform: 'none', margin: 0 }}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(form.mecanico)}
+                          onChange={(e) =>
+                            setForm((p) => ({
+                              ...p,
+                              mecanico: e.target.checked,
+                              cargo: e.target.checked && !p.cargo ? 'Mecânico' : p.cargo,
+                              departamento: e.target.checked && !p.departamento ? 'Oficina Mecânica' : p.departamento,
+                            }))
+                          }
+                          style={{ accentColor: '#f59e0b', width: 16, height: 16 }}
+                        />
+                        <FaWrench style={{ color: '#f59e0b' }} /> Atua como Mecânico no Centro Automotivo
+                      </label>
+                      {form.mecanico && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <label htmlFor="u-comissao" style={{ margin: 0, fontSize: '0.76rem', color: '#fde68a' }}>
+                            Comissão s/ Mão de Obra (%):
+                          </label>
+                          <input
+                            id="u-comissao"
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.5"
+                            className="mono"
+                            style={{ width: 92 }}
+                            value={form.comissaoMecanicoPct}
+                            onChange={(e) => setForm((p) => ({ ...p, comissaoMecanicoPct: e.target.value }))}
+                          />
+                        </div>
+                      )}
                     </div>
                   </>
                 )}

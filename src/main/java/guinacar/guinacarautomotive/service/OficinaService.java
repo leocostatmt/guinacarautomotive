@@ -1367,6 +1367,17 @@ public class OficinaService {
             StatusOrdemServico statusAlvo,
             String autorNome
     ) {
+        // Guarda defensiva: se itensReq vier null, preserva os itens existentes (só substitui quando a lista é enviada)
+        if (itensReq == null) {
+            if (statusAlvo.exigeEstoqueBaixado()) {
+                baixarEstoquePendenteDaOs(os);
+            } else {
+                estornarTodoEstoqueDaOs(os);
+                os.setEstoqueBaixado(false);
+            }
+            return;
+        }
+
         // 1. Estorna temporariamente qualquer estoque já baixado nos itens antigos para recalcular com precisão exata
         estornarTodoEstoqueDaOs(os);
         os.getItens().clear();
@@ -1374,8 +1385,7 @@ public class OficinaService {
         BigDecimal subtotalPecas = BigDecimal.ZERO;
         BigDecimal subtotalServicos = BigDecimal.ZERO;
 
-        if (itensReq != null) {
-            for (OsItemRequest ir : itensReq) {
+        for (OsItemRequest ir : itensReq) {
                 if (ir == null) continue;
                 TipoItemOrdemServico tipo = parseTipoItem(ir.tipo());
                 BigDecimal qtd = (ir.quantidade() != null && ir.quantidade().compareTo(BigDecimal.ZERO) > 0)
@@ -1453,7 +1463,6 @@ public class OficinaService {
                 }
 
                 os.adicionarItem(item);
-            }
         }
 
         BigDecimal somaSub = subtotalPecas.add(subtotalServicos).setScale(2, RoundingMode.HALF_UP);

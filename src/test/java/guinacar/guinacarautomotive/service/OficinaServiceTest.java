@@ -362,4 +362,63 @@ class OficinaServiceTest {
         assertEquals("ATRASADA", revisoes.get(0).urgencia());
         assertEquals(55000, revisoes.get(0).proximaRevisaoKm());
     }
+
+    @Test
+    @DisplayName("OS + Fotos: atualizar serviços/peças e anexar/remover fotos preserva 100% dos itens e totais")
+    void devePreservarServicosEPecasAoAnexarERemoverFotos() {
+        OrdemServico os = new OrdemServico();
+        os.setId(40L);
+        os.setNumeroOs("OS-2026-0040");
+        os.setVeiculo(veiculo);
+        os.setCliente(cliente);
+        os.setMecanico(mecanico);
+        os.setStatus(StatusOrdemServico.PRONTO_RETIRADA);
+        os.setStatusPagamento(StatusPagamentoOs.PENDENTE);
+
+        when(osRepository.findDetailedById(40L)).thenReturn(Optional.of(os));
+        when(usuarioRepository.findById(20L)).thenReturn(Optional.of(mecanico));
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(operador));
+        java.util.concurrent.atomic.AtomicLong fotoSeq = new java.util.concurrent.atomic.AtomicLong(1L);
+        when(osRepository.save(any(OrdemServico.class))).thenAnswer(inv -> {
+            OrdemServico saved = inv.getArgument(0);
+            for (OrdemServicoFoto f : saved.getFotos()) {
+                if (f.getId() == null) f.setId(fotoSeq.getAndIncrement());
+            }
+            return saved;
+        });
+
+        // 1. Salva 2 serviços + checklist Semáforo + Box + Próxima Revisão
+        OrdemServicoRequest req = new OrdemServicoRequest(
+                100L, 10L, 20L, "PRONTO_RETIRADA", 46500, "3/4",
+                "Revisão completa", "Pastilhas trocadas e fluido sangrado", null, null, 90, BigDecimal.ZERO,
+                List.of(
+                        new OsItemRequest(null, "SERVICO", null, null, "COMBO", "Troca de Pastilhas", BigDecimal.ONE, new BigDecimal("160.00"), BigDecimal.ZERO, 20L, null),
+                        new OsItemRequest(null, "SERVICO", null, null, "COMBO", "Sangria Fluido DOT4", BigDecimal.ONE, new BigDecimal("95.00"), BigDecimal.ZERO, 20L, null)
+                ),
+                "Box 1",
+                "{\"pertences\":[\"ESTEPE\"],\"semaforo\":{\"freios_diant\":{\"status\":\"CRITICO\",\"nota\":\"2mm\"}}}",
+                LocalDate.now().plusMonths(6),
+                56500
+        );
+
+        OrdemServicoDetalheDTO aposServicos = oficinaService.atualizarOrdem(40L, req, 1L);
+        assertEquals(2, aposServicos.itens().size());
+        assertEquals(new BigDecimal("255.00"), aposServicos.total());
+        assertEquals("Box 1", aposServicos.boxElevador());
+        assertEquals(56500, aposServicos.proximaRevisaoKm());
+
+        // 2. Anexa 2 fotos e verifica que os 2 serviços e o total continuam intactos
+        oficinaService.adicionarFoto(40L, new AdicionarFotoOsRequest("https://cdn.guinacar.test/foto1.jpg", "Pastilha velha", "DIAGNOSTICO"), 1L);
+        OrdemServicoDetalheDTO aposFotos = oficinaService.adicionarFoto(40L, new AdicionarFotoOsRequest("https://cdn.guinacar.test/foto2.jpg", "Pastilha nova", "ENTREGA"), 1L);
+        assertEquals(2, aposFotos.fotos().size());
+        assertEquals(2, aposFotos.itens().size());
+        assertEquals(new BigDecimal("255.00"), aposFotos.total());
+
+        // 3. Remove 1 foto e verifica que os 2 serviços continuam intactos
+        Long primeiraFotoId = aposFotos.fotos().get(0).id();
+        OrdemServicoDetalheDTO aposRemover = oficinaService.removerFoto(40L, primeiraFotoId, 1L);
+        assertEquals(1, aposRemover.fotos().size());
+        assertEquals(2, aposRemover.itens().size());
+        assertEquals(new BigDecimal("255.00"), aposRemover.total());
+    }
 }

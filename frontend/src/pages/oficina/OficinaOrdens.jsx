@@ -99,6 +99,12 @@ const WIZARD_STEPS = [
   { num: 4, label: 'Entrega & Pagamento' },
 ]
 
+function parseNum(val, fallback = 0) {
+  if (val === '' || val === null || val === undefined) return fallback
+  const n = Number(String(val).replace(',', '.'))
+  return Number.isFinite(n) ? n : fallback
+}
+
 export default function OficinaOrdens() {
   const [searchParams, setSearchParams] = useSearchParams()
   const statusParam = (searchParams.get('status') || '').toUpperCase()
@@ -126,8 +132,14 @@ export default function OficinaOrdens() {
   const [stepDir, setStepDir] = useState(1)
   const [step2SubTab, setStep2SubTab] = useState('ENTRADA') // 'ENTRADA' | 'SEMAFORO'
   const [editingOs, setEditingOs] = useState(null)
-  const [form, setForm] = useState(EMPTY_OS_FORM)
+  const [form, setFormState] = useState(EMPTY_OS_FORM)
+  const [isDirty, setIsDirty] = useState(false)
   const [saving, setSaving] = useState(false)
+
+  const setForm = useCallback((updater) => {
+    setIsDirty(true)
+    setFormState(updater)
+  }, [])
 
   // Passo 1: Busca de carro existente vs Cadastro Novo (Cliente + Carro)
   const [carPickerMode, setCarPickerMode] = useState('BUSCAR') // 'BUSCAR' | 'NOVO'
@@ -237,7 +249,8 @@ export default function OficinaOrdens() {
 
   const hydrateFormFromOs = (os) => {
     setEditingOs(os)
-    setForm({
+    setIsDirty(false)
+    setFormState({
       veiculoId: String(os.veiculo?.id || ''),
       clienteId: String(os.clienteId || ''),
       mecanicoId: os.mecanicoId ? String(os.mecanicoId) : '',
@@ -262,9 +275,9 @@ export default function OficinaOrdens() {
         servicoCatalogoId: i.servicoCatalogoId,
         codigoReferencia: i.codigoReferencia || '',
         descricao: i.descricao || '',
-        quantidade: Number(i.quantidade || 1),
-        valorUnitario: Number(i.valorUnitario || 0),
-        desconto: Number(i.desconto || 0),
+        quantidade: String(Number(i.quantidade || 1)),
+        valorUnitario: String(Number(i.valorUnitario || 0)),
+        desconto: String(Number(i.desconto || 0)),
         estoqueBaixadoQtd: Number(i.estoqueBaixadoQtd || 0),
         mecanicoExecutorId: i.mecanicoExecutorId ? String(i.mecanicoExecutorId) : '',
         observacao: i.observacao || '',
@@ -275,9 +288,10 @@ export default function OficinaOrdens() {
   const openNewOs = useCallback(
     (preVehicleId = '') => {
       setEditingOs(null)
+      setIsDirty(false)
       const vid = preVehicleId ? String(preVehicleId) : ''
       const v = vid ? veiculos.find((x) => String(x.id) === vid) : null
-      setForm({
+      setFormState({
         ...EMPTY_OS_FORM,
         veiculoId: vid,
         clienteId: v ? String(v.clienteId) : '',
@@ -372,11 +386,14 @@ export default function OficinaOrdens() {
     let pecas = 0
     let servicos = 0
     form.itens.forEach((it) => {
-      const liq = Math.max(0, Number(it.quantidade || 0) * Number(it.valorUnitario || 0) - Number(it.desconto || 0))
+      const liq = Math.max(
+        0,
+        parseNum(it.quantidade, 0) * parseNum(it.valorUnitario, 0) - parseNum(it.desconto, 0)
+      )
       if (it.tipo === 'SERVICO') servicos += liq
       else pecas += liq
     })
-    const desc = Math.min(pecas + servicos, Math.max(0, Number(String(form.desconto).replace(',', '.')) || 0))
+    const desc = Math.min(pecas + servicos, Math.max(0, parseNum(form.desconto, 0)))
     return {
       pecas,
       servicos,
@@ -452,37 +469,41 @@ export default function OficinaOrdens() {
   }
 
   // Salvar OS no backend (retorna a OS salva)
-  const buildOsPayload = () => ({
-    veiculoId: form.veiculoId ? Number(form.veiculoId) : null,
-    clienteId: form.clienteId ? Number(form.clienteId) : null,
-    mecanicoId: form.mecanicoId ? Number(form.mecanicoId) : null,
-    status: form.status,
-    kmEntrada: form.kmEntrada !== '' ? Number(form.kmEntrada) : null,
-    nivelCombustivel: form.nivelCombustivel,
-    queixaCliente: form.queixaCliente,
-    diagnosticoTecnico: form.diagnosticoTecnico,
-    observacoesInternas: form.observacoesInternas,
-    previsaoEntrega: form.previsaoEntrega ? `${form.previsaoEntrega}:00` : null,
-    garantiaDias: Number(form.garantiaDias) || 90,
-    desconto: Number(String(form.desconto).replace(',', '.')) || 0,
-    boxElevador: form.boxElevador || null,
-    checklistJson: JSON.stringify(form.checklist || createEmptyChecklist()),
-    proximaRevisaoData: form.proximaRevisaoData || null,
-    proximaRevisaoKm: form.proximaRevisaoKm !== '' ? Number(form.proximaRevisaoKm) : null,
-    itens: form.itens.map((it) => ({
-      id: it.id || null,
-      tipo: it.tipo,
-      produtoId: it.produtoId || null,
-      servicoCatalogoId: it.servicoCatalogoId || null,
-      codigoReferencia: it.codigoReferencia || null,
-      descricao: it.descricao,
-      quantidade: Number(it.quantidade || 1),
-      valorUnitario: Number(it.valorUnitario || 0),
-      desconto: Number(it.desconto || 0),
-      mecanicoExecutorId: it.mecanicoExecutorId ? Number(it.mecanicoExecutorId) : null,
-      observacao: it.observacao || null,
-    })),
-  })
+  const buildOsPayload = () => {
+    const prevRaw = (form.previsaoEntrega || '').trim()
+    const previsaoIso = prevRaw ? (prevRaw.length === 16 ? `${prevRaw}:00` : prevRaw) : null
+    return {
+      veiculoId: form.veiculoId ? Number(form.veiculoId) : null,
+      clienteId: form.clienteId ? Number(form.clienteId) : null,
+      mecanicoId: form.mecanicoId ? Number(form.mecanicoId) : null,
+      status: form.status,
+      kmEntrada: form.kmEntrada !== '' ? Math.max(0, Math.round(parseNum(form.kmEntrada, 0))) : null,
+      nivelCombustivel: form.nivelCombustivel,
+      queixaCliente: form.queixaCliente,
+      diagnosticoTecnico: form.diagnosticoTecnico,
+      observacoesInternas: form.observacoesInternas,
+      previsaoEntrega: previsaoIso,
+      garantiaDias: Math.max(0, Math.round(parseNum(form.garantiaDias, 90))),
+      desconto: Math.max(0, parseNum(form.desconto, 0)),
+      boxElevador: form.boxElevador || null,
+      checklistJson: JSON.stringify(form.checklist || createEmptyChecklist()),
+      proximaRevisaoData: form.proximaRevisaoData || null,
+      proximaRevisaoKm: form.proximaRevisaoKm !== '' ? Math.max(0, Math.round(parseNum(form.proximaRevisaoKm, 0))) : null,
+      itens: form.itens.map((it) => ({
+        id: it.id || null,
+        tipo: it.tipo,
+        produtoId: it.produtoId || null,
+        servicoCatalogoId: it.servicoCatalogoId || null,
+        codigoReferencia: it.codigoReferencia || null,
+        descricao: it.descricao,
+        quantidade: Math.max(0.1, parseNum(it.quantidade, 1)),
+        valorUnitario: Math.max(0, parseNum(it.valorUnitario, 0)),
+        desconto: Math.max(0, parseNum(it.desconto, 0)),
+        mecanicoExecutorId: it.mecanicoExecutorId ? Number(it.mecanicoExecutorId) : null,
+        observacao: it.observacao || null,
+      })),
+    }
+  }
 
   const saveOsSilentlyOrToast = async (silent = false) => {
     if (!form.veiculoId) {
@@ -524,13 +545,33 @@ export default function OficinaOrdens() {
       toast.error('Escolha ou cadastre o veículo no Passo 1 primeiro.')
       return
     }
-    // Ao avançar para Passo 3 (Fotos/Peças) ou Passo 4 (Entrega/Pagamento), salva automaticamente a OS se não travada
-    if ((targetStep === 3 || targetStep === 4) && !isLocked) {
+    // Salva automaticamente sempre que avançar para Passo 3/4 OU sair de um passo com alterações pendentes
+    const shouldAutoSave =
+      !isLocked &&
+      Boolean(form.veiculoId) &&
+      (targetStep === 3 || targetStep === 4 || (editingOs && isDirty))
+
+    if (shouldAutoSave) {
       const saved = await saveOsSilentlyOrToast(true)
       if (!saved) return
     }
     setStepDir(targetStep > step ? 1 : -1)
     setStep(targetStep)
+  }
+
+  const handleCloseModal = async () => {
+    if (saving || uploadingFoto || processingPay) return
+    if (isDirty && !isLocked && form.veiculoId) {
+      const querSalvar = window.confirm(
+        'Você fez alterações nesta Ordem de Serviço que ainda não foram salvas. Deseja SALVAR antes de fechar?'
+      )
+      if (querSalvar) {
+        const saved = await saveOsSilentlyOrToast(false)
+        if (!saved) return
+      }
+    }
+    setIsDirty(false)
+    setModalOpen(false)
   }
 
   // Itens da OS
@@ -542,7 +583,7 @@ export default function OficinaOrdens() {
       setForm((p) => ({
         ...p,
         itens: p.itens.map((it, idx) =>
-          idx === existingIdx ? { ...it, quantidade: Number(it.quantidade || 1) + 1 } : it
+          idx === existingIdx ? { ...it, quantidade: String(parseNum(it.quantidade, 1) + 1) } : it
         ),
       }))
     } else {
@@ -556,9 +597,9 @@ export default function OficinaOrdens() {
             produtoId: prod.id,
             codigoReferencia: prod.sku || prod.codigoBarras || '',
             descricao: prod.name,
-            quantidade: 1,
-            valorUnitario: Number(prod.price || 0),
-            desconto: 0,
+            quantidade: '1',
+            valorUnitario: String(Number(prod.price || 0)),
+            desconto: '0',
             estoqueBaixadoQtd: 0,
             mecanicoExecutorId: '',
             observacao: '',
@@ -576,6 +617,7 @@ export default function OficinaOrdens() {
       toast.error('Digite o nome da peça.')
       return
     }
+    const nome = avulsaNome.trim()
     setForm((p) => ({
       ...p,
       itens: [
@@ -585,10 +627,10 @@ export default function OficinaOrdens() {
           tipo: 'PECA_AVULSA',
           produtoId: null,
           codigoReferencia: '',
-          descricao: avulsaNome.trim(),
-          quantidade: Math.max(0.1, Number(String(avulsaQtd).replace(',', '.')) || 1),
-          valorUnitario: Math.max(0, Number(String(avulsaValor).replace(',', '.')) || 0),
-          desconto: 0,
+          descricao: nome,
+          quantidade: String(Math.max(0.1, parseNum(avulsaQtd, 1))),
+          valorUnitario: String(Math.max(0, parseNum(avulsaValor, 0))),
+          desconto: '0',
           estoqueBaixadoQtd: 0,
           mecanicoExecutorId: '',
           observacao: '',
@@ -598,10 +640,12 @@ export default function OficinaOrdens() {
     setAvulsaNome('')
     setAvulsaQtd('1')
     setAvulsaValor('')
+    toast.success(`Peça avulsa "${nome}" adicionada!`, { duration: 1400 })
   }
 
-  const addServicoCatalogo = () => {
-    const s = servicosCatalogo.find((x) => String(x.id) === String(servSelectId))
+  const addServicoCatalogo = (directId = null) => {
+    const targetId = directId || servSelectId
+    const s = servicosCatalogo.find((x) => String(x.id) === String(targetId))
     if (!s) return
     setForm((p) => ({
       ...p,
@@ -613,9 +657,9 @@ export default function OficinaOrdens() {
           servicoCatalogoId: s.id,
           codigoReferencia: s.categoria || '',
           descricao: s.nome,
-          quantidade: 1,
-          valorUnitario: Number(s.precoPadrao || 0),
-          desconto: 0,
+          quantidade: '1',
+          valorUnitario: String(Number(s.precoPadrao || 0)),
+          desconto: '0',
           estoqueBaixadoQtd: 0,
           mecanicoExecutorId: form.mecanicoId || '',
           observacao: '',
@@ -623,6 +667,7 @@ export default function OficinaOrdens() {
       ],
     }))
     setServSelectId('')
+    toast.success(`Serviço "${s.nome}" adicionado!`, { duration: 1400 })
   }
 
   const addServicoAvulso = () => {
@@ -630,6 +675,7 @@ export default function OficinaOrdens() {
       toast.error('Digite o nome do serviço.')
       return
     }
+    const nome = servAvulsoNome.trim()
     setForm((p) => ({
       ...p,
       itens: [
@@ -639,10 +685,10 @@ export default function OficinaOrdens() {
           tipo: 'SERVICO',
           servicoCatalogoId: null,
           codigoReferencia: '',
-          descricao: servAvulsoNome.trim(),
-          quantidade: 1,
-          valorUnitario: Math.max(0, Number(String(servAvulsoValor).replace(',', '.')) || 0),
-          desconto: 0,
+          descricao: nome,
+          quantidade: '1',
+          valorUnitario: String(Math.max(0, parseNum(servAvulsoValor, 0))),
+          desconto: '0',
           estoqueBaixadoQtd: 0,
           mecanicoExecutorId: form.mecanicoId || '',
           observacao: '',
@@ -651,6 +697,7 @@ export default function OficinaOrdens() {
     }))
     setServAvulsoNome('')
     setServAvulsoValor('')
+    toast.success(`Serviço "${nome}" adicionado!`, { duration: 1400 })
   }
 
   const updateItemField = (key, field, value) => {
@@ -718,9 +765,9 @@ export default function OficinaOrdens() {
       servicoCatalogoId: null,
       codigoReferencia: 'COMBO',
       descricao: s.descricao,
-      quantidade: 1,
-      valorUnitario: Number(s.valorUnitario || 0),
-      desconto: 0,
+      quantidade: '1',
+      valorUnitario: String(Number(s.valorUnitario || 0)),
+      desconto: '0',
       estoqueBaixadoQtd: 0,
       mecanicoExecutorId: form.mecanicoId || '',
       observacao: '',
@@ -760,19 +807,28 @@ export default function OficinaOrdens() {
 
   const semaforoStats = useMemo(() => countSemaforo(form.checklist), [form.checklist])
 
-  // Upload de fotos na OS
+  // Upload de fotos na OS (sempre salva peças/serviços pendentes antes e NUNCA sobrescreve o formulário local!)
   const handleUploadOsFotos = async (e) => {
     const files = e.target.files
     if (!files || files.length === 0) return
+
     let targetOs = editingOs
-    if (!targetOs) {
+    if (!targetOs || (isDirty && !isLocked)) {
       targetOs = await saveOsSilentlyOrToast(true)
-      if (!targetOs) return
+      if (!targetOs) {
+        e.target.value = ''
+        return
+      }
     }
+
     setUploadingFoto(true)
     try {
       const up = await adminUpload('/api/admin/uploads/oficina', files)
       const urls = up?.urls || (up?.url ? [up.url] : [])
+      if (urls.length === 0) {
+        toast.error('Nenhuma foto válida foi enviada.')
+        return
+      }
       let latest = targetOs
       for (const url of urls) {
         latest = await adminFetch(`/api/admin/oficina/ordens/${targetOs.id}/fotos`, {
@@ -780,7 +836,12 @@ export default function OficinaOrdens() {
           body: { url, etapa: fotoEtapa, legenda: fotoLegenda },
         })
       }
-      hydrateFormFromOs(latest)
+      // Atualiza SOMENTE fotos/eventos da OS sem jamais apagar serviços/peças digitados no formulário
+      setEditingOs((prev) =>
+        prev
+          ? { ...prev, fotos: latest.fotos, eventos: latest.eventos, atualizadoEm: latest.atualizadoEm }
+          : latest
+      )
       setFotoLegenda('')
       loadOrdens()
       toast.success(`${urls.length} foto(s) salva(s) na OS!`)
@@ -798,7 +859,12 @@ export default function OficinaOrdens() {
       const updated = await adminFetch(`/api/admin/oficina/ordens/${editingOs.id}/fotos/${fotoId}`, {
         method: 'DELETE',
       })
-      hydrateFormFromOs(updated)
+      // Preserva intactos os itens/serviços não salvos no formulário
+      setEditingOs((prev) =>
+        prev
+          ? { ...prev, fotos: updated.fotos, eventos: updated.eventos, atualizadoEm: updated.atualizadoEm }
+          : updated
+      )
       loadOrdens()
       toast.success('Foto removida.')
     } catch (err) {
@@ -827,13 +893,19 @@ export default function OficinaOrdens() {
     }
   }
 
-  // Pagamento Direto na OS (Passo 4)
+  // Pagamento Direto na OS (Passo 4) — garante que próxima revisão e alterações pendentes sejam salvas antes
   const handleConfirmPayInOs = async (e) => {
     e.preventDefault()
     if (!editingOs) return
     setProcessingPay(true)
     try {
-      const updated = await adminFetch(`/api/admin/oficina/ordens/${editingOs.id}/receber`, {
+      let targetOs = editingOs
+      if (isDirty && !isLocked) {
+        const saved = await saveOsSilentlyOrToast(true)
+        if (!saved) return
+        targetOs = saved
+      }
+      const updated = await adminFetch(`/api/admin/oficina/ordens/${targetOs.id}/receber`, {
         method: 'POST',
         body: {
           formaPagamento: payForm.formaPagamento,
@@ -851,12 +923,18 @@ export default function OficinaOrdens() {
     }
   }
 
-  // Enviar para Caixa PDV (Passo 4)
+  // Enviar para Caixa PDV (Passo 4) — garante que próxima revisão e alterações pendentes sejam salvas antes
   const handleEnviarPdv = async () => {
     if (!editingOs) return
     setSaving(true)
     try {
-      const updated = await adminFetch(`/api/admin/oficina/ordens/${editingOs.id}/enviar-pdv`, {
+      let targetOs = editingOs
+      if (isDirty && !isLocked) {
+        const saved = await saveOsSilentlyOrToast(true)
+        if (!saved) return
+        targetOs = saved
+      }
+      const updated = await adminFetch(`/api/admin/oficina/ordens/${targetOs.id}/enviar-pdv`, {
         method: 'POST',
       })
       hydrateFormFromOs(updated)
@@ -867,6 +945,26 @@ export default function OficinaOrdens() {
     } finally {
       setSaving(false)
     }
+  }
+
+  const handlePrintCurrentOs = async () => {
+    let targetOs = editingOs
+    if (isDirty && !isLocked && form.veiculoId) {
+      const saved = await saveOsSilentlyOrToast(true)
+      if (!saved) return
+      targetOs = saved
+    }
+    if (targetOs) printOrdemServicoA4(targetOs)
+  }
+
+  const handleWhatsAppCurrentOs = async () => {
+    let targetOs = editingOs
+    if (isDirty && !isLocked && form.veiculoId) {
+      const saved = await saveOsSilentlyOrToast(true)
+      if (!saved) return
+      targetOs = saved
+    }
+    if (targetOs) window.open(buildOsWhatsAppUrl(targetOs), '_blank', 'noopener,noreferrer')
   }
 
   const newEntryMontadoraObj = montadoras.find(
@@ -1036,7 +1134,7 @@ export default function OficinaOrdens() {
 
       {/* ==================== ASSISTENTE GUIADO DE 4 PASSOS DA OS ==================== */}
       {modalOpen && (
-        <div className="admin-modal-backdrop" onClick={() => setModalOpen(false)}>
+        <div className="admin-modal-backdrop" onClick={handleCloseModal}>
           <div className="admin-modal ofc-os-modal panel" onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-head">
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -1054,8 +1152,13 @@ export default function OficinaOrdens() {
                     </span>
                   </>
                 )}
+                {isDirty && !isLocked && (
+                  <span className="admin-badge admin-badge-amber" title="Clique em Salvar Rascunho ou avance para gravar">
+                    ● Alterações não salvas
+                  </span>
+                )}
               </div>
-              <button type="button" className="admin-modal-close" onClick={() => setModalOpen(false)}>
+              <button type="button" className="admin-modal-close" onClick={handleCloseModal}>
                 <FaTimes />
               </button>
             </div>
@@ -1195,7 +1298,7 @@ export default function OficinaOrdens() {
                         type="button"
                         className="btn btn-primary"
                         disabled={!form.veiculoId}
-                        onClick={() => setStep(2)}
+                        onClick={() => handleGoToStep(2)}
                       >
                         Continuar para Entrada <FaArrowRight />
                       </button>
@@ -1470,7 +1573,7 @@ export default function OficinaOrdens() {
                         <button
                           type="button"
                           className="btn btn-outline ofc-preview-btn"
-                          onClick={() => setStep(1)}
+                          onClick={() => handleGoToStep(1)}
                         >
                           <FaCar /> Trocar Carro / Cliente
                         </button>
@@ -1728,7 +1831,7 @@ export default function OficinaOrdens() {
                 </AnimatedSwitchPanel>
 
                 <div className="ofc-os-footer">
-                  <button type="button" className="btn btn-outline" onClick={() => setStep(1)}>
+                  <button type="button" className="btn btn-outline" onClick={() => handleGoToStep(1)}>
                     <FaArrowLeft /> Voltar (Carro)
                   </button>
                   <div className="ofc-os-footer-group">
@@ -1860,6 +1963,12 @@ export default function OficinaOrdens() {
                             placeholder="Nome da peça"
                             value={avulsaNome}
                             onChange={(e) => setAvulsaNome(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault()
+                                addPecaAvulsa()
+                              }
+                            }}
                           />
                           <input
                             type="number"
@@ -1869,6 +1978,12 @@ export default function OficinaOrdens() {
                             className="mono"
                             value={avulsaQtd}
                             onChange={(e) => setAvulsaQtd(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault()
+                                addPecaAvulsa()
+                              }
+                            }}
                           />
                           <input
                             type="number"
@@ -1878,8 +1993,20 @@ export default function OficinaOrdens() {
                             className="mono"
                             value={avulsaValor}
                             onChange={(e) => setAvulsaValor(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault()
+                                addPecaAvulsa()
+                              }
+                            }}
                           />
-                          <button type="button" className="btn btn-outline btn-sm" style={{ height: 38 }} onClick={addPecaAvulsa} title="Adicionar peça avulsa">
+                          <button
+                            type="button"
+                            className={`btn btn-sm ${avulsaNome.trim() ? 'btn-primary' : 'btn-outline'}`}
+                            style={{ height: 38 }}
+                            onClick={addPecaAvulsa}
+                            title="Adicionar peça avulsa"
+                          >
                             <FaPlus />
                           </button>
                         </div>
@@ -1895,35 +2022,39 @@ export default function OficinaOrdens() {
                         <select
                           style={{ flex: 1, minWidth: 0 }}
                           value={servSelectId}
-                          onChange={(e) => setServSelectId(e.target.value)}
+                          onChange={(e) => {
+                            const val = e.target.value
+                            if (val) {
+                              addServicoCatalogo(val)
+                            } else {
+                              setServSelectId('')
+                            }
+                          }}
                         >
-                          <option value="">Escolher serviço da tabela...</option>
+                          <option value="">Escolher serviço da tabela (inclui na hora)...</option>
                           {servicosCatalogo.map((s) => (
                             <option key={s.id} value={s.id}>
                               {s.nome} — {formatCurrency(Number(s.precoPadrao || 0))}
                             </option>
                           ))}
                         </select>
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          style={{ height: 38, whiteSpace: 'nowrap' }}
-                          disabled={!servSelectId}
-                          onClick={addServicoCatalogo}
-                        >
-                          <FaPlus /> Incluir
-                        </button>
                       </div>
 
                       <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 10 }}>
                         <span className="admin-subtext" style={{ display: 'block', marginBottom: 6 }}>
-                          Ou digitar serviço avulso:
+                          Ou digitar serviço avulso (aperte Enter ou clique em +):
                         </span>
                         <div className="ofc-inline-add-2">
                           <input
                             placeholder="Descrição da mão de obra"
                             value={servAvulsoNome}
                             onChange={(e) => setServAvulsoNome(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault()
+                                addServicoAvulso()
+                              }
+                            }}
                           />
                           <input
                             type="number"
@@ -1933,8 +2064,20 @@ export default function OficinaOrdens() {
                             className="mono"
                             value={servAvulsoValor}
                             onChange={(e) => setServAvulsoValor(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault()
+                                addServicoAvulso()
+                              }
+                            }}
                           />
-                          <button type="button" className="btn btn-outline btn-sm" style={{ height: 38 }} onClick={addServicoAvulso} title="Adicionar serviço">
+                          <button
+                            type="button"
+                            className={`btn btn-sm ${servAvulsoNome.trim() ? 'btn-primary' : 'btn-outline'}`}
+                            style={{ height: 38 }}
+                            onClick={addServicoAvulso}
+                            title="Adicionar serviço"
+                          >
                             <FaPlus />
                           </button>
                         </div>
@@ -1962,7 +2105,7 @@ export default function OficinaOrdens() {
                         {form.itens.map((it) => {
                           const liq = Math.max(
                             0,
-                            Number(it.quantidade || 0) * Number(it.valorUnitario || 0) - Number(it.desconto || 0)
+                            parseNum(it.quantidade, 0) * parseNum(it.valorUnitario, 0) - parseNum(it.desconto, 0)
                           )
                           return (
                             <tr key={it._key}>
@@ -1992,7 +2135,7 @@ export default function OficinaOrdens() {
                                   className="mono"
                                   disabled={isLocked}
                                   value={it.quantidade}
-                                  onChange={(e) => updateItemField(it._key, 'quantidade', Number(e.target.value))}
+                                  onChange={(e) => updateItemField(it._key, 'quantidade', e.target.value)}
                                   style={{ width: 72 }}
                                 />
                               </td>
@@ -2004,7 +2147,7 @@ export default function OficinaOrdens() {
                                   className="mono"
                                   disabled={isLocked}
                                   value={it.valorUnitario}
-                                  onChange={(e) => updateItemField(it._key, 'valorUnitario', Number(e.target.value))}
+                                  onChange={(e) => updateItemField(it._key, 'valorUnitario', e.target.value)}
                                   style={{ width: 102 }}
                                 />
                               </td>
@@ -2016,7 +2159,7 @@ export default function OficinaOrdens() {
                                   className="mono"
                                   disabled={isLocked}
                                   value={it.desconto}
-                                  onChange={(e) => updateItemField(it._key, 'desconto', Number(e.target.value))}
+                                  onChange={(e) => updateItemField(it._key, 'desconto', e.target.value)}
                                   style={{ width: 88 }}
                                 />
                               </td>
@@ -2118,7 +2261,7 @@ export default function OficinaOrdens() {
                 </div>
 
                 <div className="ofc-os-footer">
-                  <button type="button" className="btn btn-outline" onClick={() => setStep(2)}>
+                  <button type="button" className="btn btn-outline" onClick={() => handleGoToStep(2)}>
                     <FaArrowLeft /> Voltar (Entrada)
                   </button>
                   <div className="ofc-os-footer-group">
@@ -2200,19 +2343,20 @@ export default function OficinaOrdens() {
                     <button
                       type="button"
                       className="btn btn-primary"
-                      onClick={() => printOrdemServicoA4(editingOs)}
+                      disabled={saving}
+                      onClick={handlePrintCurrentOs}
                     >
                       <FaPrint /> Imprimir OS Detalhada (A4)
                     </button>
-                    <a
-                      href={buildOsWhatsAppUrl(editingOs)}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <button
+                      type="button"
                       className="btn btn-outline"
                       style={{ color: '#4ade80', borderColor: 'rgba(34,197,94,0.5)' }}
+                      disabled={saving}
+                      onClick={handleWhatsAppCurrentOs}
                     >
                       <FaWhatsapp /> Enviar Link + OS no WhatsApp
-                    </a>
+                    </button>
                     {editingOs.tokenPublico && (
                       <>
                         <button
@@ -2408,7 +2552,7 @@ export default function OficinaOrdens() {
 
                 <div className="ofc-os-footer">
                   <div className="ofc-os-footer-group">
-                    <button type="button" className="btn btn-outline" onClick={() => setStep(3)}>
+                    <button type="button" className="btn btn-outline" onClick={() => handleGoToStep(3)}>
                       <FaArrowLeft /> Voltar (Peças &amp; Serviços)
                     </button>
                     {!isLocked && (
@@ -2423,7 +2567,7 @@ export default function OficinaOrdens() {
                       </button>
                     )}
                   </div>
-                  <button type="button" className="btn btn-outline" onClick={() => setModalOpen(false)}>
+                  <button type="button" className="btn btn-outline" onClick={handleCloseModal}>
                     Fechar Janela
                   </button>
                 </div>

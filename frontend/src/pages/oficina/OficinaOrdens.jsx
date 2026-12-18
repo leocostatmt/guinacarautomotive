@@ -19,6 +19,9 @@ import {
   FaHistory,
   FaSearch,
   FaBan,
+  FaArrowLeft,
+  FaArrowRight,
+  FaUserPlus,
 } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import CarThumbnail from '../../components/CarThumbnail'
@@ -54,8 +57,12 @@ const EMPTY_OS_FORM = {
   itens: [],
 }
 
-const EMPTY_QUICK_CAR = {
+const EMPTY_NEW_ENTRY = {
+  modoCliente: 'NOVO', // 'NOVO' | 'EXISTENTE'
   clienteId: '',
+  clienteNome: '',
+  clienteTelefone: '',
+  clienteCpf: '',
   placa: '',
   montadora: '',
   modelo: '',
@@ -63,9 +70,15 @@ const EMPTY_QUICK_CAR = {
   cor: 'PRATA',
   anoModelo: new Date().getFullYear(),
   kmAtual: '',
-  motorizacao: '',
   combustivel: 'FLEX',
 }
+
+const WIZARD_STEPS = [
+  { num: 1, label: 'Cliente & Carro' },
+  { num: 2, label: 'Entrada & Diagnóstico' },
+  { num: 3, label: 'Peças, Serviços & Fotos' },
+  { num: 4, label: 'Entrega & Pagamento' },
+]
 
 export default function OficinaOrdens() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -88,26 +101,25 @@ export default function OficinaOrdens() {
   const [clientesOpt, setClientesOpt] = useState([])
   const [clienteBusca, setClienteBusca] = useState('')
 
-  // Modal principal de OS
+  // Modal Assistente 4 Passos
   const [modalOpen, setModalOpen] = useState(false)
-  const [activeTab, setActiveTab] = useState('GERAL') // GERAL | ITENS | FOTOS
-  const [editingOs, setEditingOs] = useState(null) // OrdemServicoDetalheDTO ou null
+  const [step, setStep] = useState(1) // 1 | 2 | 3 | 4
+  const [editingOs, setEditingOs] = useState(null)
   const [form, setForm] = useState(EMPTY_OS_FORM)
   const [saving, setSaving] = useState(false)
 
-  // Cadastro rápido de veículo inline
-  const [quickCarOpen, setQuickCarOpen] = useState(false)
-  const [quickCar, setQuickCar] = useState(EMPTY_QUICK_CAR)
-  const [savingQuickCar, setSavingQuickCar] = useState(false)
+  // Passo 1: Busca de carro existente vs Cadastro Novo (Cliente + Carro)
+  const [carPickerMode, setCarPickerMode] = useState('BUSCAR') // 'BUSCAR' | 'NOVO'
+  const [carSearch, setCarSearch] = useState('')
+  const [newEntry, setNewEntry] = useState(EMPTY_NEW_ENTRY)
+  const [savingNewEntry, setSavingNewEntry] = useState(false)
 
-  // Busca de peças do estoque GuinaCar
+  // Passo 3: Peças, Serviços e Fotos
   const [pecaBusca, setPecaBusca] = useState('')
   const [pecaResultados, setPecaResultados] = useState([])
   const [buscandoPeca, setBuscandoPeca] = useState(false)
 
-  // Form rápido de Peça Avulsa / Serviço Avulso
   const [avulsaNome, setAvulsaNome] = useState('')
-  const [avulsaCod, setAvulsaCod] = useState('')
   const [avulsaQtd, setAvulsaQtd] = useState('1')
   const [avulsaValor, setAvulsaValor] = useState('')
 
@@ -115,14 +127,12 @@ export default function OficinaOrdens() {
   const [servAvulsoNome, setServAvulsoNome] = useState('')
   const [servAvulsoValor, setServAvulsoValor] = useState('')
 
-  // Upload de fotos na OS
   const [fotoEtapa, setFotoEtapa] = useState('ENTRADA')
   const [fotoLegenda, setFotoLegenda] = useState('')
   const [uploadingFoto, setUploadingFoto] = useState(false)
   const [lightboxUrl, setLightboxUrl] = useState(null)
 
-  // Modal Receber Pagamento Direto na OS
-  const [payModalOpen, setPayModalOpen] = useState(false)
+  // Passo 4: Pagamento Direto na OS
   const [payForm, setPayForm] = useState({ formaPagamento: 'PIX', parcelas: 1, detalhesPagamento: '' })
   const [processingPay, setProcessingPay] = useState(false)
 
@@ -150,11 +160,7 @@ export default function OficinaOrdens() {
   }, [loadOrdens])
 
   useEffect(() => {
-    if (statusParam) {
-      setStatusFilter(statusParam)
-    } else {
-      setStatusFilter('TODOS')
-    }
+    setStatusFilter(statusParam || 'TODOS')
   }, [statusParam])
 
   const loadAuxiliares = useCallback(async () => {
@@ -179,18 +185,17 @@ export default function OficinaOrdens() {
   }, [loadAuxiliares])
 
   useEffect(() => {
-    if (!quickCarOpen) return
+    if (!modalOpen || carPickerMode !== 'NOVO' || newEntry.modoCliente !== 'EXISTENTE') return
     const t = setTimeout(() => {
       adminFetch('/api/pdv/clientes/buscar', { params: { q: clienteBusca } })
         .then((res) => setClientesOpt(Array.isArray(res) ? res : []))
         .catch(() => setClientesOpt([]))
     }, 200)
     return () => clearTimeout(t)
-  }, [quickCarOpen, clienteBusca])
+  }, [modalOpen, carPickerMode, newEntry.modoCliente, clienteBusca])
 
-  // Busca de peças no estoque da loja
   useEffect(() => {
-    if (!modalOpen || activeTab !== 'ITENS') return
+    if (!modalOpen || step !== 3) return
     if (!pecaBusca.trim()) {
       setPecaResultados([])
       return
@@ -207,7 +212,7 @@ export default function OficinaOrdens() {
       }
     }, 220)
     return () => clearTimeout(t)
-  }, [modalOpen, activeTab, pecaBusca])
+  }, [modalOpen, step, pecaBusca])
 
   const hydrateFormFromOs = (os) => {
     setEditingOs(os)
@@ -253,16 +258,20 @@ export default function OficinaOrdens() {
         clienteId: v ? String(v.clienteId) : '',
         kmEntrada: v?.kmAtual ? String(v.kmAtual) : '',
       })
-      setActiveTab('GERAL')
-      setQuickCarOpen(false)
+      // Se já veio com veículo da Garagem, pula direto para o Passo 2 (Entrada & Diagnóstico)!
+      setStep(vid ? 2 : 1)
+      setCarPickerMode('BUSCAR')
+      setCarSearch('')
+      setNewEntry(EMPTY_NEW_ENTRY)
       setPecaBusca('')
       setPecaResultados([])
+      setPayForm({ formaPagamento: 'PIX', parcelas: 1, detalhesPagamento: '' })
       setModalOpen(true)
     },
     [veiculos]
   )
 
-  // Quando a lista de veículos termina de carregar após abrir via ?veiculoId=..., completa cliente e KM
+  // Completa cliente/KM quando a lista de veículos chega após abrir via ?veiculoId=
   useEffect(() => {
     if (!modalOpen || editingOs || !form.veiculoId || veiculos.length === 0) return
     const v = veiculos.find((x) => String(x.id) === String(form.veiculoId))
@@ -275,21 +284,25 @@ export default function OficinaOrdens() {
     }
   }, [modalOpen, editingOs, form.veiculoId, form.clienteId, veiculos])
 
-  const openExistingOs = useCallback(async (id) => {
+  const openExistingOs = useCallback(async (id, initialStep = null) => {
     try {
       const full = await adminFetch(`/api/admin/oficina/ordens/${id}`)
       hydrateFormFromOs(full)
-      setActiveTab('GERAL')
-      setQuickCarOpen(false)
+      // Se já está pronta para retirada ou concluída, abre direto no Passo 4 (Entrega & Pagamento); senão no Passo 3 (Peças & Serviços)
+      const autoStep =
+        initialStep ||
+        (full.status === 'PRONTO_RETIRADA' || full.status === 'CONCLUIDA' || full.statusPagamento === 'PAGO' ? 4 : 3)
+      setStep(autoStep)
+      setCarPickerMode('BUSCAR')
       setPecaBusca('')
       setPecaResultados([])
+      setPayForm({ formaPagamento: 'PIX', parcelas: 1, detalhesPagamento: '' })
       setModalOpen(true)
     } catch (err) {
       toast.error(err.message || 'Não foi possível abrir a Ordem de Serviço')
     }
   }, [])
 
-  // Deep-links via query params (?acao=NOVA ou ?osId=123)
   useEffect(() => {
     if (acaoParam === 'NOVA') {
       openNewOs(veiculoIdParam || '')
@@ -314,9 +327,20 @@ export default function OficinaOrdens() {
     return editingOs?.veiculo || null
   }, [form.veiculoId, veiculos, editingOs])
 
+  const filteredVeiculos = useMemo(() => {
+    const q = carSearch.trim().toLowerCase()
+    const qPlaca = carSearch.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+    if (!q) return veiculos
+    return veiculos.filter((v) => {
+      const placa = String(v.placa || '').toUpperCase()
+      const modelo = `${v.montadora || ''} ${v.modelo || ''}`.toLowerCase()
+      const cli = String(v.clienteNome || '').toLowerCase()
+      return (qPlaca && placa.includes(qPlaca)) || modelo.includes(q) || cli.includes(q)
+    })
+  }, [veiculos, carSearch])
+
   const isLocked = editingOs?.status === 'CANCELADA' || editingOs?.statusPagamento === 'PAGO'
 
-  // Totais calculados ao vivo no formulário
   const totals = useMemo(() => {
     let pecas = 0
     let servicos = 0
@@ -334,7 +358,150 @@ export default function OficinaOrdens() {
     }
   }, [form.itens, form.desconto])
 
-  // Adicionar itens
+  // Passo 1 -> Cadastrar Cliente Novo (se necessário) + Veículo em 1 único clique e avançar para Passo 2
+  const handleCreateNewClientAndCar = async (e) => {
+    e.preventDefault()
+    if (newEntry.modoCliente === 'NOVO' && !newEntry.clienteNome.trim()) {
+      toast.error('Informe o nome do cliente.')
+      return
+    }
+    if (newEntry.modoCliente === 'EXISTENTE' && !newEntry.clienteId) {
+      toast.error('Selecione o cliente na lista.')
+      return
+    }
+    if (!newEntry.placa.trim() || !newEntry.montadora.trim() || !newEntry.modelo.trim()) {
+      toast.error('Preencha Placa, Montadora e Modelo do carro.')
+      return
+    }
+
+    setSavingNewEntry(true)
+    try {
+      let clienteIdFinal = newEntry.clienteId ? Number(newEntry.clienteId) : null
+
+      if (newEntry.modoCliente === 'NOVO') {
+        const clienteCriado = await adminFetch('/api/admin/oficina/clientes/rapido', {
+          method: 'POST',
+          body: {
+            nome: newEntry.clienteNome.trim(),
+            telefone: newEntry.clienteTelefone.trim(),
+            cpf: newEntry.clienteCpf.trim() || null,
+          },
+        })
+        clienteIdFinal = clienteCriado.id
+      }
+
+      const carroCriado = await adminFetch('/api/admin/oficina/veiculos', {
+        method: 'POST',
+        body: {
+          clienteId: clienteIdFinal,
+          placa: newEntry.placa.trim(),
+          montadora: newEntry.montadora.trim(),
+          modelo: newEntry.modelo.trim(),
+          carroceria: newEntry.carroceria || inferirCarroceria(newEntry.modelo),
+          cor: newEntry.cor || 'PRATA',
+          anoFabricacao: Number(newEntry.anoModelo) || null,
+          anoModelo: Number(newEntry.anoModelo) || null,
+          kmAtual: newEntry.kmAtual !== '' ? Number(newEntry.kmAtual) : 0,
+          combustivel: newEntry.combustivel || 'FLEX',
+        },
+      })
+
+      await loadAuxiliares()
+      setForm((p) => ({
+        ...p,
+        veiculoId: String(carroCriado.id),
+        clienteId: String(carroCriado.clienteId),
+        kmEntrada: carroCriado.kmAtual ? String(carroCriado.kmAtual) : '',
+      }))
+      setNewEntry(EMPTY_NEW_ENTRY)
+      setCarPickerMode('BUSCAR')
+      toast.success(`Cliente e veículo ${formatPlaca(carroCriado.placa)} registrados! Agora informe o que será feito.`)
+      setStep(2)
+    } catch (err) {
+      toast.error(err.message || 'Erro ao cadastrar cliente e veículo')
+    } finally {
+      setSavingNewEntry(false)
+    }
+  }
+
+  // Salvar OS no backend (retorna a OS salva)
+  const buildOsPayload = () => ({
+    veiculoId: form.veiculoId ? Number(form.veiculoId) : null,
+    clienteId: form.clienteId ? Number(form.clienteId) : null,
+    mecanicoId: form.mecanicoId ? Number(form.mecanicoId) : null,
+    status: form.status,
+    kmEntrada: form.kmEntrada !== '' ? Number(form.kmEntrada) : null,
+    nivelCombustivel: form.nivelCombustivel,
+    queixaCliente: form.queixaCliente,
+    diagnosticoTecnico: form.diagnosticoTecnico,
+    observacoesInternas: form.observacoesInternas,
+    previsaoEntrega: form.previsaoEntrega ? `${form.previsaoEntrega}:00` : null,
+    garantiaDias: Number(form.garantiaDias) || 90,
+    desconto: Number(String(form.desconto).replace(',', '.')) || 0,
+    itens: form.itens.map((it) => ({
+      id: it.id || null,
+      tipo: it.tipo,
+      produtoId: it.produtoId || null,
+      servicoCatalogoId: it.servicoCatalogoId || null,
+      codigoReferencia: it.codigoReferencia || null,
+      descricao: it.descricao,
+      quantidade: Number(it.quantidade || 1),
+      valorUnitario: Number(it.valorUnitario || 0),
+      desconto: Number(it.desconto || 0),
+      mecanicoExecutorId: it.mecanicoExecutorId ? Number(it.mecanicoExecutorId) : null,
+      observacao: it.observacao || null,
+    })),
+  })
+
+  const saveOsSilentlyOrToast = async (silent = false) => {
+    if (!form.veiculoId) {
+      toast.error('Selecione ou cadastre o carro no Passo 1 primeiro.')
+      setStep(1)
+      return null
+    }
+    if (isLocked) return editingOs
+    setSaving(true)
+    try {
+      let saved
+      if (editingOs) {
+        saved = await adminFetch(`/api/admin/oficina/ordens/${editingOs.id}`, {
+          method: 'PUT',
+          body: buildOsPayload(),
+        })
+        if (!silent) toast.success(`OS ${saved.numeroOs} salva!`)
+      } else {
+        saved = await adminFetch('/api/admin/oficina/ordens', {
+          method: 'POST',
+          body: buildOsPayload(),
+        })
+        if (!silent) toast.success(`OS ${saved.numeroOs} aberta com sucesso!`)
+      }
+      hydrateFormFromOs(saved)
+      loadOrdens()
+      return saved
+    } catch (err) {
+      toast.error(err.message || 'Erro ao salvar Ordem de Serviço')
+      return null
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleGoToStep = async (targetStep) => {
+    if (targetStep === step) return
+    if (targetStep > 1 && !form.veiculoId) {
+      toast.error('Escolha ou cadastre o veículo no Passo 1 primeiro.')
+      return
+    }
+    // Ao avançar para Passo 3 (Fotos/Peças) ou Passo 4 (Entrega/Pagamento), salva automaticamente a OS se não travada
+    if ((targetStep === 3 || targetStep === 4) && !isLocked) {
+      const saved = await saveOsSilentlyOrToast(true)
+      if (!saved) return
+    }
+    setStep(targetStep)
+  }
+
+  // Itens da OS
   const addPecaEstoque = (prod) => {
     const existingIdx = form.itens.findIndex(
       (i) => i.tipo === 'PECA_ESTOQUE' && Number(i.produtoId) === Number(prod.id)
@@ -369,12 +536,12 @@ export default function OficinaOrdens() {
     }
     setPecaBusca('')
     setPecaResultados([])
-    toast.success(`Peça "${prod.name}" adicionada!`, { duration: 1400 })
+    toast.success(`Peça "${prod.name}" adicionada!`, { duration: 1300 })
   }
 
   const addPecaAvulsa = () => {
     if (!avulsaNome.trim()) {
-      toast.error('Informe o nome da peça avulsa.')
+      toast.error('Digite o nome da peça.')
       return
     }
     setForm((p) => ({
@@ -385,7 +552,7 @@ export default function OficinaOrdens() {
           _key: `pa-${Date.now()}`,
           tipo: 'PECA_AVULSA',
           produtoId: null,
-          codigoReferencia: avulsaCod.trim(),
+          codigoReferencia: '',
           descricao: avulsaNome.trim(),
           quantidade: Math.max(0.1, Number(String(avulsaQtd).replace(',', '.')) || 1),
           valorUnitario: Math.max(0, Number(String(avulsaValor).replace(',', '.')) || 0),
@@ -397,7 +564,6 @@ export default function OficinaOrdens() {
       ],
     }))
     setAvulsaNome('')
-    setAvulsaCod('')
     setAvulsaQtd('1')
     setAvulsaValor('')
   }
@@ -429,7 +595,7 @@ export default function OficinaOrdens() {
 
   const addServicoAvulso = () => {
     if (!servAvulsoNome.trim()) {
-      toast.error('Informe a descrição do serviço / mão de obra.')
+      toast.error('Digite o nome do serviço.')
       return
     }
     setForm((p) => ({
@@ -469,138 +635,22 @@ export default function OficinaOrdens() {
     }))
   }
 
-  // Salvar veículo rápido inline
-  const handleSaveQuickCar = async (e) => {
-    e.preventDefault()
-    if (!quickCar.clienteId || !quickCar.placa || !quickCar.montadora || !quickCar.modelo) {
-      toast.error('Preencha Cliente, Placa, Montadora e Modelo.')
-      return
-    }
-    setSavingQuickCar(true)
-    try {
-      const created = await adminFetch('/api/admin/oficina/veiculos', {
-        method: 'POST',
-        body: {
-          ...quickCar,
-          clienteId: Number(quickCar.clienteId),
-          anoFabricacao: Number(quickCar.anoModelo) || null,
-          anoModelo: Number(quickCar.anoModelo) || null,
-          kmAtual: quickCar.kmAtual !== '' ? Number(quickCar.kmAtual) : 0,
-        },
-      })
-      toast.success(`Veículo ${formatPlaca(created.placa)} cadastrado!`)
-      await loadAuxiliares()
-      setForm((p) => ({
-        ...p,
-        veiculoId: String(created.id),
-        clienteId: String(created.clienteId),
-        kmEntrada: created.kmAtual ? String(created.kmAtual) : p.kmEntrada,
-      }))
-      setQuickCar(EMPTY_QUICK_CAR)
-      setQuickCarOpen(false)
-    } catch (err) {
-      toast.error(err.message || 'Erro ao cadastrar veículo')
-    } finally {
-      setSavingQuickCar(false)
-    }
-  }
-
-  // Salvar OS (criar ou atualizar)
-  const buildOsPayload = () => ({
-    veiculoId: form.veiculoId ? Number(form.veiculoId) : null,
-    clienteId: form.clienteId ? Number(form.clienteId) : null,
-    mecanicoId: form.mecanicoId ? Number(form.mecanicoId) : null,
-    status: form.status,
-    kmEntrada: form.kmEntrada !== '' ? Number(form.kmEntrada) : null,
-    nivelCombustivel: form.nivelCombustivel,
-    queixaCliente: form.queixaCliente,
-    diagnosticoTecnico: form.diagnosticoTecnico,
-    observacoesInternas: form.observacoesInternas,
-    previsaoEntrega: form.previsaoEntrega ? `${form.previsaoEntrega}:00` : null,
-    garantiaDias: Number(form.garantiaDias) || 90,
-    desconto: Number(String(form.desconto).replace(',', '.')) || 0,
-    itens: form.itens.map((it) => ({
-      id: it.id || null,
-      tipo: it.tipo,
-      produtoId: it.produtoId || null,
-      servicoCatalogoId: it.servicoCatalogoId || null,
-      codigoReferencia: it.codigoReferencia || null,
-      descricao: it.descricao,
-      quantidade: Number(it.quantidade || 1),
-      valorUnitario: Number(it.valorUnitario || 0),
-      desconto: Number(it.desconto || 0),
-      mecanicoExecutorId: it.mecanicoExecutorId ? Number(it.mecanicoExecutorId) : null,
-      observacao: it.observacao || null,
-    })),
-  })
-
-  const handleSaveOs = async () => {
-    if (!form.veiculoId) {
-      toast.error('Selecione ou cadastre o veículo do cliente primeiro.')
-      setActiveTab('GERAL')
-      return null
-    }
-    setSaving(true)
-    try {
-      let saved
-      if (editingOs) {
-        saved = await adminFetch(`/api/admin/oficina/ordens/${editingOs.id}`, {
-          method: 'PUT',
-          body: buildOsPayload(),
-        })
-        toast.success(`OS ${saved.numeroOs} salva com sucesso!`)
-      } else {
-        saved = await adminFetch('/api/admin/oficina/ordens', {
-          method: 'POST',
-          body: buildOsPayload(),
-        })
-        toast.success(`OS ${saved.numeroOs} criada com sucesso!`)
-      }
-      hydrateFormFromOs(saved)
-      loadOrdens()
-      return saved
-    } catch (err) {
-      toast.error(err.message || 'Erro ao salvar Ordem de Serviço')
-      return null
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const handleAlterarStatus = async (novoStatus) => {
-    if (!editingOs) return
-    let observacao = null
-    if (novoStatus === 'CANCELADA') {
-      observacao = window.prompt('Informe o motivo do cancelamento (as peças reservadas serão devolvidas ao estoque):')
-      if (observacao === null) return
-    }
-    setSaving(true)
-    try {
-      const updated = await adminFetch(`/api/admin/oficina/ordens/${editingOs.id}/status`, {
-        method: 'PATCH',
-        body: { status: novoStatus, observacao },
-      })
-      hydrateFormFromOs(updated)
-      loadOrdens()
-      toast.success(`Status alterado para ${OS_STATUS_META[novoStatus]?.label || novoStatus}!`)
-    } catch (err) {
-      toast.error(err.message || 'Erro ao alterar status')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  // Upload de fotos da OS
+  // Upload de fotos na OS
   const handleUploadOsFotos = async (e) => {
     const files = e.target.files
-    if (!files || files.length === 0 || !editingOs) return
+    if (!files || files.length === 0) return
+    let targetOs = editingOs
+    if (!targetOs) {
+      targetOs = await saveOsSilentlyOrToast(true)
+      if (!targetOs) return
+    }
     setUploadingFoto(true)
     try {
       const up = await adminUpload('/api/admin/uploads/oficina', files)
       const urls = up?.urls || (up?.url ? [up.url] : [])
-      let latest = editingOs
+      let latest = targetOs
       for (const url of urls) {
-        latest = await adminFetch(`/api/admin/oficina/ordens/${editingOs.id}/fotos`, {
+        latest = await adminFetch(`/api/admin/oficina/ordens/${targetOs.id}/fotos`, {
           method: 'POST',
           body: { url, etapa: fotoEtapa, legenda: fotoLegenda },
         })
@@ -608,7 +658,7 @@ export default function OficinaOrdens() {
       hydrateFormFromOs(latest)
       setFotoLegenda('')
       loadOrdens()
-      toast.success(`${urls.length} foto(s) anexada(s) à OS!`)
+      toast.success(`${urls.length} foto(s) salva(s) na OS!`)
     } catch (err) {
       toast.error(err.message || 'Erro ao anexar fotos')
     } finally {
@@ -631,7 +681,28 @@ export default function OficinaOrdens() {
     }
   }
 
-  // Receber direto na OS
+  // Cancelar OS
+  const handleCancelarOs = async () => {
+    if (!editingOs) return
+    const motivo = window.prompt('Motivo do cancelamento (as peças reservadas voltarão ao estoque automaticamente):')
+    if (motivo === null) return
+    setSaving(true)
+    try {
+      const updated = await adminFetch(`/api/admin/oficina/ordens/${editingOs.id}/status`, {
+        method: 'PATCH',
+        body: { status: 'CANCELADA', observacao: motivo },
+      })
+      hydrateFormFromOs(updated)
+      loadOrdens()
+      toast.success('Ordem de Serviço cancelada e peças devolvidas ao estoque.')
+    } catch (err) {
+      toast.error(err.message || 'Erro ao cancelar OS')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // Pagamento Direto na OS (Passo 4)
   const handleConfirmPayInOs = async (e) => {
     e.preventDefault()
     if (!editingOs) return
@@ -646,9 +717,8 @@ export default function OficinaOrdens() {
         },
       })
       hydrateFormFromOs(updated)
-      setPayModalOpen(false)
       loadOrdens()
-      toast.success(`Pagamento registrado! OS ${updated.numeroOs} concluída.`)
+      toast.success(`OS ${updated.numeroOs} paga e concluída! Já pode imprimir a OS quitada para o cliente.`)
     } catch (err) {
       toast.error(err.message || 'Erro ao finalizar pagamento da OS')
     } finally {
@@ -656,7 +726,7 @@ export default function OficinaOrdens() {
     }
   }
 
-  // Enviar para recebimento no PDV
+  // Enviar para Caixa PDV (Passo 4)
   const handleEnviarPdv = async () => {
     if (!editingOs) return
     setSaving(true)
@@ -666,34 +736,39 @@ export default function OficinaOrdens() {
       })
       hydrateFormFromOs(updated)
       loadOrdens()
-      toast.success(`OS ${updated.numeroOs} enviada para a fila de recebimento do Caixa PDV!`)
+      toast.success(`OS ${updated.numeroOs} enviada para o Caixa PDV! Abra "OS Oficina" no PDV para receber.`)
     } catch (err) {
-      toast.error(err.message || 'Não foi possível enviar ao PDV')
+      toast.error(err.message || 'Erro ao enviar ao PDV')
     } finally {
       setSaving(false)
     }
   }
 
-  const quickMontadoraObj = montadoras.find(
-    (m) => m.name.toLowerCase() === String(quickCar.montadora || '').toLowerCase()
+  const newEntryMontadoraObj = montadoras.find(
+    (m) => m.name.toLowerCase() === String(newEntry.montadora || '').toLowerCase()
   )
 
   return (
     <AdminLayout
-      eyebrow="Centro Automotivo · Orçamentos & OS"
+      eyebrow="Centro Automotivo · Atendimento & Serviços"
       title="Ordens de Serviço & Orçamentos"
-      subtitle="Gerencie todo o ciclo de manutenção: orçamento com miniatura do carro, peças do estoque, mão de obra, fotos, impressão A4, WhatsApp e recebimento."
+      subtitle="Receba carros (mesmo de clientes novos na hora), lance peças e serviços, acompanhe o trabalho e entregue a OS detalhada pronta para pagamento."
       actions={
-        <button type="button" className="btn btn-primary" onClick={() => openNewOs()}>
-          <FaPlus /> Nova OS / Orçamento
+        <button
+          type="button"
+          className="btn btn-primary"
+          style={{ background: '#d97706', borderColor: '#f59e0b' }}
+          onClick={() => openNewOs()}
+        >
+          <FaPlus /> Receber Carro / Nova OS
         </button>
       }
     >
-      {/* Filtros */}
+      {/* Filtros da lista */}
       <div className="admin-toolbar panel" style={{ flexWrap: 'wrap', gap: 10 }}>
         <input
           className="admin-search-input"
-          placeholder="Buscar por nº OS, placa, modelo, cliente ou queixa..."
+          placeholder="Buscar por placa, nº OS, modelo, cliente ou queixa..."
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
         />
@@ -707,9 +782,7 @@ export default function OficinaOrdens() {
         >
           <option value="TODOS">Todos os status</option>
           {Object.entries(OS_STATUS_META).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v.label}
-            </option>
+            <option key={k} value={k}>{v.label}</option>
           ))}
         </select>
         <select
@@ -719,22 +792,27 @@ export default function OficinaOrdens() {
         >
           <option value="">Todos os mecânicos</option>
           {mecanicos.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.nome} {m.mecanico ? '(Mecânico)' : ''}
-            </option>
+            <option key={m.id} value={m.id}>{m.nome}</option>
           ))}
         </select>
       </div>
 
-      {/* Tabela de OS */}
+      {/* Lista de OS */}
       <div className="admin-card panel">
         {loading ? (
           <div className="skeleton" style={{ height: 280 }} />
         ) : ordens.length === 0 ? (
-          <div style={{ padding: 36, textAlign: 'center', color: 'var(--gray)' }}>
-            <p style={{ marginBottom: 14 }}>Nenhuma Ordem de Serviço encontrada para os filtros atuais.</p>
-            <button type="button" className="btn btn-primary" onClick={() => openNewOs()}>
-              <FaPlus /> Criar Primeira Ordem de Serviço
+          <div style={{ padding: 40, textAlign: 'center', color: 'var(--gray)' }}>
+            <p style={{ marginBottom: 14, fontSize: '0.95rem' }}>
+              Nenhuma Ordem de Serviço encontrada. Clique abaixo para receber o primeiro carro!
+            </p>
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ background: '#d97706', borderColor: '#f59e0b' }}
+              onClick={() => openNewOs()}
+            >
+              <FaPlus /> Receber Carro / Nova OS
             </button>
           </div>
         ) : (
@@ -745,9 +823,9 @@ export default function OficinaOrdens() {
                   <th>Veículo</th>
                   <th>Nº OS / Cliente</th>
                   <th>Mecânico</th>
-                  <th>Status / Estoque</th>
+                  <th>Situação</th>
                   <th>Pagamento</th>
-                  <th>Peças / Serviços / Total</th>
+                  <th>Total</th>
                   <th>Ações</th>
                 </tr>
               </thead>
@@ -793,26 +871,34 @@ export default function OficinaOrdens() {
                       </td>
                       <td>
                         <span className={`admin-badge ${pg.cls}`}>{pg.label}</span>
-                        {o.formaPagamento && (
-                          <span className="admin-subtext mono">{o.formaPagamento}</span>
-                        )}
+                        {o.formaPagamento && <span className="admin-subtext mono">{o.formaPagamento}</span>}
                       </td>
                       <td className="mono">
                         <span className="admin-subtext">
                           P: {formatCurrency(Number(o.subtotalPecas || 0))} · MO: {formatCurrency(Number(o.subtotalServicos || 0))}
                         </span>
-                        <strong style={{ color: '#4ade80', fontSize: '0.96rem' }}>
+                        <strong style={{ color: '#4ade80', fontSize: '0.98rem' }}>
                           {formatCurrency(Number(o.total || 0))}
                         </strong>
                       </td>
                       <td onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          onClick={() => openExistingOs(o.id)}
-                        >
-                          Gerenciar OS
-                        </button>
+                        <div className="ofc-patio-actions">
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => openExistingOs(o.id, 3)}
+                          >
+                            Editar
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            style={{ background: '#16a34a', borderColor: '#16a34a' }}
+                            onClick={() => openExistingOs(o.id, 4)}
+                          >
+                            Entregar / OS
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   )
@@ -823,7 +909,7 @@ export default function OficinaOrdens() {
         )}
       </div>
 
-      {/* ==================== MODAL COMPLETO DA ORDEM DE SERVIÇO ==================== */}
+      {/* ==================== ASSISTENTE GUIADO DE 4 PASSOS DA OS ==================== */}
       {modalOpen && (
         <div className="admin-modal-backdrop" onClick={() => setModalOpen(false)}>
           <div className="admin-modal ofc-os-modal panel" onClick={(e) => e.stopPropagation()}>
@@ -831,7 +917,7 @@ export default function OficinaOrdens() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
                   <FaWrench style={{ color: '#f59e0b' }} />
-                  {editingOs ? `${editingOs.numeroOs}` : 'Nova Ordem de Serviço / Orçamento'}
+                  {editingOs ? `${editingOs.numeroOs} — ${selectedVehicle?.montadora || ''} ${selectedVehicle?.modelo || ''}` : 'Receber Carro / Nova Ordem de Serviço'}
                 </h2>
                 {editingOs && (
                   <>
@@ -849,229 +935,407 @@ export default function OficinaOrdens() {
               </button>
             </div>
 
-            {/* Abas do Modal */}
-            <div className="ofc-tabs">
-              <button
-                type="button"
-                className={`ofc-tab-btn ${activeTab === 'GERAL' ? 'is-active' : ''}`}
-                onClick={() => setActiveTab('GERAL')}
-              >
-                <FaCar /> 1. Veículo &amp; Diagnóstico
-              </button>
-              <button
-                type="button"
-                className={`ofc-tab-btn ${activeTab === 'ITENS' ? 'is-active' : ''}`}
-                onClick={() => setActiveTab('ITENS')}
-              >
-                <FaCubes /> 2. Peças &amp; Mão de Obra ({form.itens.length})
-              </button>
-              <button
-                type="button"
-                className={`ofc-tab-btn ${activeTab === 'FOTOS' ? 'is-active' : ''}`}
-                onClick={() => setActiveTab('FOTOS')}
-              >
-                <FaCamera /> 3. Fotos ({editingOs?.fotos?.length || 0}) &amp; Histórico
-              </button>
+            {/* LINHA DO TEMPO VISUAL DOS 4 PASSOS */}
+            <div className="ofc-wizard-steps" role="tablist">
+              {WIZARD_STEPS.map((st) => {
+                const isActive = step === st.num
+                const isDone =
+                  (st.num === 1 && Boolean(form.veiculoId) && step > 1) ||
+                  (st.num === 2 && Boolean(editingOs) && step > 2) ||
+                  (st.num === 3 && Boolean(editingOs) && step > 3) ||
+                  (st.num === 4 && editingOs?.statusPagamento === 'PAGO')
+                const disabled = st.num > 1 && !form.veiculoId
+                return (
+                  <button
+                    key={st.num}
+                    type="button"
+                    disabled={disabled}
+                    className={`ofc-wizard-step ${isActive ? 'is-active' : isDone ? 'is-done' : ''}`}
+                    onClick={() => handleGoToStep(st.num)}
+                  >
+                    <span className="ofc-wizard-dot">{isDone && !isActive ? '✓' : st.num}</span>
+                    <span className="ofc-wizard-step-label">{st.label}</span>
+                  </button>
+                )
+              })}
             </div>
 
-            {/* ========== ABA 1: VEÍCULO, CLIENTE & DIAGNÓSTICO ========== */}
-            {activeTab === 'GERAL' && (
-              <div className="ofc-os-grid-geral">
-                {/* Coluna Esquerda: Preview Visual do Veículo */}
-                <div className="panel" style={{ padding: 14, background: 'var(--surface-2)' }}>
-                  <CarThumbnail
-                    montadora={selectedVehicle?.montadora || ''}
-                    modelo={selectedVehicle?.modelo || ''}
-                    carroceria={selectedVehicle?.carroceria}
-                    cor={selectedVehicle?.cor || 'PRATA'}
-                    placa={selectedVehicle?.placa || ''}
-                    fotoUrl={selectedVehicle?.fotoUrl}
-                    size="lg"
-                  />
-                  {selectedVehicle ? (
-                    <div style={{ marginTop: 12, fontSize: '0.82rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      <strong style={{ color: '#fff', fontSize: '0.96rem' }}>
-                        {selectedVehicle.montadora} {selectedVehicle.modelo} {selectedVehicle.anoModelo || ''}
-                      </strong>
-                      <span className="mono" style={{ color: '#fbbf24' }}>
-                        Placa: {formatPlaca(selectedVehicle.placa)} · Cor: {selectedVehicle.cor}
-                      </span>
-                      <span style={{ color: 'var(--gray)' }}>
-                        Cliente: <strong style={{ color: '#fff' }}>{selectedVehicle.clienteNome}</strong>
-                      </span>
-                      {selectedVehicle.clienteTelefone && (
-                        <span className="mono" style={{ color: 'var(--gray)' }}>
-                          Fone: {selectedVehicle.clienteTelefone}
-                        </span>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="admin-subtext" style={{ marginTop: 10, textAlign: 'center' }}>
-                      Selecione um veículo ao lado ou cadastre na hora para ver a miniatura colorida.
-                    </p>
-                  )}
-
-                  {!isLocked && (
+            {/* ==================== PASSO 1: CLIENTE & CARRO ==================== */}
+            {step === 1 && (
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: '1.05rem' }}>Passo 1 · De qual cliente e carro é este serviço?</h3>
+                    <span className="admin-subtext">
+                      Procure pela placa se o carro já veio antes, ou clique em <strong>Cliente ou Carro Novo</strong> para cadastrar na hora (só Nome, Telefone e Placa!).
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8 }}>
                     <button
                       type="button"
-                      className="btn btn-outline ofc-preview-btn"
-                      onClick={() => setQuickCarOpen((v) => !v)}
+                      className={`btn btn-sm ${carPickerMode === 'BUSCAR' ? 'btn-primary' : 'btn-outline'}`}
+                      onClick={() => setCarPickerMode('BUSCAR')}
                     >
-                      <FaPlus /> {quickCarOpen ? 'Fechar Cadastro Rápido' : 'Cadastrar Veículo na Hora'}
+                      <FaSearch /> Carro já cadastrado ({veiculos.length})
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${carPickerMode === 'NOVO' ? 'btn-primary' : 'btn-outline'}`}
+                      style={carPickerMode === 'NOVO' ? { background: '#d97706', borderColor: '#f59e0b' } : { borderColor: 'rgba(245,158,11,0.5)', color: '#fde68a' }}
+                      onClick={() => setCarPickerMode('NOVO')}
+                    >
+                      <FaUserPlus /> + Cliente ou Carro Novo
+                    </button>
+                  </div>
                 </div>
 
-                {/* Coluna Direita: Campos da OS (ou Cadastro Rápido de Carro) */}
-                <div>
-                  {quickCarOpen ? (
-                    <form
-                      onSubmit={handleSaveQuickCar}
-                      className="panel"
-                      style={{ padding: 16, borderColor: 'rgba(245,158,11,0.45)', marginBottom: 14 }}
-                    >
-                      <h3 style={{ margin: '0 0 12px', color: '#fde68a' }}>Cadastro Rápido de Veículo</h3>
-                      <div className="admin-form-grid">
-                        <div className="form-field admin-form-full">
-                          <label>Cliente Proprietário *</label>
-                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr', gap: 8 }}>
-                            <input
-                              placeholder="Filtrar cliente por nome ou CPF..."
-                              value={clienteBusca}
-                              onChange={(e) => setClienteBusca(e.target.value)}
-                            />
-                            <select
-                              value={quickCar.clienteId}
-                              onChange={(e) => setQuickCar((p) => ({ ...p, clienteId: e.target.value }))}
-                              required
-                            >
-                              <option value="">Selecione o cliente...</option>
-                              {clientesOpt.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  {c.nome} {c.telefone ? `· ${c.telefone}` : ''}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-                        <div className="form-field">
-                          <label>Placa *</label>
-                          <input
-                            className="mono"
-                            placeholder="ABC1D23"
-                            maxLength={8}
-                            value={quickCar.placa}
-                            onChange={(e) => setQuickCar((p) => ({ ...p, placa: e.target.value.toUpperCase() }))}
-                            required
-                          />
-                        </div>
-                        <div className="form-field">
-                          <label>Montadora *</label>
-                          <input
-                            list="quick-montadoras"
-                            value={quickCar.montadora}
-                            onChange={(e) => setQuickCar((p) => ({ ...p, montadora: e.target.value }))}
-                            placeholder="Ex: Chevrolet"
-                            required
-                          />
-                          <datalist id="quick-montadoras">
-                            {montadoras.map((m) => <option key={m.id} value={m.name} />)}
-                          </datalist>
-                        </div>
-                        <div className="form-field">
-                          <label>Modelo *</label>
-                          <input
-                            list="quick-modelos"
-                            value={quickCar.modelo}
-                            onChange={(e) => {
-                              const val = e.target.value
-                              setQuickCar((p) => ({ ...p, modelo: val, carroceria: inferirCarroceria(val) }))
-                            }}
-                            placeholder="Ex: Onix"
-                            required
-                          />
-                          <datalist id="quick-modelos">
-                            {(quickMontadoraObj?.modelos || []).map((m) => <option key={m.id} value={m.nome} />)}
-                          </datalist>
-                        </div>
-                        <div className="form-field">
-                          <label>Carroceria</label>
-                          <select
-                            value={quickCar.carroceria}
-                            onChange={(e) => setQuickCar((p) => ({ ...p, carroceria: e.target.value }))}
-                          >
-                            {CARROCERIAS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
-                          </select>
-                        </div>
-                        <div className="form-field admin-form-full">
-                          <label>Cor do Carro</label>
-                          <div className="ofc-color-grid">
-                            {CAR_COLORS.map((c) => (
-                              <button
-                                key={c.key}
-                                type="button"
-                                className={`ofc-color-chip ${quickCar.cor === c.key ? 'is-selected' : ''}`}
-                                onClick={() => setQuickCar((p) => ({ ...p, cor: c.key }))}
-                              >
-                                <span className="ofc-color-dot" style={{ background: c.hex }} />
-                                {c.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                        <div className="form-field">
-                          <label>Ano</label>
-                          <input
-                            type="number"
-                            className="mono"
-                            value={quickCar.anoModelo}
-                            onChange={(e) => setQuickCar((p) => ({ ...p, anoModelo: e.target.value }))}
-                          />
-                        </div>
-                        <div className="form-field">
-                          <label>KM Atual</label>
-                          <input
-                            type="number"
-                            className="mono"
-                            value={quickCar.kmAtual}
-                            onChange={(e) => setQuickCar((p) => ({ ...p, kmAtual: e.target.value }))}
-                          />
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
-                        <button type="button" className="btn btn-outline btn-sm" onClick={() => setQuickCarOpen(false)}>
-                          Cancelar
-                        </button>
-                        <button type="submit" className="btn btn-primary btn-sm" disabled={savingQuickCar}>
-                          {savingQuickCar ? 'Salvando...' : 'Salvar e Selecionar Veículo'}
-                        </button>
-                      </div>
-                    </form>
-                  ) : null}
+                {carPickerMode === 'BUSCAR' ? (
+                  <div>
+                    <div style={{ position: 'relative', marginBottom: 14 }}>
+                      <FaSearch style={{ position: 'absolute', left: 12, top: 13, color: 'var(--gray)' }} />
+                      <input
+                        style={{ width: '100%', paddingLeft: 36, fontSize: '0.95rem', height: 42 }}
+                        placeholder="Digite a PLACA (ex: ABC1D23) ou o NOME do cliente..."
+                        value={carSearch}
+                        onChange={(e) => setCarSearch(e.target.value)}
+                      />
+                    </div>
 
+                    {filteredVeiculos.length === 0 ? (
+                      <div className="panel" style={{ padding: 28, textAlign: 'center', background: 'var(--surface-2)' }}>
+                        <p style={{ margin: '0 0 12px', color: 'var(--gray)' }}>
+                          Nenhum carro encontrado {carSearch ? `para "${carSearch}"` : 'na garagem'}.
+                        </p>
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          style={{ background: '#d97706', borderColor: '#f59e0b' }}
+                          onClick={() => {
+                            setNewEntry((p) => ({ ...p, placa: carSearch.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 7) }))
+                            setCarPickerMode('NOVO')
+                          }}
+                        >
+                          <FaUserPlus /> Cadastrar Cliente e Carro Agora
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="ofc-car-picker-grid">
+                        {filteredVeiculos.map((v) => {
+                          const isSel = String(form.veiculoId) === String(v.id)
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              className={`ofc-car-picker-card ${isSel ? 'is-selected' : ''}`}
+                              onClick={() => {
+                                setForm((p) => ({
+                                  ...p,
+                                  veiculoId: String(v.id),
+                                  clienteId: String(v.clienteId || ''),
+                                  kmEntrada: v.kmAtual ? String(v.kmAtual) : p.kmEntrada,
+                                }))
+                              }}
+                            >
+                              <CarThumbnail
+                                montadora={v.montadora}
+                                modelo={v.modelo}
+                                carroceria={v.carroceria}
+                                cor={v.cor}
+                                placa={v.placa}
+                                fotoUrl={v.fotoUrl}
+                                size="md"
+                              />
+                              <div>
+                                <strong style={{ display: 'block', fontSize: '0.92rem' }}>
+                                  {v.montadora} {v.modelo} {v.anoModelo || ''}
+                                </strong>
+                                <span className="admin-subtext">{v.clienteNome}</span>
+                                <span className="admin-subtext mono">{Number(v.kmAtual || 0).toLocaleString('pt-BR')} km</span>
+                              </div>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+
+                    <div className="ofc-os-footer">
+                      <span className="admin-subtext">
+                        {selectedVehicle
+                          ? `Selecionado: ${selectedVehicle.montadora} ${selectedVehicle.modelo} (${formatPlaca(selectedVehicle.placa)}) — ${selectedVehicle.clienteNome}`
+                          : 'Toque no cartão do carro acima para continuar.'}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={!form.veiculoId}
+                        onClick={() => setStep(2)}
+                      >
+                        Continuar para Entrada <FaArrowRight />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <form onSubmit={handleCreateNewClientAndCar}>
+                    <div className="ofc-os-grid-geral">
+                      {/* Preview da miniatura */}
+                      <div className="panel" style={{ padding: 14, background: 'var(--surface-2)' }}>
+                        <CarThumbnail
+                          montadora={newEntry.montadora}
+                          modelo={newEntry.modelo}
+                          carroceria={newEntry.carroceria}
+                          cor={newEntry.cor}
+                          placa={newEntry.placa || 'ABC1D23'}
+                          size="lg"
+                        />
+                        <p className="admin-subtext" style={{ marginTop: 10, textAlign: 'center' }}>
+                          O cliente <strong>não precisa criar senha nem e-mail</strong>. Informe apenas Nome, Telefone e os dados do carro!
+                        </p>
+                      </div>
+
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                        {/* Bloco 1: Cliente */}
+                        <div className="panel" style={{ padding: 14, background: 'var(--surface-2)' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                            <strong style={{ color: '#fde68a' }}>1. Dados do Cliente</strong>
+                            <div style={{ display: 'flex', gap: 6 }}>
+                              <button
+                                type="button"
+                                className={`admin-icon-btn ${newEntry.modoCliente === 'NOVO' ? 'is-active' : ''}`}
+                                style={newEntry.modoCliente === 'NOVO' ? { borderColor: '#f59e0b', color: '#fff', background: 'rgba(245,158,11,0.16)' } : undefined}
+                                onClick={() => setNewEntry((p) => ({ ...p, modoCliente: 'NOVO' }))}
+                              >
+                                Cliente Novo (na hora)
+                              </button>
+                              <button
+                                type="button"
+                                className={`admin-icon-btn ${newEntry.modoCliente === 'EXISTENTE' ? 'is-active' : ''}`}
+                                style={newEntry.modoCliente === 'EXISTENTE' ? { borderColor: '#f59e0b', color: '#fff', background: 'rgba(245,158,11,0.16)' } : undefined}
+                                onClick={() => setNewEntry((p) => ({ ...p, modoCliente: 'EXISTENTE' }))}
+                              >
+                                Já é cliente da loja
+                              </button>
+                            </div>
+                          </div>
+
+                          {newEntry.modoCliente === 'NOVO' ? (
+                            <div className="admin-form-grid">
+                              <div className="form-field">
+                                <label>Nome do Cliente *</label>
+                                <input
+                                  placeholder="Ex: José da Silva"
+                                  value={newEntry.clienteNome}
+                                  onChange={(e) => setNewEntry((p) => ({ ...p, clienteNome: e.target.value }))}
+                                  required
+                                />
+                              </div>
+                              <div className="form-field">
+                                <label>WhatsApp / Telefone</label>
+                                <input
+                                  placeholder="(11) 99999-0000"
+                                  value={newEntry.clienteTelefone}
+                                  onChange={(e) => setNewEntry((p) => ({ ...p, clienteTelefone: e.target.value }))}
+                                />
+                              </div>
+                              <div className="form-field admin-form-full">
+                                <label>CPF (opcional — só preencha se o cliente quiser na nota)</label>
+                                <input
+                                  className="mono"
+                                  placeholder="000.000.000-00 (opcional)"
+                                  value={newEntry.clienteCpf}
+                                  onChange={(e) => setNewEntry((p) => ({ ...p, clienteCpf: e.target.value }))}
+                                />
+                              </div>
+                            </div>
+                          ) : (
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr', gap: 8 }}>
+                              <input
+                                placeholder="Filtrar cliente por nome ou CPF..."
+                                value={clienteBusca}
+                                onChange={(e) => setClienteBusca(e.target.value)}
+                              />
+                              <select
+                                value={newEntry.clienteId}
+                                onChange={(e) => setNewEntry((p) => ({ ...p, clienteId: e.target.value }))}
+                                required
+                              >
+                                <option value="">Selecione o cliente...</option>
+                                {clientesOpt.map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {c.nome} {c.telefone ? `· ${c.telefone}` : ''}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Bloco 2: Carro */}
+                        <div className="panel" style={{ padding: 14, background: 'var(--surface-2)' }}>
+                          <strong style={{ display: 'block', color: '#fde68a', marginBottom: 10 }}>2. Dados do Carro</strong>
+                          <div className="admin-form-grid">
+                            <div className="form-field">
+                              <label>Placa *</label>
+                              <input
+                                className="mono"
+                                style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em' }}
+                                placeholder="ABC-1D23"
+                                maxLength={8}
+                                value={newEntry.placa}
+                                onChange={(e) => setNewEntry((p) => ({ ...p, placa: e.target.value.toUpperCase() }))}
+                                required
+                              />
+                            </div>
+                            <div className="form-field">
+                              <label>Montadora *</label>
+                              <input
+                                list="new-entry-montadoras"
+                                placeholder="Ex: Chevrolet, Fiat, VW..."
+                                value={newEntry.montadora}
+                                onChange={(e) => setNewEntry((p) => ({ ...p, montadora: e.target.value }))}
+                                required
+                              />
+                              <datalist id="new-entry-montadoras">
+                                {montadoras.map((m) => <option key={m.id} value={m.name} />)}
+                              </datalist>
+                            </div>
+                            <div className="form-field">
+                              <label>Modelo *</label>
+                              <input
+                                list="new-entry-modelos"
+                                placeholder="Ex: Onix, Gol, Corolla..."
+                                value={newEntry.modelo}
+                                onChange={(e) => {
+                                  const val = e.target.value
+                                  setNewEntry((p) => ({ ...p, modelo: val, carroceria: inferirCarroceria(val) }))
+                                }}
+                                required
+                              />
+                              <datalist id="new-entry-modelos">
+                                {(newEntryMontadoraObj?.modelos || []).map((m) => <option key={m.id} value={m.nome} />)}
+                              </datalist>
+                            </div>
+                            <div className="form-field">
+                              <label>Ano / KM Atual</label>
+                              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                                <input
+                                  type="number"
+                                  className="mono"
+                                  placeholder="Ano"
+                                  value={newEntry.anoModelo}
+                                  onChange={(e) => setNewEntry((p) => ({ ...p, anoModelo: e.target.value }))}
+                                />
+                                <input
+                                  type="number"
+                                  className="mono"
+                                  placeholder="KM"
+                                  value={newEntry.kmAtual}
+                                  onChange={(e) => setNewEntry((p) => ({ ...p, kmAtual: e.target.value }))}
+                                />
+                              </div>
+                            </div>
+                            <div className="form-field admin-form-full">
+                              <label>Cor do Carro</label>
+                              <div className="ofc-color-grid">
+                                {CAR_COLORS.map((c) => (
+                                  <button
+                                    key={c.key}
+                                    type="button"
+                                    className={`ofc-color-chip ${newEntry.cor === c.key ? 'is-selected' : ''}`}
+                                    onClick={() => setNewEntry((p) => ({ ...p, cor: c.key }))}
+                                  >
+                                    <span className="ofc-color-dot" style={{ background: c.hex }} />
+                                    {c.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                            <div className="form-field">
+                              <label>Tipo de Carroceria</label>
+                              <select
+                                value={newEntry.carroceria}
+                                onChange={(e) => setNewEntry((p) => ({ ...p, carroceria: e.target.value }))}
+                              >
+                                {CARROCERIAS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+                              </select>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="ofc-os-footer">
+                      <button type="button" className="btn btn-outline" onClick={() => setCarPickerMode('BUSCAR')}>
+                        <FaArrowLeft /> Voltar à Busca
+                      </button>
+                      <button
+                        type="submit"
+                        className="btn btn-primary"
+                        style={{ background: '#d97706', borderColor: '#f59e0b' }}
+                        disabled={savingNewEntry}
+                      >
+                        {savingNewEntry ? 'Cadastrando...' : 'Cadastrar e Continuar para Entrada'} <FaArrowRight />
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
+
+            {/* ==================== PASSO 2: ENTRADA & DIAGNÓSTICO ==================== */}
+            {step === 2 && (
+              <div>
+                <div className="ofc-os-grid-geral">
+                  {/* Resumo fixo do carro selecionado */}
+                  <div className="panel" style={{ padding: 14, background: 'var(--surface-2)' }}>
+                    <CarThumbnail
+                      montadora={selectedVehicle?.montadora || ''}
+                      modelo={selectedVehicle?.modelo || ''}
+                      carroceria={selectedVehicle?.carroceria}
+                      cor={selectedVehicle?.cor || 'PRATA'}
+                      placa={selectedVehicle?.placa || ''}
+                      fotoUrl={selectedVehicle?.fotoUrl}
+                      size="lg"
+                    />
+                    {selectedVehicle && (
+                      <div style={{ marginTop: 12, fontSize: '0.84rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        <strong style={{ color: '#fff', fontSize: '1rem' }}>
+                          {selectedVehicle.montadora} {selectedVehicle.modelo} {selectedVehicle.anoModelo || ''}
+                        </strong>
+                        <span className="mono" style={{ color: '#fbbf24' }}>
+                          Placa: {formatPlaca(selectedVehicle.placa)} · Cor: {selectedVehicle.cor}
+                        </span>
+                        <span style={{ color: 'var(--gray)' }}>
+                          Cliente: <strong style={{ color: '#fff' }}>{selectedVehicle.clienteNome}</strong>
+                        </span>
+                        {selectedVehicle.clienteTelefone && (
+                          <span className="mono" style={{ color: 'var(--gray)' }}>
+                            WhatsApp: {selectedVehicle.clienteTelefone}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {!isLocked && (
+                      <button
+                        type="button"
+                        className="btn btn-outline ofc-preview-btn"
+                        onClick={() => setStep(1)}
+                      >
+                        <FaCar /> Trocar Carro / Cliente
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Campos claros da entrada na oficina */}
                   <div className="admin-form-grid">
                     <div className="form-field admin-form-full">
-                      <label>Veículo (Placa · Modelo · Cliente) *</label>
-                      <select
-                        value={form.veiculoId}
+                      <label>O que o cliente relatou ao chegar? (Queixa / Pedido)</label>
+                      <textarea
+                        rows={2}
                         disabled={isLocked}
-                        onChange={(e) => {
-                          const v = veiculos.find((x) => String(x.id) === e.target.value)
-                          setForm((p) => ({
-                            ...p,
-                            veiculoId: e.target.value,
-                            clienteId: v ? String(v.clienteId) : '',
-                            kmEntrada: v?.kmAtual ? String(v.kmAtual) : p.kmEntrada,
-                          }))
-                        }}
-                      >
-                        <option value="">Selecione o veículo na garagem...</option>
-                        {veiculos.map((v) => (
-                          <option key={v.id} value={v.id}>
-                            {formatPlaca(v.placa)} — {v.montadora} {v.modelo} ({v.cor}) · {v.clienteNome}
-                          </option>
-                        ))}
-                      </select>
+                        placeholder="Ex: Barulho ao frear na dianteira, luz de injeção acesa, revisão dos 60.000 km..."
+                        value={form.queixaCliente}
+                        onChange={(e) => setForm((p) => ({ ...p, queixaCliente: e.target.value }))}
+                      />
                     </div>
 
                     <div className="form-field">
@@ -1084,30 +1348,30 @@ export default function OficinaOrdens() {
                         <option value="">Selecionar mecânico...</option>
                         {mecanicos.map((m) => (
                           <option key={m.id} value={m.id}>
-                            {m.nome} {m.mecanico ? `· Mecânico (${Number(m.comissaoPct || 0)}%)` : `· ${m.cargo || m.role}`}
+                            {m.nome} {m.mecanico ? `· Mecânico (${Number(m.comissaoPct || 0)}%)` : ''}
                           </option>
                         ))}
                       </select>
                     </div>
 
                     <div className="form-field">
-                      <label>Status Inicial / Atual</label>
+                      <label>Situação do Serviço</label>
                       <select
                         value={form.status}
                         disabled={isLocked}
                         onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}
                       >
-                        <option value="ORCAMENTO">Orçamento (não baixa estoque)</option>
-                        <option value="AGUARDANDO_APROVACAO">Aguardando Aprovação (não baixa estoque)</option>
-                        <option value="APROVADA">Aprovada (reserva/baixa peças)</option>
-                        <option value="EM_EXECUCAO">Em Execução (reserva/baixa peças)</option>
+                        <option value="ORCAMENTO">Orçamento (não baixa peças ainda)</option>
+                        <option value="AGUARDANDO_APROVACAO">Aguardando Aprovação do Cliente</option>
+                        <option value="APROVADA">Aprovada (reserva peças do estoque)</option>
+                        <option value="EM_EXECUCAO">Em Execução no Box (reserva peças)</option>
                         <option value="AGUARDANDO_PECA">Aguardando Peça</option>
-                        <option value="PRONTO_RETIRADA">Pronto p/ Retirada</option>
+                        <option value="PRONTO_RETIRADA">Pronto p/ Retirada do Cliente</option>
                       </select>
                     </div>
 
                     <div className="form-field">
-                      <label>KM de Entrada</label>
+                      <label>KM na Entrada da Oficina</label>
                       <input
                         type="number"
                         min="0"
@@ -1120,29 +1384,7 @@ export default function OficinaOrdens() {
                     </div>
 
                     <div className="form-field">
-                      <label>Garantia (dias)</label>
-                      <input
-                        type="number"
-                        min="0"
-                        className="mono"
-                        disabled={isLocked}
-                        value={form.garantiaDias}
-                        onChange={(e) => setForm((p) => ({ ...p, garantiaDias: e.target.value }))}
-                      />
-                    </div>
-
-                    <div className="form-field">
-                      <label>Previsão de Entrega</label>
-                      <input
-                        type="datetime-local"
-                        disabled={isLocked}
-                        value={form.previsaoEntrega}
-                        onChange={(e) => setForm((p) => ({ ...p, previsaoEntrega: e.target.value }))}
-                      />
-                    </div>
-
-                    <div className="form-field">
-                      <label>Nível de Combustível na Entrada</label>
+                      <label>Combustível no Tanque na Entrada</label>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         {NIVEIS_COMBUSTIVEL.map((n) => (
                           <button
@@ -1158,58 +1400,74 @@ export default function OficinaOrdens() {
                       </div>
                     </div>
 
-                    <div className="form-field admin-form-full">
-                      <label>Queixa / Relato do Cliente</label>
-                      <textarea
-                        rows={2}
+                    <div className="form-field">
+                      <label>Previsão de Entrega</label>
+                      <input
+                        type="datetime-local"
                         disabled={isLocked}
-                        placeholder="Ex: Barulho ao frear na roda dianteira direita, revisão dos 60.000 km..."
-                        value={form.queixaCliente}
-                        onChange={(e) => setForm((p) => ({ ...p, queixaCliente: e.target.value }))}
+                        value={form.previsaoEntrega}
+                        onChange={(e) => setForm((p) => ({ ...p, previsaoEntrega: e.target.value }))}
+                      />
+                    </div>
+
+                    <div className="form-field">
+                      <label>Garantia do Serviço (dias)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        className="mono"
+                        disabled={isLocked}
+                        value={form.garantiaDias}
+                        onChange={(e) => setForm((p) => ({ ...p, garantiaDias: e.target.value }))}
                       />
                     </div>
 
                     <div className="form-field admin-form-full">
-                      <label>Diagnóstico Técnico / Serviços Executados</label>
+                      <label>Diagnóstico Técnico / Resumo do que foi feito (sai na OS do cliente)</label>
                       <textarea
                         rows={3}
                         disabled={isLocked}
-                        placeholder="Parecer técnico do mecânico, medições, peças substituídas e recomendações..."
+                        placeholder="Descreva o defeito encontrado, medições e serviços executados no veículo..."
                         value={form.diagnosticoTecnico}
                         onChange={(e) => setForm((p) => ({ ...p, diagnosticoTecnico: e.target.value }))}
                       />
                     </div>
+                  </div>
+                </div>
 
-                    <div className="form-field admin-form-full">
-                      <label>Observações Internas (não aparecem na impressão do cliente)</label>
-                      <textarea
-                        rows={2}
-                        disabled={isLocked}
-                        placeholder="Anotações internas da equipe..."
-                        value={form.observacoesInternas}
-                        onChange={(e) => setForm((p) => ({ ...p, observacoesInternas: e.target.value }))}
-                      />
-                    </div>
+                <div className="ofc-os-footer">
+                  <button type="button" className="btn btn-outline" onClick={() => setStep(1)}>
+                    <FaArrowLeft /> Voltar (Carro)
+                  </button>
+                  <div className="ofc-os-footer-group">
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={saving}
+                      onClick={() => handleGoToStep(3)}
+                    >
+                      {saving ? 'Salvando...' : 'Salvar e Lançar Peças & Serviços'} <FaArrowRight />
+                    </button>
                   </div>
                 </div>
               </div>
             )}
 
-            {/* ========== ABA 2: PEÇAS & MÃO DE OBRA ========== */}
-            {activeTab === 'ITENS' && (
+            {/* ==================== PASSO 3: PEÇAS, SERVIÇOS & FOTOS ==================== */}
+            {step === 3 && (
               <div>
                 {!isLocked && (
                   <div className="ofc-os-grid-itens">
                     {/* Bloco Peças */}
                     <div className="panel" style={{ padding: 14, background: 'var(--surface-2)' }}>
                       <h4 style={{ margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: 6, color: '#fca5a5' }}>
-                        <FaCubes /> Adicionar Peças (Estoque GuinaCar ou Avulsa)
+                        <FaCubes /> Peças Utilizadas (Estoque da Loja ou Avulsa)
                       </h4>
                       <div style={{ position: 'relative', marginBottom: 10 }}>
                         <FaSearch style={{ position: 'absolute', left: 11, top: 13, color: 'var(--gray)', fontSize: '0.8rem', pointerEvents: 'none' }} />
                         <input
                           style={{ width: '100%', paddingLeft: 32 }}
-                          placeholder="Buscar peça no estoque por nome, SKU ou código de barras..."
+                          placeholder="Buscar peça do estoque por nome, código ou código de barras..."
                           value={pecaBusca}
                           onChange={(e) => setPecaBusca(e.target.value)}
                         />
@@ -1268,11 +1526,11 @@ export default function OficinaOrdens() {
 
                       <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 10 }}>
                         <span className="admin-subtext" style={{ display: 'block', marginBottom: 6 }}>
-                          Ou lançar peça avulsa / comprada fora:
+                          Ou lançar peça avulsa (comprada fora):
                         </span>
                         <div className="ofc-inline-add-3">
                           <input
-                            placeholder="Nome da peça avulsa"
+                            placeholder="Nome da peça"
                             value={avulsaNome}
                             onChange={(e) => setAvulsaNome(e.target.value)}
                           />
@@ -1301,10 +1559,10 @@ export default function OficinaOrdens() {
                       </div>
                     </div>
 
-                    {/* Bloco Serviços / Mão de Obra */}
+                    {/* Bloco Serviços */}
                     <div className="panel" style={{ padding: 14, background: 'var(--surface-2)' }}>
                       <h4 style={{ margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: 6, color: '#fcd34d' }}>
-                        <FaTools /> Adicionar Serviço / Mão de Obra
+                        <FaTools /> Serviços / Mão de Obra
                       </h4>
                       <div style={{ display: 'flex', gap: 8, marginBottom: 10, alignItems: 'center' }}>
                         <select
@@ -1312,7 +1570,7 @@ export default function OficinaOrdens() {
                           value={servSelectId}
                           onChange={(e) => setServSelectId(e.target.value)}
                         >
-                          <option value="">Selecionar do catálogo da oficina...</option>
+                          <option value="">Escolher serviço da tabela...</option>
                           {servicosCatalogo.map((s) => (
                             <option key={s.id} value={s.id}>
                               {s.nome} — {formatCurrency(Number(s.precoPadrao || 0))}
@@ -1332,11 +1590,11 @@ export default function OficinaOrdens() {
 
                       <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 10 }}>
                         <span className="admin-subtext" style={{ display: 'block', marginBottom: 6 }}>
-                          Ou digitar serviço / mão de obra avulsa:
+                          Ou digitar serviço avulso:
                         </span>
                         <div className="ofc-inline-add-2">
                           <input
-                            placeholder="Descrição do serviço realizado"
+                            placeholder="Descrição da mão de obra"
                             value={servAvulsoNome}
                             onChange={(e) => setServAvulsoNome(e.target.value)}
                           />
@@ -1349,7 +1607,7 @@ export default function OficinaOrdens() {
                             value={servAvulsoValor}
                             onChange={(e) => setServAvulsoValor(e.target.value)}
                           />
-                          <button type="button" className="btn btn-outline btn-sm" style={{ height: 38 }} onClick={addServicoAvulso} title="Adicionar serviço avulso">
+                          <button type="button" className="btn btn-outline btn-sm" style={{ height: 38 }} onClick={addServicoAvulso} title="Adicionar serviço">
                             <FaPlus />
                           </button>
                         </div>
@@ -1358,13 +1616,9 @@ export default function OficinaOrdens() {
                   </div>
                 )}
 
-                {/* Tabela de Itens Lançados */}
-                {form.itens.length === 0 ? (
-                  <p className="admin-subtext" style={{ textAlign: 'center', padding: 20 }}>
-                    Nenhum item lançado ainda. Busque peças no estoque ou adicione serviços acima.
-                  </p>
-                ) : (
-                  <div className="admin-table-wrap">
+                {/* Tabela de Itens */}
+                {form.itens.length > 0 && (
+                  <div className="admin-table-wrap" style={{ marginBottom: 14 }}>
                     <table className="admin-table">
                       <thead>
                         <tr>
@@ -1386,20 +1640,8 @@ export default function OficinaOrdens() {
                           return (
                             <tr key={it._key}>
                               <td>
-                                <span
-                                  className={`admin-badge ${
-                                    it.tipo === 'SERVICO'
-                                      ? 'admin-badge-amber'
-                                      : it.tipo === 'PECA_ESTOQUE'
-                                      ? 'admin-badge-blue'
-                                      : 'admin-badge-gray'
-                                  }`}
-                                >
-                                  {it.tipo === 'SERVICO'
-                                    ? 'Mão de Obra'
-                                    : it.tipo === 'PECA_ESTOQUE'
-                                    ? 'Peça Estoque'
-                                    : 'Peça Avulsa'}
+                                <span className={`admin-badge ${it.tipo === 'SERVICO' ? 'admin-badge-amber' : it.tipo === 'PECA_ESTOQUE' ? 'admin-badge-blue' : 'admin-badge-gray'}`}>
+                                  {it.tipo === 'SERVICO' ? 'Mão de Obra' : it.tipo === 'PECA_ESTOQUE' ? 'Peça Estoque' : 'Peça Avulsa'}
                                 </span>
                                 {it.estoqueBaixadoQtd > 0 && (
                                   <span className="admin-subtext mono" style={{ color: '#86efac' }}>
@@ -1456,12 +1698,7 @@ export default function OficinaOrdens() {
                               </td>
                               {!isLocked && (
                                 <td>
-                                  <button
-                                    type="button"
-                                    className="admin-icon-btn"
-                                    onClick={() => removeItem(it._key)}
-                                    title="Remover item"
-                                  >
+                                  <button type="button" className="admin-icon-btn" onClick={() => removeItem(it._key)} title="Remover">
                                     <FaTrash />
                                   </button>
                                 </td>
@@ -1474,8 +1711,8 @@ export default function OficinaOrdens() {
                   </div>
                 )}
 
-                {/* Resumo Financeiro da OS */}
-                <div className="ofc-summary-bar">
+                {/* Resumo Financeiro */}
+                <div className="ofc-summary-bar" style={{ marginBottom: 18 }}>
                   <div className="ofc-summary-cell">
                     <span>Subtotal Peças</span>
                     <strong className="mono" style={{ color: '#fca5a5' }}>{formatCurrency(totals.pecas)}</strong>
@@ -1498,263 +1735,295 @@ export default function OficinaOrdens() {
                     />
                   </div>
                   <div className="ofc-summary-cell">
-                    <span>Total Geral da OS</span>
+                    <span>Total Geral</span>
                     <strong className="mono" style={{ color: '#4ade80', fontSize: '1.35rem' }}>
                       {formatCurrency(totals.total)}
                     </strong>
                   </div>
                 </div>
-              </div>
-            )}
 
-            {/* ========== ABA 3: FOTOS & HISTÓRICO ========== */}
-            {activeTab === 'FOTOS' && (
-              <div>
-                {!editingOs ? (
-                  <p className="admin-subtext" style={{ textAlign: 'center', padding: 24 }}>
-                    Salve a Ordem de Serviço primeiro (botão <strong>Salvar OS</strong> abaixo) para anexar fotos do veículo e dos serviços.
-                  </p>
-                ) : (
-                  <>
-                    <div className="panel" style={{ padding: 14, background: 'var(--surface-2)', marginBottom: 16 }}>
-                      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                        <select
-                          className="admin-select"
-                          value={fotoEtapa}
-                          onChange={(e) => setFotoEtapa(e.target.value)}
-                        >
-                          {ETAPAS_FOTO.map((e) => (
-                            <option key={e.key} value={e.key}>{e.label}</option>
-                          ))}
-                        </select>
-                        <input
-                          style={{ flex: '1 1 240px' }}
-                          placeholder="Legenda da foto (ex: Pastilha desgastada, Vazamento junta tampa)..."
-                          value={fotoLegenda}
-                          onChange={(e) => setFotoLegenda(e.target.value)}
-                        />
-                        <label className="btn btn-primary btn-sm" style={{ cursor: 'pointer', margin: 0 }}>
-                          <FaUpload /> {uploadingFoto ? 'Enviando...' : 'Adicionar Foto(s)'}
-                          <input
-                            type="file"
-                            multiple
-                            accept="image/jpeg,image/png,image/webp"
-                            hidden
-                            disabled={uploadingFoto}
-                            onChange={handleUploadOsFotos}
-                          />
-                        </label>
-                      </div>
-                    </div>
+                {/* Bloco de Fotos Integrado */}
+                <div className="panel" style={{ padding: 14, background: 'var(--surface-2)' }}>
+                  <h4 style={{ margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <FaCamera style={{ color: '#f59e0b' }} /> Fotos da Entrada / Serviço ({editingOs?.fotos?.length || 0})
+                  </h4>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
+                    <select value={fotoEtapa} onChange={(e) => setFotoEtapa(e.target.value)}>
+                      {ETAPAS_FOTO.map((e) => <option key={e.key} value={e.key}>{e.label}</option>)}
+                    </select>
+                    <input
+                      style={{ flex: '1 1 220px' }}
+                      placeholder="Legenda opcional (ex: Foto do painel/KM, Pastilha gasta...)"
+                      value={fotoLegenda}
+                      onChange={(e) => setFotoLegenda(e.target.value)}
+                    />
+                    <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', margin: 0, height: 38 }}>
+                      <FaUpload /> {uploadingFoto ? 'Enviando...' : 'Anexar Foto(s)'}
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/jpeg,image/png,image/webp"
+                        hidden
+                        disabled={uploadingFoto}
+                        onChange={handleUploadOsFotos}
+                      />
+                    </label>
+                  </div>
 
-                    {(editingOs.fotos || []).length === 0 ? (
-                      <p className="admin-subtext" style={{ marginBottom: 20 }}>
-                        Nenhuma foto anexada ainda. Registre fotos da entrada do carro, peças trocadas ou resultado final para transparência com o cliente.
-                      </p>
-                    ) : (
-                      <div className="ofc-photo-grid" style={{ marginBottom: 22 }}>
-                        {editingOs.fotos.map((f) => (
-                          <div key={f.id} className="ofc-photo-card">
-                            <img src={f.url} alt={f.legenda || 'Foto OS'} onClick={() => setLightboxUrl(f.url)} />
-                            <div className="ofc-photo-meta">
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <span className="admin-badge admin-badge-amber">{f.etapa}</span>
-                                <button
-                                  type="button"
-                                  className="admin-icon-btn"
-                                  onClick={() => handleRemoverFoto(f.id)}
-                                  title="Excluir foto"
-                                >
-                                  <FaTrash size={11} />
-                                </button>
-                              </div>
-                              {f.legenda && <div style={{ color: '#fff', marginTop: 4 }}>{f.legenda}</div>}
-                              <div className="mono" style={{ fontSize: '0.68rem', marginTop: 2 }}>
-                                {fmtDateTime(f.criadoEm)}
-                              </div>
+                  {(editingOs?.fotos || []).length > 0 && (
+                    <div className="ofc-photo-grid">
+                      {editingOs.fotos.map((f) => (
+                        <div key={f.id} className="ofc-photo-card">
+                          <img src={f.url} alt={f.legenda || 'Foto OS'} onClick={() => setLightboxUrl(f.url)} />
+                          <div className="ofc-photo-meta">
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <span className="admin-badge admin-badge-amber">{f.etapa}</span>
+                              <button type="button" className="admin-icon-btn" onClick={() => handleRemoverFoto(f.id)} title="Excluir">
+                                <FaTrash size={11} />
+                              </button>
                             </div>
+                            {f.legenda && <div style={{ color: '#fff', marginTop: 4 }}>{f.legenda}</div>}
                           </div>
-                        ))}
-                      </div>
-                    )}
-
-                    <h4 style={{ margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <FaHistory style={{ color: '#f59e0b' }} /> Linha do Tempo da OS ({editingOs.eventos?.length || 0})
-                    </h4>
-                    <div className="panel" style={{ padding: 12, background: 'var(--surface-2)', maxHeight: 220, overflowY: 'auto' }}>
-                      {(editingOs.eventos || []).map((ev) => (
-                        <div
-                          key={ev.id}
-                          style={{
-                            padding: '6px 0',
-                            borderBottom: '1px solid rgba(255,255,255,0.06)',
-                            fontSize: '0.8rem',
-                          }}
-                        >
-                          <span className="mono" style={{ color: '#fbbf24', marginRight: 8 }}>
-                            {fmtDateTime(ev.criadoEm)}
-                          </span>
-                          <strong style={{ color: '#fff' }}>{ev.descricao}</strong>
-                          {ev.autorNome && <span style={{ color: 'var(--gray)' }}> · por {ev.autorNome}</span>}
                         </div>
                       ))}
                     </div>
-                  </>
-                )}
+                  )}
+                </div>
+
+                <div className="ofc-os-footer">
+                  <button type="button" className="btn btn-outline" onClick={() => setStep(2)}>
+                    <FaArrowLeft /> Voltar (Entrada)
+                  </button>
+                  <div className="ofc-os-footer-group">
+                    {!isLocked && (
+                      <button type="button" className="btn btn-outline" disabled={saving} onClick={() => saveOsSilentlyOrToast(false)}>
+                        <FaSave /> {saving ? 'Salvando...' : 'Salvar Rascunho'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      style={{ background: '#16a34a', borderColor: '#16a34a' }}
+                      disabled={saving}
+                      onClick={() => handleGoToStep(4)}
+                    >
+                      Ir para Entrega, OS &amp; Pagamento <FaArrowRight />
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
 
-            {/* ==================== BARRA DE AÇÕES DO RODAPÉ DA OS ==================== */}
-            <div className="ofc-os-footer">
-              {/* Ações de Comunicação / Impressão / Cancelamento */}
-              <div className="ofc-os-footer-group">
-                {editingOs && (
-                  <>
+            {/* ==================== PASSO 4: ENTREGA, OS DETALHADA & PAGAMENTO ==================== */}
+            {step === 4 && editingOs && (
+              <div>
+                {/* Cabeçalho Resumo do Carro & Serviço para conferência rápida com o cliente */}
+                <div className="panel" style={{ padding: 16, background: 'var(--surface-2)', marginBottom: 16 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '150px 1fr auto', gap: 16, alignItems: 'center' }}>
+                    <CarThumbnail
+                      montadora={editingOs.veiculo?.montadora || ''}
+                      modelo={editingOs.veiculo?.modelo || ''}
+                      carroceria={editingOs.veiculo?.carroceria}
+                      cor={editingOs.veiculo?.cor || 'PRATA'}
+                      placa={editingOs.veiculo?.placa || ''}
+                      fotoUrl={editingOs.veiculo?.fotoUrl}
+                      size="sm"
+                    />
+                    <div>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <strong className="mono" style={{ color: '#fbbf24', fontSize: '1rem' }}>{editingOs.numeroOs}</strong>
+                        <strong style={{ color: '#fff', fontSize: '1.05rem' }}>
+                          {editingOs.veiculo?.montadora} {editingOs.veiculo?.modelo} ({formatPlaca(editingOs.veiculo?.placa)})
+                        </strong>
+                      </div>
+                      <div className="admin-subtext" style={{ marginTop: 4 }}>
+                        Cliente: <strong style={{ color: '#fff' }}>{editingOs.clienteNome}</strong>
+                        {editingOs.clienteTelefone ? ` · WhatsApp: ${editingOs.clienteTelefone}` : ''}
+                        {editingOs.mecanicoNome ? ` · Mecânico: ${editingOs.mecanicoNome}` : ''}
+                      </div>
+                      <div className="mono" style={{ fontSize: '0.76rem', color: 'var(--gray)', marginTop: 3 }}>
+                        Entrada: {Number(editingOs.kmEntrada || 0).toLocaleString('pt-BR')} km · Combustível: {editingOs.nivelCombustivel || '—'} · Garantia: {editingOs.garantiaDias || 90} dias · {editingOs.itens?.length || 0} item(ns) · {editingOs.fotos?.length || 0} foto(s)
+                      </div>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)', display: 'block' }}>TOTAL DA OS</span>
+                      <strong className="mono" style={{ fontSize: '1.6rem', color: '#4ade80' }}>
+                        {formatCurrency(Number(editingOs.total || 0))}
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bloco 1: Entregar / Imprimir OS Detalhada para o cliente */}
+                <div className="panel" style={{ padding: 16, marginBottom: 16, borderColor: 'rgba(245,158,11,0.4)' }}>
+                  <h4 style={{ margin: '0 0 8px', color: '#fde68a' }}>
+                    1. Entregar Ordem de Serviço Detalhada ao Cliente
+                  </h4>
+                  <p className="admin-subtext" style={{ margin: '0 0 12px' }}>
+                    A OS impressa (A4) já sai completa com os dados do carro na entrada (placa, KM, combustível, fotos), peças trocadas, serviços realizados, garantia e assinatura.
+                  </p>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                     <button
                       type="button"
-                      className="btn btn-outline btn-sm"
+                      className="btn btn-primary"
                       onClick={() => printOrdemServicoA4(editingOs)}
                     >
-                      <FaPrint /> Imprimir OS (A4)
+                      <FaPrint /> Imprimir OS Detalhada (A4)
                     </button>
                     <a
                       href={buildOsWhatsAppUrl(editingOs)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="btn btn-outline btn-sm"
-                      style={{ color: '#4ade80', borderColor: 'rgba(34,197,94,0.45)' }}
+                      className="btn btn-outline"
+                      style={{ color: '#4ade80', borderColor: 'rgba(34,197,94,0.5)' }}
                     >
-                      <FaWhatsapp /> WhatsApp
+                      <FaWhatsapp /> Enviar OS no WhatsApp do Cliente
                     </a>
+                  </div>
+                </div>
+
+                {/* Bloco 2: Pagamento e Liberação */}
+                {editingOs.statusPagamento === 'PAGO' ? (
+                  <div
+                    className="panel"
+                    style={{ padding: 20, borderColor: 'rgba(34,197,94,0.55)', background: 'rgba(34,197,94,0.08)', marginBottom: 16 }}
+                  >
+                    <h3 style={{ margin: '0 0 6px', color: '#4ade80', display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <FaCheckCircle /> Ordem de Serviço Paga e Concluída!
+                    </h3>
+                    <p style={{ margin: 0, color: '#dcfce7', fontSize: '0.9rem' }}>
+                      Pago em <strong className="mono">{fmtDateTime(editingOs.pagoEm)}</strong> · {editingOs.detalhesPagamento || editingOs.formaPagamento}
+                    </p>
+                  </div>
+                ) : editingOs.status === 'CANCELADA' ? (
+                  <div
+                    className="panel"
+                    style={{ padding: 18, borderColor: 'rgba(239,68,68,0.5)', background: 'rgba(239,68,68,0.08)', marginBottom: 16 }}
+                  >
+                    <strong style={{ color: '#fca5a5' }}>Esta Ordem de Serviço foi cancelada.</strong>
+                    {editingOs.motivoCancelamento && <p className="admin-subtext" style={{ margin: '4px 0 0' }}>Motivo: {editingOs.motivoCancelamento}</p>}
+                  </div>
+                ) : (
+                  <div style={{ marginBottom: 16 }}>
+                    <h4 style={{ margin: '0 0 10px' }}>2. Como o cliente vai pagar agora?</h4>
+                    <div className="ofc-delivery-pay-grid">
+                      {/* Opção A: Receber direto aqui na Oficina */}
+                      <form className="ofc-choice-box" style={{ borderColor: 'rgba(34,197,94,0.45)' }} onSubmit={handleConfirmPayInOs}>
+                        <strong style={{ color: '#86efac', fontSize: '0.96rem', display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <FaCheckCircle /> Opção A · Receber Agora na Oficina
+                        </strong>
+                        <span className="admin-subtext">
+                          Registra o pagamento na hora e conclui a OS (entra no faturamento da Oficina e nos relatórios).
+                        </span>
+                        <div className="form-field" style={{ marginBottom: 0 }}>
+                          <label>Forma de Pagamento</label>
+                          <select
+                            value={payForm.formaPagamento}
+                            onChange={(e) => setPayForm((p) => ({ ...p, formaPagamento: e.target.value }))}
+                          >
+                            <option value="PIX">PIX</option>
+                            <option value="DINHEIRO">Dinheiro</option>
+                            <option value="CARTAO_DEBITO">Cartão de Débito</option>
+                            <option value="CARTAO_CREDITO">Cartão de Crédito</option>
+                            <option value="MISTO">Pagamento Misto</option>
+                          </select>
+                        </div>
+                        {payForm.formaPagamento === 'CARTAO_CREDITO' && (
+                          <div className="form-field" style={{ marginBottom: 0 }}>
+                            <label>Parcelas</label>
+                            <select
+                              value={payForm.parcelas}
+                              onChange={(e) => setPayForm((p) => ({ ...p, parcelas: Number(e.target.value) }))}
+                            >
+                              {[1, 2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
+                                <option key={n} value={n}>{n}x</option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                        <button
+                          type="submit"
+                          className="btn btn-primary"
+                          style={{ background: '#16a34a', borderColor: '#16a34a', marginTop: 'auto' }}
+                          disabled={processingPay}
+                        >
+                          <FaCheckCircle /> {processingPay ? 'Finalizando...' : `Confirmar Pagamento (${formatCurrency(Number(editingOs.total || 0))})`}
+                        </button>
+                      </form>
+
+                      {/* Opção B: Enviar para o Caixa PDV */}
+                      <div className="ofc-choice-box" style={{ borderColor: 'rgba(59,130,246,0.45)' }}>
+                        <strong style={{ color: '#93c5fd', fontSize: '0.96rem', display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <FaCashRegister /> Opção B · Pagar no Caixa PDV
+                        </strong>
+                        <span className="admin-subtext">
+                          Envia esta OS para a fila do caixa no balcão (botão <strong>OS Oficina</strong> no PDV) para registrar o recebimento na gaveta e na Redução Z do turno.
+                        </span>
+                        {editingOs.statusPagamento === 'ENVIADO_PDV' && (
+                          <div className="admin-badge admin-badge-blue" style={{ alignSelf: 'flex-start' }}>
+                            ✓ Já está na fila do Caixa PDV aguardando recebimento
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-outline"
+                          style={{ borderColor: 'rgba(59,130,246,0.6)', color: '#93c5fd', marginTop: 'auto' }}
+                          disabled={saving}
+                          onClick={handleEnviarPdv}
+                        >
+                          <FaCashRegister /> {editingOs.statusPagamento === 'ENVIADO_PDV' ? 'Reenviar / Atualizar no Caixa PDV' : 'Enviar para o Caixa PDV'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Histórico resumido da OS */}
+                {(editingOs.eventos || []).length > 0 && (
+                  <details className="panel" style={{ padding: 12, background: 'var(--surface-2)' }}>
+                    <summary style={{ cursor: 'pointer', fontSize: '0.84rem', color: 'var(--gray)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <FaHistory style={{ color: '#f59e0b' }} /> Ver Histórico Completo desta OS ({editingOs.eventos.length} registros)
+                    </summary>
+                    <div style={{ marginTop: 10, maxHeight: 160, overflowY: 'auto' }}>
+                      {editingOs.eventos.map((ev) => (
+                        <div key={ev.id} style={{ padding: '5px 0', borderBottom: '1px solid rgba(255,255,255,0.06)', fontSize: '0.78rem' }}>
+                          <span className="mono" style={{ color: '#fbbf24', marginRight: 8 }}>{fmtDateTime(ev.criadoEm)}</span>
+                          <strong style={{ color: '#fff' }}>{ev.descricao}</strong>
+                          {ev.autorNome && <span style={{ color: 'var(--gray)' }}> · {ev.autorNome}</span>}
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                )}
+
+                <div className="ofc-os-footer">
+                  <div className="ofc-os-footer-group">
+                    <button type="button" className="btn btn-outline" onClick={() => setStep(3)}>
+                      <FaArrowLeft /> Voltar (Peças &amp; Serviços)
+                    </button>
                     {!isLocked && (
                       <button
                         type="button"
                         className="btn btn-outline btn-sm"
                         style={{ color: '#fca5a5', borderColor: 'rgba(239,68,68,0.4)' }}
                         disabled={saving}
-                        onClick={() => handleAlterarStatus('CANCELADA')}
+                        onClick={handleCancelarOs}
                       >
                         <FaBan /> Cancelar OS
                       </button>
                     )}
-                  </>
-                )}
-              </div>
-
-              {/* Ações Principais: Salvar / Enviar PDV / Finalizar e Receber */}
-              <div className="ofc-os-footer-group">
-                {!isLocked && (
-                  <button type="button" className="btn btn-primary" disabled={saving} onClick={handleSaveOs}>
-                    <FaSave /> {saving ? 'Salvando...' : editingOs ? 'Salvar Alterações' : 'Criar Ordem de Serviço'}
-                  </button>
-                )}
-
-                {editingOs && !isLocked && (
-                  <>
-                    <button
-                      type="button"
-                      className="btn btn-outline"
-                      style={{ borderColor: 'rgba(59,130,246,0.55)', color: '#93c5fd' }}
-                      disabled={saving}
-                      onClick={handleEnviarPdv}
-                    >
-                      <FaCashRegister /> Enviar ao PDV
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      style={{ background: '#16a34a', borderColor: '#16a34a' }}
-                      disabled={saving}
-                      onClick={() => {
-                        setPayForm({ formaPagamento: 'PIX', parcelas: 1, detalhesPagamento: '' })
-                        setPayModalOpen(true)
-                      }}
-                    >
-                      <FaCheckCircle /> Finalizar &amp; Receber
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Recebimento Direto na OS */}
-      {payModalOpen && editingOs && (
-        <div className="admin-modal-backdrop" onClick={() => !processingPay && setPayModalOpen(false)}>
-          <div className="admin-modal panel" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
-            <div className="admin-modal-head">
-              <h2>Finalizar e Receber · {editingOs.numeroOs}</h2>
-              <button type="button" className="admin-modal-close" onClick={() => setPayModalOpen(false)}>
-                <FaTimes />
-              </button>
-            </div>
-            <form onSubmit={handleConfirmPayInOs}>
-              <div
-                className="panel"
-                style={{ padding: 14, background: 'rgba(34,197,94,0.08)', borderColor: 'rgba(34,197,94,0.35)', marginBottom: 14, textAlign: 'center' }}
-              >
-                <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--gray)' }}>VALOR TOTAL A RECEBER</span>
-                <strong className="mono" style={{ display: 'block', fontSize: '1.65rem', color: '#4ade80' }}>
-                  {formatCurrency(Number(editingOs.total || 0))}
-                </strong>
-              </div>
-              <div className="admin-form-grid">
-                <div className="form-field admin-form-full">
-                  <label>Forma de Pagamento *</label>
-                  <select
-                    value={payForm.formaPagamento}
-                    onChange={(e) => setPayForm((p) => ({ ...p, formaPagamento: e.target.value }))}
-                  >
-                    <option value="PIX">PIX</option>
-                    <option value="DINHEIRO">Dinheiro</option>
-                    <option value="CARTAO_DEBITO">Cartão de Débito</option>
-                    <option value="CARTAO_CREDITO">Cartão de Crédito</option>
-                    <option value="MISTO">Pagamento Misto</option>
-                  </select>
-                </div>
-                {payForm.formaPagamento === 'CARTAO_CREDITO' && (
-                  <div className="form-field admin-form-full">
-                    <label>Parcelas</label>
-                    <select
-                      value={payForm.parcelas}
-                      onChange={(e) => setPayForm((p) => ({ ...p, parcelas: Number(e.target.value) }))}
-                    >
-                      {[1, 2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
-                        <option key={n} value={n}>{n}x</option>
-                      ))}
-                    </select>
                   </div>
-                )}
-                <div className="form-field admin-form-full">
-                  <label>Observação / Detalhe do Pagamento (opcional)</label>
-                  <input
-                    placeholder="Ex: PIX confirmado na conta da loja · Entrada + Cartão"
-                    value={payForm.detalhesPagamento}
-                    onChange={(e) => setPayForm((p) => ({ ...p, detalhesPagamento: e.target.value }))}
-                  />
+                  <button type="button" className="btn btn-outline" onClick={() => setModalOpen(false)}>
+                    Fechar Janela
+                  </button>
                 </div>
               </div>
-              <div className="admin-modal-footer">
-                <button type="button" className="btn btn-outline" onClick={() => setPayModalOpen(false)}>
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  style={{ background: '#16a34a', borderColor: '#16a34a' }}
-                  disabled={processingPay}
-                >
-                  <FaCheckCircle /> {processingPay ? 'Finalizando...' : 'Confirmar Pagamento e Concluir OS'}
-                </button>
-              </div>
-            </form>
+            )}
           </div>
         </div>
       )}
 
-      {/* Lightbox para Ampliar Foto */}
+      {/* Lightbox Foto */}
       {lightboxUrl && (
         <div className="admin-modal-backdrop" onClick={() => setLightboxUrl(null)}>
           <div style={{ maxWidth: '90vw', maxHeight: '90vh', position: 'relative' }} onClick={(e) => e.stopPropagation()}>

@@ -115,9 +115,9 @@ export default function OficinaDashboard() {
 
   return (
     <AdminLayout
-      eyebrow="Centro Automotivo · Oficina Mecânica"
-      title="Visão Geral & Pátio da Oficina"
-      subtitle="Acompanhe em tempo real os veículos nos boxes, orçamentos pendentes, produção dos mecânicos e faturamento de peças x mão de obra."
+      eyebrow="Centro Automotivo · Rotina da Oficina"
+      title="Pátio da Oficina (Hoje)"
+      subtitle="Siga os 4 passos abaixo: receba o carro (mesmo de cliente novo), lance peças e serviços, imprima a OS detalhada e finalize na oficina ou no PDV."
       actions={
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="btn btn-outline" onClick={loadDashboard} disabled={loading}>
@@ -125,21 +125,66 @@ export default function OficinaDashboard() {
           </button>
           <button
             type="button"
-            className="btn btn-outline"
-            onClick={() => navigate('/admin/oficina/veiculos?acao=NOVO')}
-          >
-            <FaCar /> Novo Veículo
-          </button>
-          <button
-            type="button"
             className="btn btn-primary"
+            style={{ background: '#d97706', borderColor: '#f59e0b' }}
             onClick={() => navigate('/admin/oficina/ordens?acao=NOVA')}
           >
-            <FaPlus /> Nova OS / Orçamento
+            <FaPlus /> Receber Carro / Nova OS
           </button>
         </div>
       }
     >
+      {/* Guia Visual de 4 Passos da Rotina da Oficina */}
+      <div className="ofc-flow-guide">
+        <button
+          type="button"
+          className="ofc-flow-step-card is-primary"
+          onClick={() => navigate('/admin/oficina/ordens?acao=NOVA')}
+        >
+          <span className="ofc-flow-step-num">1</span>
+          <div className="ofc-flow-step-body">
+            <strong>Receber Carro (Nova OS)</strong>
+            <span>Cliente novo ou carro da garagem na hora</span>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          className="ofc-flow-step-card"
+          onClick={() => setPatioFilter('EXECUCAO')}
+        >
+          <span className="ofc-flow-step-num">2</span>
+          <div className="ofc-flow-step-body">
+            <strong>Orçamento &amp; Execução</strong>
+            <span>{data?.orcamentosAbertos ?? 0} orçamento(s) · {data?.emExecucao ?? 0} no box</span>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          className="ofc-flow-step-card"
+          onClick={() => setPatioFilter('PRONTO_RETIRADA')}
+        >
+          <span className="ofc-flow-step-num">3</span>
+          <div className="ofc-flow-step-body">
+            <strong>Prontos p/ Entrega</strong>
+            <span>{data?.prontosRetirada ?? 0} aguardando cliente buscar</span>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          className="ofc-flow-step-card"
+          onClick={() => navigate('/pdv')}
+        >
+          <span className="ofc-flow-step-num">4</span>
+          <div className="ofc-flow-step-body">
+            <strong>Receber no Caixa PDV</strong>
+            <span>{data?.pendentesPdv ?? 0} OS enviada(s) ao caixa</span>
+          </div>
+        </button>
+      </div>
+
       {loading && !data ? (
         <div className="skeleton" style={{ height: 320 }} />
       ) : (

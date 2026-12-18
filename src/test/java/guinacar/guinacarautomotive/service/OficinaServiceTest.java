@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -31,6 +32,8 @@ class OficinaServiceTest {
     @Mock private CaixaSessaoRepository caixaSessaoRepository;
     @Mock private PedidoRepository pedidoRepository;
     @Mock private PdvAuditLogRepository pdvAuditLogRepository;
+    @Mock private PasswordEncoder passwordEncoder;
+    @Mock private CpfValidator cpfValidator;
 
     private OficinaService oficinaService;
 
@@ -45,7 +48,8 @@ class OficinaServiceTest {
         oficinaService = new OficinaService(
                 veiculoRepository, servicoRepository, osRepository,
                 usuarioRepository, produtoRepository,
-                caixaSessaoRepository, pedidoRepository, pdvAuditLogRepository
+                caixaSessaoRepository, pedidoRepository, pdvAuditLogRepository,
+                passwordEncoder, cpfValidator
         );
 
         cliente = new Usuario();
@@ -275,5 +279,27 @@ class OficinaServiceTest {
         assertEquals(new BigDecimal("60.00"), rel.totalComissoes());
         assertEquals(1, rel.mecanicos().size());
         assertEquals(new BigDecimal("60.00"), rel.mecanicos().get(0).valorComissao());
+    }
+
+    @Test
+    @DisplayName("Cadastro rápido na oficina: cria cliente na hora só com Nome + WhatsApp (sem exigir CPF, e-mail ou senha)")
+    void deveCadastrarClienteRapidoSemCpfOuEmail() {
+        when(usuarioRepository.existsByCpf(anyString())).thenReturn(false);
+        when(passwordEncoder.encode(anyString())).thenReturn("$2a$10$hashGerado");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> {
+            Usuario u = inv.getArgument(0);
+            u.setId(55L);
+            return u;
+        });
+
+        ClienteResumoOficinaDTO res = oficinaService.cadastrarClienteRapido(
+                new ClienteRapidoOficinaRequest("José da Silva", "(11) 98888-7777", null, null)
+        );
+
+        assertEquals(55L, res.id());
+        assertEquals("José da Silva", res.nome());
+        assertEquals("11988887777", res.telefone());
+        assertFalse(res.jaExistia());
+        verify(usuarioRepository, times(1)).save(any(Usuario.class));
     }
 }

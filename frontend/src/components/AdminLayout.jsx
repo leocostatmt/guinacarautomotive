@@ -443,12 +443,21 @@ const MENU_SECTIONS = [
 const OFICINA_MENU_SECTIONS = [
   {
     id: 'oficina-operacao',
-    title: 'Centro Automotivo · Pátio',
+    title: 'Rotina Diária da Oficina',
     items: [
+      {
+        id: 'oficina-nova-os',
+        to: '/admin/oficina/ordens?acao=NOVA',
+        label: 'Receber Carro / Nova OS',
+        icon: FaPlus,
+        roles: ['ADMIN', 'FUNCIONARIO'],
+        oficinaCta: true,
+        keywords: 'entrada carro cliente novo abrir os orcamento recepcao',
+      },
       {
         id: 'oficina-dashboard',
         to: '/admin/oficina',
-        label: 'Visão Geral & Pátio',
+        label: 'Pátio da Oficina (Hoje)',
         icon: FaChartLine,
         roles: ['ADMIN', 'FUNCIONARIO'],
         end: true,
@@ -825,7 +834,9 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
                           to={item.to}
                           end={item.end}
                           className={({ isActive }) =>
-                            `admin-nav-link ${isActive ? 'is-active' : ''} ${item.highlight ? 'is-pdv-shortcut' : ''}`
+                            `admin-nav-link ${isActive ? 'is-active' : ''} ${item.highlight ? 'is-pdv-shortcut' : ''} ${
+                              item.oficinaCta ? 'is-oficina-cta' : ''
+                            }`
                           }
                         >
                           <Icon className="admin-nav-ico" />

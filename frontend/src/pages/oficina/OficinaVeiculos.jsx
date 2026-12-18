@@ -54,6 +54,9 @@ export default function OficinaVeiculos() {
   const [montadoras, setMontadoras] = useState([])
   const [clientes, setClientes] = useState([])
   const [clienteBusca, setClienteBusca] = useState('')
+  const [quickClientOpen, setQuickClientOpen] = useState(false)
+  const [quickClient, setQuickClient] = useState({ nome: '', telefone: '', cpf: '' })
+  const [savingQuickClient, setSavingQuickClient] = useState(false)
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState(null)
@@ -175,6 +178,34 @@ export default function OficinaVeiculos() {
     } finally {
       setUploadingPhoto(false)
       e.target.value = ''
+    }
+  }
+
+  const handleSaveQuickClient = async () => {
+    if (!quickClient.nome.trim()) {
+      toast.error('Informe o nome do cliente.')
+      return
+    }
+    setSavingQuickClient(true)
+    try {
+      const created = await adminFetch('/api/admin/oficina/clientes/rapido', {
+        method: 'POST',
+        body: {
+          nome: quickClient.nome.trim(),
+          telefone: quickClient.telefone.trim(),
+          cpf: quickClient.cpf.trim() || null,
+        },
+      })
+      toast.success(created.jaExistia ? `Cliente "${created.nome}" localizado e selecionado!` : `Cliente "${created.nome}" cadastrado na hora!`)
+      await loadClientes(created.nome)
+      setForm((p) => ({ ...p, clienteId: String(created.id) }))
+      setClienteBusca(created.nome)
+      setQuickClient({ nome: '', telefone: '', cpf: '' })
+      setQuickClientOpen(false)
+    } catch (err) {
+      toast.error(err.message || 'Erro ao cadastrar cliente')
+    } finally {
+      setSavingQuickClient(false)
     }
   }
 
@@ -358,26 +389,71 @@ export default function OficinaVeiculos() {
 
               <div className="admin-form-grid">
                 <div className="form-field admin-form-full">
-                  <label>Cliente Proprietário *</label>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr', gap: 8 }}>
-                    <input
-                      placeholder="Filtrar cliente por nome, CPF ou telefone..."
-                      value={clienteBusca}
-                      onChange={(e) => setClienteBusca(e.target.value)}
-                    />
-                    <select
-                      value={form.clienteId}
-                      onChange={(e) => setForm((p) => ({ ...p, clienteId: e.target.value }))}
-                      required
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <label style={{ margin: 0 }}>Cliente Proprietário *</label>
+                    <button
+                      type="button"
+                      className="admin-icon-btn"
+                      style={{ color: '#fde68a', borderColor: 'rgba(245,158,11,0.5)' }}
+                      onClick={() => setQuickClientOpen((v) => !v)}
                     >
-                      <option value="">Selecione o cliente...</option>
-                      {clientes.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.nome} {c.telefone ? `· ${c.telefone}` : ''}
-                        </option>
-                      ))}
-                    </select>
+                      <FaPlus /> {quickClientOpen ? 'Fechar Cadastro de Cliente' : 'Cliente Novo (Cadastrar na Hora)'}
+                    </button>
                   </div>
+
+                  {quickClientOpen ? (
+                    <div
+                      className="panel"
+                      style={{ padding: 12, borderColor: 'rgba(245,158,11,0.45)', background: 'rgba(245,158,11,0.06)', marginBottom: 8 }}
+                    >
+                      <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr 1fr auto', gap: 8, alignItems: 'center' }}>
+                        <input
+                          placeholder="Nome do cliente *"
+                          value={quickClient.nome}
+                          onChange={(e) => setQuickClient((p) => ({ ...p, nome: e.target.value }))}
+                        />
+                        <input
+                          placeholder="WhatsApp / Telefone"
+                          value={quickClient.telefone}
+                          onChange={(e) => setQuickClient((p) => ({ ...p, telefone: e.target.value }))}
+                        />
+                        <input
+                          placeholder="CPF (opcional)"
+                          className="mono"
+                          value={quickClient.cpf}
+                          onChange={(e) => setQuickClient((p) => ({ ...p, cpf: e.target.value }))}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          disabled={savingQuickClient}
+                          onClick={handleSaveQuickClient}
+                        >
+                          {savingQuickClient ? '...' : 'Criar'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr', gap: 8 }}>
+                      <input
+                        placeholder="Filtrar cliente por nome, CPF ou telefone..."
+                        value={clienteBusca}
+                        onChange={(e) => setClienteBusca(e.target.value)}
+                      />
+                      <select
+                        value={form.clienteId}
+                        onChange={(e) => setForm((p) => ({ ...p, clienteId: e.target.value }))}
+                        required
+                      >
+                        <option value="">Selecione o cliente...</option>
+                        {clientes.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.nome} {c.telefone ? `· ${c.telefone}` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                 </div>
 
                 <div className="form-field">

@@ -8,6 +8,7 @@ import guinacar.guinacarautomotive.repository.*;
 import guinacar.guinacarautomotive.util.SpreadsheetExporter;
 import guinacar.guinacarautomotive.util.SpreadsheetExporter.Cell;
 import guinacar.guinacarautomotive.util.SpreadsheetExporter.SheetData;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +35,8 @@ public class OficinaService {
     private final CaixaSessaoRepository caixaSessaoRepository;
     private final PedidoRepository pedidoRepository;
     private final PdvAuditLogRepository pdvAuditLogRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final CpfValidator cpfValidator;
 
     public OficinaService(
             OficinaVeiculoRepository veiculoRepository,
@@ -43,7 +46,9 @@ public class OficinaService {
             ProdutoRepository produtoRepository,
             CaixaSessaoRepository caixaSessaoRepository,
             PedidoRepository pedidoRepository,
-            PdvAuditLogRepository pdvAuditLogRepository
+            PdvAuditLogRepository pdvAuditLogRepository,
+            PasswordEncoder passwordEncoder,
+            CpfValidator cpfValidator
     ) {
         this.veiculoRepository = veiculoRepository;
         this.servicoRepository = servicoRepository;
@@ -53,6 +58,85 @@ public class OficinaService {
         this.caixaSessaoRepository = caixaSessaoRepository;
         this.pedidoRepository = pedidoRepository;
         this.pdvAuditLogRepository = pdvAuditLogRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.cpfValidator = cpfValidator;
+    }
+
+    // ==================== CLIENTE RÁPIDO NA OFICINA ====================
+
+    /**
+     * Cadastra um cliente rapidamente na recepção da oficina exigindo apenas o Nome
+     * (telefone/WhatsApp, CPF e e-mail são opcionais). Se o CPF informado já existir,
+     * retorna o cliente existente automaticamente sem bloquear o atendimento.
+     */
+    @Transactional
+    public ClienteResumoOficinaDTO cadastrarClienteRapido(ClienteRapidoOficinaRequest req) {
+        if (req == null || isBlank(req.nome()) || req.nome().trim().length() < 2) {
+            throw new RegraNegocioException("Informe o nome do cliente.");
+        }
+
+        String nome = trimOrNull(req.nome(), 150);
+        String telefone = req.telefone() != null ? req.telefone().replaceAll("\\D", "") : "";
+        if (telefone.length() < 10) {
+            telefone = "11999999999";
+        }
+
+        String cpfInformado = req.cpf() != null ? req.cpf().replaceAll("\\D", "") : "";
+        String cpfFinal;
+        if (!cpfInformado.isEmpty()) {
+            cpfValidator.validarOuLancar(cpfInformado);
+            Optional<Usuario> existentePorCpf = usuarioRepository.findAll().stream()
+                    .filter(u -> cpfInformado.equals(u.getCpf()))
+                    .findFirst();
+            if (existentePorCpf.isPresent()) {
+                Usuario u = existentePorCpf.get();
+                return new ClienteResumoOficinaDTO(u.getId(), u.getNome(), u.getTelefone(), u.getCpf(), u.getEmail(), true);
+            }
+            cpfFinal = cpfInformado;
+        } else {
+            cpfFinal = gerarCpfTecnicoUnico();
+        }
+
+        String email;
+        if (!isBlank(req.email())) {
+            email = req.email().trim().toLowerCase(Locale.ROOT);
+            Optional<Usuario> existentePorEmail = usuarioRepository.findByEmailIgnoreCase(email);
+            if (existentePorEmail.isPresent()) {
+                Usuario u = existentePorEmail.get();
+                return new ClienteResumoOficinaDTO(u.getId(), u.getNome(), u.getTelefone(), u.getCpf(), u.getEmail(), true);
+            }
+        } else {
+            email = "oficina." + cpfFinal + "@oficina.guinacar.com.br";
+            while (usuarioRepository.existsByEmailIgnoreCase(email)) {
+                email = "oficina." + UUID.randomUUID().toString().substring(0, 8) + "@oficina.guinacar.com.br";
+            }
+        }
+
+        Usuario novo = new Usuario();
+        novo.setNome(nome);
+        novo.setTelefone(telefone);
+        novo.setCpf(cpfFinal);
+        novo.setEmail(email);
+        novo.setRole(Role.USER);
+        novo.setAtivo(true);
+        novo.setMecanico(false);
+        novo.setComissaoMecanicoPct(BigDecimal.ZERO);
+        novo.setSenha(passwordEncoder.encode("GcOfc@" + UUID.randomUUID().toString().substring(0, 12)));
+
+        Usuario salvo = usuarioRepository.save(novo);
+        return new ClienteResumoOficinaDTO(salvo.getId(), salvo.getNome(), salvo.getTelefone(), salvo.getCpf(), salvo.getEmail(), false);
+    }
+
+    private String gerarCpfTecnicoUnico() {
+        java.security.SecureRandom rnd = new java.security.SecureRandom();
+        for (int tentativa = 0; tentativa < 20; tentativa++) {
+            long num = 90_000_000_000L + Math.abs(rnd.nextLong() % 9_999_999_999L);
+            String candidato = String.format("%011d", num);
+            if (!usuarioRepository.existsByCpf(candidato)) {
+                return candidato;
+            }
+        }
+        return String.valueOf(System.currentTimeMillis()).substring(2, 13);
     }
 
     // ==================== MECÂNICOS / EQUIPE ====================

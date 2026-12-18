@@ -39,6 +39,15 @@ public class OficinaController {
         return ResponseEntity.ok(oficinaService.listarMecanicos());
     }
 
+    // ---- Cliente Rápido da Oficina ----
+
+    @PostMapping("/clientes/rapido")
+    public ResponseEntity<ClienteResumoOficinaDTO> cadastrarClienteRapido(
+            @RequestBody ClienteRapidoOficinaRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(oficinaService.cadastrarClienteRapido(request));
+    }
+
     // ---- Veículos / Garagem ----
 
     @GetMapping("/veiculos")

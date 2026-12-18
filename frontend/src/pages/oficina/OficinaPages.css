@@ -355,6 +355,221 @@
   white-space: nowrap;
 }
 
+/* ---- Guia Visual de 4 Passos (Oficina 40+ amigável) ---- */
+.ofc-flow-guide {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.ofc-flow-step-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--white);
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.ofc-flow-step-card:hover {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.08);
+  transform: translateY(-1px);
+}
+
+.ofc-flow-step-card.is-primary {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(224, 18, 42, 0.14));
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
+.ofc-flow-step-num {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  color: #fde68a;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1rem;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ofc-flow-step-card.is-primary .ofc-flow-step-num {
+  background: #f59e0b;
+  color: #09090b;
+}
+
+.ofc-flow-step-body strong {
+  display: block;
+  font-size: 0.9rem;
+  line-height: 1.2;
+}
+
+.ofc-flow-step-body span {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--gray);
+  margin-top: 2px;
+}
+
+/* ---- Stepper de 4 Passos no Modal da OS ---- */
+.ofc-wizard-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ofc-wizard-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--gray);
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+}
+
+.ofc-wizard-step:hover:not(:disabled) {
+  color: var(--white);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.ofc-wizard-step.is-active {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: #f59e0b;
+  color: #fff;
+}
+
+.ofc-wizard-step.is-done {
+  border-color: rgba(34, 197, 94, 0.42);
+  color: #dcfce7;
+}
+
+.ofc-wizard-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ofc-wizard-step.is-active .ofc-wizard-dot {
+  background: #f59e0b;
+  color: #09090b;
+}
+
+.ofc-wizard-step.is-done .ofc-wizard-dot {
+  background: #16a34a;
+  color: #fff;
+}
+
+.ofc-wizard-step-label {
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.15;
+}
+
+/* ---- Cards de seleção de carro no Passo 1 ---- */
+.ofc-car-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.ofc-car-picker-card {
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+  color: var(--white);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: all 0.14s ease;
+}
+
+.ofc-car-picker-card:hover {
+  border-color: rgba(245, 158, 11, 0.5);
+}
+
+.ofc-car-picker-card.is-selected {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.12);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.35);
+}
+
+/* ---- Cards de Entrega & Pagamento (Passo 4) ---- */
+.ofc-delivery-pay-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.ofc-choice-box {
+  padding: 18px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-nav-link.is-oficina-cta {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fef3c7;
+  font-weight: 600;
+}
+
+.admin-nav-link.is-oficina-cta:hover {
+  background: rgba(245, 158, 11, 0.24);
+  border-color: #f59e0b;
+  color: #fff;
+}
+
+.admin-nav-link.is-oficina-cta .admin-nav-ico {
+  color: #f59e0b;
+}
+
+@media (max-width: 1020px) {
+  .ofc-flow-guide,
+  .ofc-wizard-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ofc-delivery-pay-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ---- Swatches de Cores do Carro ---- */
 .ofc-color-grid {
   display: flex;

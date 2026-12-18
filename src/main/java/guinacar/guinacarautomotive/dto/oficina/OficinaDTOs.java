@@ -11,6 +11,24 @@ public final class OficinaDTOs {
 
     private OficinaDTOs() {}
 
+    // ---- Cliente Rápido da Oficina (sem exigir senha/e-mail/CPF obrigatório) ----
+
+    public record ClienteRapidoOficinaRequest(
+            String nome,
+            String telefone,
+            String cpf,
+            String email
+    ) {}
+
+    public record ClienteResumoOficinaDTO(
+            Long id,
+            String nome,
+            String telefone,
+            String cpf,
+            String email,
+            boolean jaExistia
+    ) {}
+
     // ---- Mecânicos / Equipe ----
 
     public record MecanicoOptionDTO(

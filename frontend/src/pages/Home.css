@@ -914,3 +914,9 @@
     font-size: 1.6rem;
   }
 }
+
+/* ---- Refinamentos: respiro e botões grandes no mobile ---- */
+.hero .btn, .home-hero .btn { min-height: 48px; }
+@media (max-width: 640px) {
+  .hero .btn, .home-hero .btn { width: 100%; }
+}

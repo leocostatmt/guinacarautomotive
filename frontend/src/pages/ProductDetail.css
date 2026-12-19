@@ -548,3 +548,9 @@
     padding: 0 14px;
   }
 }
+
+/* ---- Refinamentos: compra com botões grandes ---- */
+.product-detail .btn-primary, .product-detail .btn-block { min-height: 52px; font-size: 1rem; }
+@media (max-width: 600px) {
+  .product-detail .btn { width: 100%; }
+}

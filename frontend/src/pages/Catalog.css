@@ -121,3 +121,10 @@
   .catalog-vehicle-grid,
   .catalog-filters { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---- Refinamentos: filtros legíveis e botões de toque ---- */
+.catalog-clear-btn { min-height: 36px; padding: 6px 12px; font-size: 0.78rem; }
+.catalog-count { font-size: 0.9rem; }
+.catalog-empty { padding: 56px 24px; font-size: 1rem; border: 1px dashed var(--line); border-radius: 8px; }
+.catalog-load-more .btn { min-width: 240px; min-height: 48px; }
+.catalog-filters { align-items: end; }

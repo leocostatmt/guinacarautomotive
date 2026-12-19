@@ -1082,3 +1082,16 @@
     width: 100%;
   }
 }
+
+/* ---- Refinamentos: etapas e opções com leitura mais clara ---- */
+.checkout-step-label span { font-size: 0.8rem; }
+.shipping-option, .saved-address-card { min-height: 56px; }
+.shipping-option:focus-within, .saved-address-card:focus-within { outline: 2px solid var(--red); outline-offset: 2px; }
+.shipping-option-price { font-size: 1.05rem; }
+.checkout-card-title h2 { font-size: 1.15rem; }
+.checkout-card .btn-primary, .checkout-main .btn-primary { min-height: 50px; font-size: 1rem; }
+.checkout-grid input, .checkout-grid select { min-height: 46px; }
+@media (max-width: 600px) {
+  .checkout-grid input, .checkout-grid select { font-size: 16px; }
+  .checkout-step-label span { display: none; }
+}

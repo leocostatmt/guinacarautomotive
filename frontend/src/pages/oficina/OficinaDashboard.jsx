@@ -29,7 +29,6 @@ import {
   OS_STATUS_META,
   fmtDateTime,
   fmtDateOnly,
-  countSemaforo,
   buildOsWhatsAppUrl,
   buildRecallWhatsAppUrl,
   formatPlaca,
@@ -371,7 +370,6 @@ export default function OficinaDashboard() {
                           </div>
                         ) : (
                           colItems.map((os) => {
-                            const sem = countSemaforo(os.checklistJson)
                             return (
                               <div key={os.id} className="ofc-kanban-card">
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -481,7 +479,6 @@ export default function OficinaDashboard() {
                 <div className="ofc-patio-grid">
                   {patioFiltrado.map((os) => {
                     const stMeta = OS_STATUS_META[os.status] || OS_STATUS_META.ORCAMENTO
-                    const sem = countSemaforo(os.checklistJson)
                     return (
                       <div key={os.id} className="ofc-patio-card panel">
                         <div className="ofc-patio-head">
@@ -531,13 +528,6 @@ export default function OficinaDashboard() {
                               Aberta em {fmtDateTime(os.criadoEm)} · {os.quantidadeItens} item(ns) · {os.quantidadeFotos} foto(s)
                             </span>
                           </div>
-                          {sem.total > 0 && (
-                            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
-                              {sem.critico > 0 && <span className="ofc-semaforo-pill is-critico">🔴 {sem.critico} Crítico</span>}
-                              {sem.atencao > 0 && <span className="ofc-semaforo-pill is-atencao">🟡 {sem.atencao} Atenção</span>}
-                              {sem.ok > 0 && <span className="ofc-semaforo-pill is-ok">🟢 {sem.ok} OK</span>}
-                            </div>
-                          )}
                         </div>
 
                         <div className="ofc-patio-footer">

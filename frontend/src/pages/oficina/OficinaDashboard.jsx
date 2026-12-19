@@ -43,19 +43,19 @@ const KANBAN_COLS = [
     cls: 'is-orcamento',
     match: (os) => os.status === 'ORCAMENTO' || os.status === 'AGUARDANDO_APROVACAO',
     nextStatus: 'EM_EXECUCAO',
-    nextLabel: 'Iniciar no Box',
+    nextLabel: 'Começar serviço',
   },
   {
     key: 'EXECUCAO',
-    title: 'No Box / Executando',
+    title: 'No serviço',
     cls: 'is-execucao',
     match: (os) => os.status === 'APROVADA' || os.status === 'EM_EXECUCAO' || os.status === 'AGUARDANDO_PECA',
     nextStatus: 'PRONTO_RETIRADA',
-    nextLabel: 'Marcar Pronto',
+    nextLabel: 'Está pronto',
   },
   {
     key: 'PRONTO',
-    title: 'Prontos p/ Entrega',
+    title: 'Prontos para entregar',
     cls: 'is-pronto',
     match: (os) => os.status === 'PRONTO_RETIRADA' && os.statusPagamento !== 'ENVIADO_PDV',
     nextStatus: null,
@@ -63,7 +63,7 @@ const KANBAN_COLS = [
   },
   {
     key: 'PDV',
-    title: 'No Caixa PDV',
+    title: 'No caixa',
     cls: 'is-pdv',
     match: (os) => os.statusPagamento === 'ENVIADO_PDV',
     nextStatus: null,
@@ -181,8 +181,8 @@ export default function OficinaDashboard() {
   return (
     <AdminLayout
       eyebrow="Centro Automotivo · Gestão de Pátio"
-      title="Pátio & Boxes da Oficina"
-      subtitle="Acompanhe cada carro por etapa do serviço, controle revisões preventivas e finalize direto no caixa."
+      title="Carros na Oficina"
+      subtitle="Veja cada carro por etapa: orçamento, no serviço, pronto e no caixa."
       actions={
         <>
           <button
@@ -202,7 +202,7 @@ export default function OficinaDashboard() {
             style={{ background: '#d97706', borderColor: '#f59e0b' }}
             onClick={() => navigate('/admin/oficina/ordens?acao=NOVA')}
           >
-            <FaPlus /> Receber Carro / Nova OS
+            <FaPlus /> Receber carro
           </button>
         </>
       }
@@ -214,14 +214,14 @@ export default function OficinaDashboard() {
           className={`ofc-tab-btn ${activeTab === 'PATIO' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('PATIO')}
         >
-          <FaWrench /> Pátio &amp; Boxes ({data?.veiculosNoPatio ?? 0})
+          <FaWrench /> Carros na oficina ({data?.veiculosNoPatio ?? 0})
         </button>
         <button
           type="button"
           className={`ofc-tab-btn ${activeTab === 'REVISOES' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('REVISOES')}
         >
-          <FaCalendarCheck /> Revisões &amp; Pós-Venda
+          <FaCalendarCheck /> Chamar clientes de volta
           {(data?.revisoesPendentesCount ?? 0) > 0 && (
             <span className="admin-badge admin-badge-amber" style={{ marginLeft: 4 }}>
               {data.revisoesPendentesCount}
@@ -234,7 +234,7 @@ export default function OficinaDashboard() {
             className={`ofc-tab-btn ${activeTab === 'FINANCEIRO' ? 'is-active' : ''}`}
             onClick={() => setActiveTab('FINANCEIRO')}
           >
-            <FaChartPie /> Financeiro &amp; Mecânicos
+            <FaChartPie /> Faturamento
           </button>
         )}
       </div>
@@ -252,7 +252,7 @@ export default function OficinaDashboard() {
               <StaggerContainer className="admin-kpi-grid">
                 <StaggerItem className="admin-kpi-card panel">
                   <div className="admin-kpi-head">
-                    <span>Carros no Pátio</span>
+                    <span>Carros na oficina</span>
                     <FaCar style={{ color: '#f59e0b', fontSize: '1.1rem' }} />
                   </div>
                   <strong className="admin-kpi-val">{data?.veiculosNoPatio ?? 0}</strong>
@@ -261,16 +261,16 @@ export default function OficinaDashboard() {
 
                 <StaggerItem className="admin-kpi-card panel">
                   <div className="admin-kpi-head">
-                    <span>Orçamentos Abertos</span>
+                    <span>Orçamentos</span>
                     <FaClipboardCheck style={{ color: '#60a5fa', fontSize: '1.1rem' }} />
                   </div>
                   <strong className="admin-kpi-val">{data?.orcamentosAbertos ?? 0}</strong>
-                  <span className="admin-subtext">Aguardando aprovação do cliente</span>
+                  <span className="admin-subtext">Esperando o cliente aprovar</span>
                 </StaggerItem>
 
                 <StaggerItem className="admin-kpi-card panel">
                   <div className="admin-kpi-head">
-                    <span>Em Execução no Box</span>
+                    <span>No serviço</span>
                     <FaWrench style={{ color: '#fbbf24', fontSize: '1.1rem' }} />
                   </div>
                   <strong className="admin-kpi-val">{data?.emExecucao ?? 0}</strong>
@@ -283,14 +283,14 @@ export default function OficinaDashboard() {
                   onClick={() => navigate('/pdv')}
                 >
                   <div className="admin-kpi-head">
-                    <span>Prontos / Caixa PDV</span>
+                    <span>Prontos para entregar</span>
                     <FaCheckCircle style={{ color: '#4ade80', fontSize: '1.1rem' }} />
                   </div>
                   <strong className="admin-kpi-val" style={{ color: '#4ade80' }}>
                     {data?.prontosRetirada ?? 0}
                   </strong>
                   <span className="admin-subtext">
-                    {data?.pendentesPdv ?? 0} aguardando recebimento no PDV →
+                    {data?.pendentesPdv ?? 0} esperando pagamento no caixa →
                   </span>
                 </StaggerItem>
               </StaggerContainer>
@@ -302,7 +302,7 @@ export default function OficinaDashboard() {
                   <input
                     className="admin-search-input"
                     style={{ border: 'none', background: 'transparent', padding: '4px 0', minHeight: 34 }}
-                    placeholder="Filtrar por placa, modelo, cliente, mecânico ou box..."
+                    placeholder="Buscar por placa, cliente ou modelo..."
                     value={patioSearch}
                     onChange={(e) => setPatioSearch(e.target.value)}
                   />
@@ -319,7 +319,7 @@ export default function OficinaDashboard() {
                     }
                     onClick={() => setViewMode('KANBAN')}
                   >
-                    <FaColumns /> Quadro de Boxes
+                    <FaColumns /> Por etapa
                   </button>
                   <button
                     type="button"
@@ -331,7 +331,7 @@ export default function OficinaDashboard() {
                     }
                     onClick={() => setViewMode('GRADE')}
                   >
-                    <FaThLarge /> Grade Ampla
+                    <FaThLarge /> Cartões grandes
                   </button>
                 </div>
               </div>
@@ -340,9 +340,9 @@ export default function OficinaDashboard() {
               {patioFiltrado.length === 0 ? (
                 <div className="admin-card panel" style={{ textAlign: 'center', padding: '56px 24px', alignItems: 'center' }}>
                   <FaCar style={{ fontSize: '2.4rem', color: 'rgba(245, 158, 11, 0.5)' }} />
-                  <h3 style={{ margin: 0 }}>Nenhum veículo no pátio agora</h3>
+                  <h3 style={{ margin: 0 }}>Nenhum carro na oficina agora</h3>
                   <p className="admin-subtext" style={{ maxWidth: 420 }}>
-                    Quando um carro chegar na oficina, clique no botão abaixo para abrir a Ordem de Serviço em 4 passos simples.
+                    Quando um carro chegar na oficina, toque no botão abaixo para abrir a Ordem de Serviço.
                   </p>
                   <button
                     type="button"
@@ -350,7 +350,7 @@ export default function OficinaDashboard() {
                     style={{ background: '#d97706', borderColor: '#f59e0b', marginTop: 8 }}
                     onClick={() => navigate('/admin/oficina/ordens?acao=NOVA')}
                   >
-                    <FaPlus /> Receber Primeiro Carro / Nova OS
+                    <FaPlus /> Receber primeiro carro
                   </button>
                 </div>
               ) : viewMode === 'KANBAN' ? (
@@ -367,7 +367,7 @@ export default function OficinaDashboard() {
 
                         {colItems.length === 0 ? (
                           <div style={{ padding: '24px 10px', textAlign: 'center', color: 'var(--gray)', fontSize: '0.84rem' }}>
-                            Nenhum veículo nesta etapa
+                            Nenhum carro nesta etapa
                           </div>
                         ) : (
                           colItems.map((os) => {
@@ -419,19 +419,6 @@ export default function OficinaDashboard() {
                                       ✓ Aprovado online
                                     </span>
                                   )}
-                                  {sem.total > 0 && (
-                                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
-                                      {sem.critico > 0 && (
-                                        <span className="ofc-semaforo-pill is-critico">🔴 {sem.critico}</span>
-                                      )}
-                                      {sem.atencao > 0 && (
-                                        <span className="ofc-semaforo-pill is-atencao">🟡 {sem.atencao}</span>
-                                      )}
-                                      {sem.ok > 0 && (
-                                        <span className="ofc-semaforo-pill is-ok">🟢 {sem.ok}</span>
-                                      )}
-                                    </div>
-                                  )}
                                 </div>
 
                                 <div
@@ -478,7 +465,7 @@ export default function OficinaDashboard() {
                                         : navigate(`/admin/oficina/ordens?osId=${os.id}`)
                                     }
                                   >
-                                    {col.key === 'PDV' ? 'Abrir Caixa' : 'Abrir OS'}
+                                    {col.key === 'PDV' ? 'Ir ao Caixa' : 'Abrir OS'}
                                   </button>
                                 </div>
                               </div>

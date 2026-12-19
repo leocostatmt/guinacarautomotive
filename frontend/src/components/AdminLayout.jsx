@@ -446,12 +446,12 @@ const MENU_SECTIONS = [
 const OFICINA_MENU_SECTIONS = [
   {
     id: 'oficina-operacao',
-    title: 'Rotina Diária da Oficina',
+    title: 'No dia a dia',
     items: [
       {
         id: 'oficina-nova-os',
         to: '/admin/oficina/ordens?acao=NOVA',
-        label: 'Receber Carro / Nova OS',
+        label: 'Receber carro (Nova OS)',
         icon: FaPlus,
         roles: ['ADMIN', 'FUNCIONARIO'],
         oficinaCta: true,
@@ -460,7 +460,7 @@ const OFICINA_MENU_SECTIONS = [
       {
         id: 'oficina-dashboard',
         to: '/admin/oficina',
-        label: 'Pátio & Boxes (Hoje)',
+        label: 'Carros na oficina',
         icon: FaChartLine,
         roles: ['ADMIN', 'FUNCIONARIO'],
         end: true,
@@ -510,7 +510,7 @@ const OFICINA_MENU_SECTIONS = [
       {
         id: 'oficina-revisoes',
         to: '/admin/oficina?aba=REVISOES',
-        label: 'Revisões & Pós-Venda',
+        label: 'Chamar clientes de volta',
         icon: FaCalendarCheck,
         roles: ['ADMIN', 'FUNCIONARIO'],
         keywords: 'revisao preventiva retorno crm whatsapp lembrete oleo',
@@ -518,7 +518,7 @@ const OFICINA_MENU_SECTIONS = [
       {
         id: 'oficina-pdv',
         to: '/pdv',
-        label: 'Caixa PDV (Receber OS)',
+        label: 'Caixa (receber pagamento)',
         icon: FaCashRegister,
         roles: ['ADMIN', 'FUNCIONARIO'],
         highlight: true,
@@ -528,25 +528,25 @@ const OFICINA_MENU_SECTIONS = [
   },
   {
     id: 'oficina-cadastros',
-    title: 'Veículos, Serviços & Equipe',
+    title: 'Cadastros',
     items: [
       {
         id: 'oficina-veiculos',
         basePath: '/admin/oficina/veiculos',
-        label: 'Garagem / Veículos',
+        label: 'Carros cadastrados',
         icon: FaCar,
         roles: ['ADMIN', 'FUNCIONARIO'],
         keywords: 'carros placas mercosul clientes km historico',
         children: [
           {
-            label: 'Todos os Veículos',
+            label: 'Ver todos os carros',
             to: '/admin/oficina/veiculos?view=TODOS',
             match: { view: 'TODOS' },
             isDefault: true,
             keywords: 'lista garagem carros',
           },
           {
-            label: 'Cadastrar Veículo',
+            label: 'Cadastrar carro',
             to: '/admin/oficina/veiculos?acao=NOVO',
             match: { acao: 'NOVO' },
             isAction: true,
@@ -557,13 +557,13 @@ const OFICINA_MENU_SECTIONS = [
       {
         id: 'oficina-servicos',
         basePath: '/admin/oficina/servicos',
-        label: 'Catálogo de Serviços',
+        label: 'Tabela de serviços',
         icon: FaTools,
         roles: ['ADMIN', 'FUNCIONARIO'],
         keywords: 'mao de obra tabela precos revisao alinhamento freio',
         children: [
           {
-            label: 'Tabela de Serviços',
+            label: 'Ver todos os serviços',
             to: '/admin/oficina/servicos?view=TODOS',
             match: { view: 'TODOS' },
             isDefault: true,
@@ -581,7 +581,7 @@ const OFICINA_MENU_SECTIONS = [
       {
         id: 'oficina-mecanicos',
         to: '/admin/funcionarios',
-        label: 'Mecânicos & Equipe',
+        label: 'Mecânicos',
         icon: FaUserTie,
         roles: ['ADMIN'],
         keywords: 'mecanicos comissao funcionarios equipe',
@@ -589,7 +589,7 @@ const OFICINA_MENU_SECTIONS = [
       {
         id: 'oficina-clientes',
         to: '/admin/clientes',
-        label: 'Clientes da Loja',
+        label: 'Clientes',
         icon: FaUsers,
         roles: ['ADMIN'],
         keywords: 'proprietarios donos carros',
@@ -598,12 +598,12 @@ const OFICINA_MENU_SECTIONS = [
   },
   {
     id: 'oficina-gestao',
-    title: 'Gestão & Produtividade',
+    title: 'Resultados',
     items: [
       {
         id: 'oficina-relatorios',
         basePath: '/admin/oficina/relatorios',
-        label: 'Relatórios & Comissões',
+        label: 'Relatórios',
         icon: FaFileInvoiceDollar,
         roles: ['ADMIN'],
         keywords: 'faturamento pecas mao de obra comissao mecanico excel',

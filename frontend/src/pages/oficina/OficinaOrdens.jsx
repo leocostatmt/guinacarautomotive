@@ -93,10 +93,10 @@ const EMPTY_NEW_ENTRY = {
 }
 
 const WIZARD_STEPS = [
-  { num: 1, label: 'Cliente & Carro' },
-  { num: 2, label: 'Entrada & Diagnóstico' },
-  { num: 3, label: 'Peças, Serviços & Fotos' },
-  { num: 4, label: 'Entrega & Pagamento' },
+  { num: 1, label: 'Cliente e Carro' },
+  { num: 2, label: 'Entrada do Carro' },
+  { num: 3, label: 'Peças e Serviços' },
+  { num: 4, label: 'Pagamento e Entrega' },
 ]
 
 function parseNum(val, fallback = 0) {
@@ -1014,7 +1014,7 @@ export default function OficinaOrdens() {
           style={{ background: '#d97706', borderColor: '#f59e0b' }}
           onClick={() => openNewOs()}
         >
-          <FaPlus /> Receber Carro / Nova OS
+          <FaPlus /> Receber carro
         </button>
       }
     >
@@ -1066,7 +1066,7 @@ export default function OficinaOrdens() {
               style={{ background: '#d97706', borderColor: '#f59e0b' }}
               onClick={() => openNewOs()}
             >
-              <FaPlus /> Receber Carro / Nova OS
+              <FaPlus /> Receber carro
             </button>
           </div>
         ) : (
@@ -1181,7 +1181,7 @@ export default function OficinaOrdens() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
                   <FaWrench style={{ color: '#f59e0b' }} />
-                  {editingOs ? `${editingOs.numeroOs} — ${selectedVehicle?.montadora || ''} ${selectedVehicle?.modelo || ''}` : 'Receber Carro / Nova Ordem de Serviço'}
+                  {editingOs ? `${editingOs.numeroOs} — ${selectedVehicle?.montadora || ''} ${selectedVehicle?.modelo || ''}` : 'Receber carro (Nova OS)'}
                 </h2>
                 {editingOs && (
                   <>
@@ -1880,7 +1880,7 @@ export default function OficinaOrdens() {
 
                 <div className="ofc-os-footer">
                   <button type="button" className="btn btn-outline" onClick={() => handleGoToStep(1)}>
-                    <FaArrowLeft /> Voltar (Carro)
+                    <FaArrowLeft /> Voltar
                   </button>
                   <div className="ofc-os-footer-group">
                     {step2SubTab === 'ENTRADA' && (
@@ -1913,10 +1913,10 @@ export default function OficinaOrdens() {
                   <div className="panel" style={{ padding: 16, background: 'var(--surface-2)', marginBottom: 18 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
                       <strong style={{ color: '#fde68a', display: 'flex', alignItems: 'center', gap: 7, fontSize: '0.92rem' }}>
-                        <FaBolt /> Pacotes / Revisões Rápidas em 1 Clique
+                        <FaBolt /> Serviços prontos (1 toque)
                       </strong>
                       <span className="admin-subtext" style={{ margin: 0 }}>
-                        Adicione serviços prontos e ajuste o valor na tabela abaixo se precisar.
+                        Toque para adicionar. Você pode mudar o valor na lista abaixo.
                       </span>
                     </div>
                     <div className="ofc-combo-strip">
@@ -1939,13 +1939,13 @@ export default function OficinaOrdens() {
                     {/* Bloco Peças */}
                     <div className="panel" style={{ padding: 14, background: 'var(--surface-2)' }}>
                       <h4 style={{ margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: 6, color: '#fca5a5' }}>
-                        <FaCubes /> Peças Utilizadas (Estoque da Loja ou Avulsa)
+                        <FaCubes /> Peças
                       </h4>
                       <div style={{ position: 'relative', marginBottom: 10 }}>
                         <FaSearch style={{ position: 'absolute', left: 11, top: 13, color: 'var(--gray)', fontSize: '0.8rem', pointerEvents: 'none' }} />
                         <input
                           style={{ width: '100%', paddingLeft: 32 }}
-                          placeholder="Buscar peça do estoque por nome, código ou código de barras..."
+                          placeholder="Buscar peça pelo nome ou código..."
                           value={pecaBusca}
                           onChange={(e) => setPecaBusca(e.target.value)}
                         />
@@ -2004,7 +2004,7 @@ export default function OficinaOrdens() {
 
                       <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 10 }}>
                         <span className="admin-subtext" style={{ display: 'block', marginBottom: 6 }}>
-                          Ou lançar peça avulsa (comprada fora):
+                          Peça que não está no estoque (comprada fora):
                         </span>
                         <div className="ofc-inline-add-3">
                           <input
@@ -2064,7 +2064,7 @@ export default function OficinaOrdens() {
                     {/* Bloco Serviços */}
                     <div className="panel" style={{ padding: 14, background: 'var(--surface-2)' }}>
                       <h4 style={{ margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: 6, color: '#fcd34d' }}>
-                        <FaTools /> Serviços / Mão de Obra
+                        <FaTools /> Serviços (mão de obra)
                       </h4>
                       <div style={{ display: 'flex', gap: 8, marginBottom: 10, alignItems: 'center' }}>
                         <select
@@ -2140,11 +2140,11 @@ export default function OficinaOrdens() {
                     <table className="admin-table">
                       <thead>
                         <tr>
-                          <th>Tipo</th>
+                          <th>O quê</th>
                           <th>Descrição</th>
                           <th style={{ width: 84 }}>Qtd</th>
-                          <th style={{ width: 115 }}>Unitário (R$)</th>
-                          <th style={{ width: 100 }}>Desc. (R$)</th>
+                          <th style={{ width: 115 }}>Valor (R$)</th>
+                          <th style={{ width: 100 }}>Desconto</th>
                           <th style={{ width: 115 }}>Total</th>
                           {!isLocked && <th style={{ width: 46 }}></th>}
                         </tr>
@@ -2159,7 +2159,7 @@ export default function OficinaOrdens() {
                             <tr key={it._key}>
                               <td>
                                 <span className={`admin-badge ${it.tipo === 'SERVICO' ? 'admin-badge-amber' : it.tipo === 'PECA_ESTOQUE' ? 'admin-badge-blue' : 'admin-badge-gray'}`}>
-                                  {it.tipo === 'SERVICO' ? 'Mão de Obra' : it.tipo === 'PECA_ESTOQUE' ? 'Peça Estoque' : 'Peça Avulsa'}
+                                  {it.tipo === 'SERVICO' ? 'Mão de Obra' : it.tipo === 'PECA_ESTOQUE' ? 'Peça' : 'Peça (fora)'}
                                 </span>
                                 {it.estoqueBaixadoQtd > 0 && (
                                   <span className="admin-subtext mono" style={{ color: '#86efac' }}>
@@ -2232,15 +2232,15 @@ export default function OficinaOrdens() {
                 {/* Resumo Financeiro */}
                 <div className="ofc-summary-bar" style={{ marginBottom: 18 }}>
                   <div className="ofc-summary-cell">
-                    <span>Subtotal Peças</span>
+                    <span>Peças</span>
                     <strong className="mono" style={{ color: '#fca5a5' }}>{formatCurrency(totals.pecas)}</strong>
                   </div>
                   <div className="ofc-summary-cell">
-                    <span>Subtotal Mão de Obra</span>
+                    <span>Mão de obra</span>
                     <strong className="mono" style={{ color: '#fcd34d' }}>{formatCurrency(totals.servicos)}</strong>
                   </div>
                   <div className="ofc-summary-cell">
-                    <span>Desconto Geral (R$)</span>
+                    <span>Desconto (R$)</span>
                     <input
                       type="number"
                       step="0.01"
@@ -2253,7 +2253,7 @@ export default function OficinaOrdens() {
                     />
                   </div>
                   <div className="ofc-summary-cell">
-                    <span>Total Geral</span>
+                    <span>Total a pagar</span>
                     <strong className="mono" style={{ color: '#4ade80', fontSize: '1.35rem' }}>
                       {formatCurrency(totals.total)}
                     </strong>
@@ -2261,10 +2261,9 @@ export default function OficinaOrdens() {
                 </div>
 
                 {/* Bloco de Fotos Integrado */}
-                <div className="panel" style={{ padding: 14, background: 'var(--surface-2)' }}>
-                  <h4 style={{ margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <FaCamera style={{ color: '#f59e0b' }} /> Fotos da Entrada / Serviço ({editingOs?.fotos?.length || 0})
-                  </h4>
+                <details className="ofc-more" open={(editingOs?.fotos?.length || 0) > 0} style={{ marginBottom: 18 }}>
+                  <summary>Fotos do carro (opcional) · {editingOs?.fotos?.length || 0} foto(s)</summary>
+                  <div style={{ marginTop: 12 }}>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
                     <select value={fotoEtapa} onChange={(e) => setFotoEtapa(e.target.value)}>
                       {ETAPAS_FOTO.map((e) => <option key={e.key} value={e.key}>{e.label}</option>)}
@@ -2306,16 +2305,17 @@ export default function OficinaOrdens() {
                       ))}
                     </div>
                   )}
-                </div>
+                  </div>
+                </details>
 
                 <div className="ofc-os-footer">
                   <button type="button" className="btn btn-outline" onClick={() => handleGoToStep(2)}>
-                    <FaArrowLeft /> Voltar (Entrada)
+                    <FaArrowLeft /> Voltar
                   </button>
                   <div className="ofc-os-footer-group">
                     {!isLocked && (
                       <button type="button" className="btn btn-outline" disabled={saving} onClick={() => saveOsSilentlyOrToast(false)}>
-                        <FaSave /> {saving ? 'Salvando...' : 'Salvar Rascunho'}
+                        <FaSave /> {saving ? 'Salvando...' : 'Salvar'}
                       </button>
                     )}
                     <button
@@ -2325,7 +2325,7 @@ export default function OficinaOrdens() {
                       disabled={saving}
                       onClick={() => handleGoToStep(4)}
                     >
-                      Ir para Entrega, OS &amp; Pagamento <FaArrowRight />
+                      Continuar: Entrega e Pagamento <FaArrowRight />
                     </button>
                   </div>
                 </div>
@@ -2603,7 +2603,7 @@ export default function OficinaOrdens() {
                 <div className="ofc-os-footer">
                   <div className="ofc-os-footer-group">
                     <button type="button" className="btn btn-outline" onClick={() => handleGoToStep(3)}>
-                      <FaArrowLeft /> Voltar (Peças &amp; Serviços)
+                      <FaArrowLeft /> Voltar
                     </button>
                     {!isLocked && (
                       <button

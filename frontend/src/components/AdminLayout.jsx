@@ -609,20 +609,20 @@ const OFICINA_MENU_SECTIONS = [
         keywords: 'faturamento pecas mao de obra comissao mecanico excel',
         children: [
           {
-            label: 'Faturamento & Peças x MO',
+            label: 'Faturamento',
             to: '/admin/oficina/relatorios?tab=RESUMO',
             match: { tab: 'RESUMO' },
             isDefault: true,
             keywords: 'receita pecas servicos conversao',
           },
           {
-            label: 'Produtividade & Comissões',
+            label: 'Mecânicos e comissões',
             to: '/admin/oficina/relatorios?tab=MECANICOS',
             match: { tab: 'MECANICOS' },
             keywords: 'ranking mecanicos comissao',
           },
           {
-            label: 'Listagem & Exportação',
+            label: 'Lista de OS',
             to: '/admin/oficina/relatorios?tab=ORDENS',
             match: { tab: 'ORDENS' },
             keywords: 'excel csv planilha',

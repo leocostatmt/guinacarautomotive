@@ -132,8 +132,8 @@ export default function OficinaServicos() {
   return (
     <AdminLayout
       eyebrow="Centro Automotivo · Tabela de Mão de Obra"
-      title="Catálogo de Serviços da Oficina"
-      subtitle="Padronize os valores de mão de obra, tempo estimado e garantia para montar orçamentos e Ordens de Serviço em segundos."
+      title="Tabela de Serviços"
+      subtitle="Cadastre os serviços e os preços para usar nas Ordens de Serviço."
       actions={
         isAdmin ? (
           <button type="button" className="btn btn-primary" onClick={openCreate}>
@@ -145,7 +145,7 @@ export default function OficinaServicos() {
       <div className="admin-toolbar panel">
         <input
           className="admin-search-input"
-          placeholder="Buscar serviço por nome ou descrição..."
+          placeholder="Buscar serviço..."
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
         />
@@ -173,10 +173,10 @@ export default function OficinaServicos() {
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>Serviço / Descrição</th>
+                  <th>Serviço</th>
                   <th>Categoria</th>
-                  <th>Preço Padrão</th>
-                  <th>Tempo Est.</th>
+                  <th>Preço</th>
+                  <th>Tempo</th>
                   <th>Garantia</th>
                   <th>Status</th>
                   {isAdmin && <th>Ações</th>}
@@ -231,7 +231,7 @@ export default function OficinaServicos() {
         <div className="admin-modal-backdrop" onClick={() => setModalOpen(false)}>
           <div className="admin-modal panel" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-head">
-              <h2>{editing ? 'Editar Serviço' : 'Novo Serviço da Oficina'}</h2>
+              <h2>{editing ? 'Editar Serviço' : 'Novo Serviço'}</h2>
               <button type="button" className="admin-modal-close" onClick={() => setModalOpen(false)}>
                 <FaTimes />
               </button>
@@ -261,7 +261,7 @@ export default function OficinaServicos() {
                   </select>
                 </div>
                 <div className="form-field">
-                  <label>Preço Padrão Mão de Obra (R$) *</label>
+                  <label>Preço (R$) *</label>
                   <input
                     type="number"
                     step="0.01"
@@ -272,6 +272,9 @@ export default function OficinaServicos() {
                     required
                   />
                 </div>
+                <details className="ofc-more admin-form-full" open={Boolean(editing)}>
+                  <summary>Mais detalhes (opcional): tempo, garantia e descrição</summary>
+                  <div className="admin-form-grid" style={{ marginTop: 14 }}>
                 <div className="form-field">
                   <label>Tempo Estimado (minutos)</label>
                   <input
@@ -293,13 +296,15 @@ export default function OficinaServicos() {
                   />
                 </div>
                 <div className="form-field admin-form-full">
-                  <label>Descrição Técnica (Opcional)</label>
+                  <label>Descrição (opcional)</label>
                   <textarea
                     rows={3}
                     value={form.descricao}
                     onChange={(e) => setForm((p) => ({ ...p, descricao: e.target.value }))}
                   />
                 </div>
+                  </div>
+                </details>
                 <div className="form-field admin-form-full">
                   <label style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, cursor: 'pointer', color: 'var(--white)', textTransform: 'none' }}>
                     <input
@@ -308,7 +313,7 @@ export default function OficinaServicos() {
                       onChange={(e) => setForm((p) => ({ ...p, ativo: e.target.checked }))}
                       style={{ accentColor: '#f59e0b', width: 16, height: 16 }}
                     />
-                    Serviço ativo para seleção nas Ordens de Serviço
+                    Mostrar este serviço na hora de fazer a OS
                   </label>
                 </div>
               </div>

@@ -580,10 +580,10 @@ export default function OficinaDashboard() {
           <div className="admin-toolbar panel" style={{ justifyContent: 'space-between' }}>
             <div>
               <strong style={{ display: 'block', fontSize: '1rem' }}>
-                Agenda de Revisões Preventivas &amp; Retorno de Clientes
+                Clientes para chamar de volta
               </strong>
               <span className="admin-subtext">
-                Acompanhe quais clientes estão na época de revisão e chame no WhatsApp com 1 clique.
+                Veja quem está na hora da revisão e chame pelo WhatsApp.
               </span>
             </div>
 
@@ -591,8 +591,8 @@ export default function OficinaDashboard() {
               {[
                 { key: 'TODAS', label: `Todas (${revisoes.length})` },
                 { key: 'ATRASADA', label: `Atrasadas (${revisoes.filter((r) => r.urgencia === 'ATRASADA').length})` },
-                { key: 'PROXIMA', label: `Próx. 30 dias (${revisoes.filter((r) => r.urgencia === 'PROXIMA').length})` },
-                { key: 'AGENDADA', label: 'No Prazo' },
+                { key: 'PROXIMA', label: `Vencem em 30 dias (${revisoes.filter((r) => r.urgencia === 'PROXIMA').length})` },
+                { key: 'AGENDADA', label: 'Ainda no prazo' },
               ].map((f) => (
                 <button
                   key={f.key}
@@ -616,9 +616,9 @@ export default function OficinaDashboard() {
           ) : revisoesFiltradas.length === 0 ? (
             <div className="admin-card panel" style={{ textAlign: 'center', padding: '48px 24px', alignItems: 'center' }}>
               <FaCalendarCheck style={{ fontSize: '2.2rem', color: '#4ade80' }} />
-              <h3 style={{ margin: 0 }}>Nenhuma revisão pendente neste filtro</h3>
+              <h3 style={{ margin: 0 }}>Nenhum cliente para chamar agora</h3>
               <p className="admin-subtext" style={{ maxWidth: 460 }}>
-                Sempre que uma Ordem de Serviço for concluída, a GuinaCar calcula automaticamente a data da próxima revisão (+6 meses ou a data que você escolher no Passo 4).
+                Quando uma OS é concluída, o sistema marca a próxima revisão (daqui a 6 meses, ou a data que você escolher).
               </p>
             </div>
           ) : (

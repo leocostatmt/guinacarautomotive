@@ -115,8 +115,8 @@ export default function OficinaRelatorios() {
   return (
     <AdminLayout
       eyebrow="Centro Automotivo · Gestão Financeira & Equipe"
-      title="Relatórios & Comissões da Oficina"
-      subtitle="Analise faturamento separado em Peças x Mão de Obra, taxa de conversão de orçamentos, produção dos mecânicos e comissões."
+      title="Relatórios da Oficina"
+      subtitle="Veja quanto a oficina faturou, o trabalho de cada mecânico e as comissões."
       actions={
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button
@@ -141,9 +141,9 @@ export default function OficinaRelatorios() {
       {/* Abas */}
       <div className="ofc-tabs">
         {[
-          { key: 'RESUMO', label: 'Faturamento & Peças x MO', icon: FaWrench },
-          { key: 'MECANICOS', label: 'Produtividade & Comissões', icon: FaUserCog },
-          { key: 'ORDENS', label: `Listagem de OS (${rel?.totalOrdens ?? 0})`, icon: FaClipboardCheck },
+          { key: 'RESUMO', label: 'Faturamento', icon: FaWrench },
+          { key: 'MECANICOS', label: 'Mecânicos e comissões', icon: FaUserCog },
+          { key: 'ORDENS', label: `Lista de OS (${rel?.totalOrdens ?? 0})`, icon: FaClipboardCheck },
         ].map((t) => {
           const Icon = t.icon
           return (
@@ -198,7 +198,7 @@ export default function OficinaRelatorios() {
           {/* KPIs */}
           <div className="admin-kpi-grid" style={{ marginBottom: 20 }}>
             <div className="admin-kpi-card panel">
-              <div className="admin-kpi-head"><span className="mono">Faturamento Oficina</span></div>
+              <div className="admin-kpi-head"><span className="mono">Total faturado</span></div>
               <strong className="admin-kpi-val" style={{ color: '#4ade80' }}>
                 {formatCurrency(Number(rel?.faturamentoTotal || 0))}
               </strong>
@@ -207,14 +207,14 @@ export default function OficinaRelatorios() {
               </span>
             </div>
             <div className="admin-kpi-card panel">
-              <div className="admin-kpi-head"><span className="mono">Peças Aplicadas</span></div>
+              <div className="admin-kpi-head"><span className="mono">Peças</span></div>
               <strong className="admin-kpi-val" style={{ color: '#fca5a5' }}>
                 {formatCurrency(fatPecas)}
               </strong>
               <span className="admin-subtext">{pctPecas}% da composição bruta</span>
             </div>
             <div className="admin-kpi-card panel">
-              <div className="admin-kpi-head"><span className="mono">Mão de Obra / Serviços</span></div>
+              <div className="admin-kpi-head"><span className="mono">Mão de obra</span></div>
               <strong className="admin-kpi-val" style={{ color: '#fcd34d' }}>
                 {formatCurrency(fatServ)}
               </strong>
@@ -223,7 +223,7 @@ export default function OficinaRelatorios() {
               </span>
             </div>
             <div className="admin-kpi-card panel">
-              <div className="admin-kpi-head"><span className="mono">Conversão de Orçamentos</span></div>
+              <div className="admin-kpi-head"><span className="mono">Orçamentos aprovados</span></div>
               <strong className="admin-kpi-val">{Number(rel?.taxaConversaoPct || 0)}%</strong>
               <span className="admin-subtext">
                 {rel?.orcamentos ?? 0} orçamento(s) · {rel?.emAndamento ?? 0} em andamento · {rel?.canceladas ?? 0} canc.
@@ -234,7 +234,7 @@ export default function OficinaRelatorios() {
           {tabParam === 'RESUMO' && (
             <>
               <div className="admin-card panel" style={{ marginBottom: 20 }}>
-                <h3 style={{ margin: '0 0 10px' }}>Proporção Peças vs Mão de Obra</h3>
+                <h3 style={{ margin: '0 0 10px' }}>Peças e mão de obra</h3>
                 <div className="ofc-split-bar" style={{ marginBottom: 12 }}>
                   <div className="ofc-split-pecas" style={{ width: `${pctPecas}%` }} />
                   <div className="ofc-split-servicos" style={{ width: `${pctServ}%` }} />
@@ -262,7 +262,7 @@ export default function OficinaRelatorios() {
               </div>
 
               <div className="admin-card panel">
-                <h3 style={{ margin: '0 0 12px' }}>Serviços Mais Realizados no Período</h3>
+                <h3 style={{ margin: '0 0 12px' }}>Serviços mais feitos</h3>
                 {(rel?.topServicos || []).length === 0 ? (
                   <p className="admin-subtext">Nenhum serviço concluído no período selecionado.</p>
                 ) : (
@@ -295,7 +295,7 @@ export default function OficinaRelatorios() {
 
           {tabParam === 'MECANICOS' && (
             <div className="admin-card panel">
-              <h3 style={{ margin: '0 0 12px' }}>Produtividade &amp; Cálculo de Comissões por Mecânico</h3>
+              <h3 style={{ margin: '0 0 12px' }}>Comissão de cada mecânico</h3>
               <p className="admin-subtext" style={{ marginBottom: 14 }}>
                 A comissão é calculada automaticamente sobre a <strong>Mão de Obra concluída</strong> multiplicada pelo percentual configurado no cadastro do funcionário em <strong>Funcionários</strong>.
               </p>
@@ -312,7 +312,7 @@ export default function OficinaRelatorios() {
                         <th>Peças (OS)</th>
                         <th>Mão de Obra</th>
                         <th>% Comissão</th>
-                        <th>Comissão a Pagar</th>
+                        <th>Comissão</th>
                         <th>Ticket Médio</th>
                       </tr>
                     </thead>
@@ -345,7 +345,7 @@ export default function OficinaRelatorios() {
 
           {tabParam === 'ORDENS' && (
             <div className="admin-card panel">
-              <h3 style={{ margin: '0 0 12px' }}>Ordens de Serviço no Período ({rel?.ordens?.length ?? 0})</h3>
+              <h3 style={{ margin: '0 0 12px' }}>Ordens de Serviço ({rel?.ordens?.length ?? 0})</h3>
               {(rel?.ordens || []).length === 0 ? (
                 <p className="admin-subtext">Nenhuma OS encontrada para os filtros selecionados.</p>
               ) : (

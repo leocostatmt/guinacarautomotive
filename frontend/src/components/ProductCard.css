@@ -258,3 +258,23 @@
     padding: 10px 12px;
   }
 }
+
+/* ---- Refinamentos: toque, foco, legibilidade ---- */
+.product-card { height: 100%; }
+.product-card-fav { width: 40px; height: 40px; font-size: 1rem; }
+.product-card-fav:focus-visible { outline: 2px solid var(--white); outline-offset: 2px; }
+.product-card-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 2.6em;
+}
+.product-card-price { font-size: 1.3rem; letter-spacing: -0.01em; }
+.product-card-brand, .product-card-cat-pill, .product-card-lowstock { font-size: 0.75rem; }
+.product-card-tag, .product-card-promo-tag, .product-card-soldout-tag { font-size: 0.72rem; }
+.product-card-actions .btn { min-height: 42px; }
+@media (hover: none) {
+  .product-card:hover { transform: none; box-shadow: none; }
+  .product-card:hover .product-card-media img { transform: none; }
+}

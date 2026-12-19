@@ -266,7 +266,7 @@ export default function OficinaVeiculos() {
     <AdminLayout
       eyebrow="Centro Automotivo · Garagem"
       title="Veículos dos Clientes"
-      subtitle="Cadastre veículos por placa, visualize a miniatura na cor real do carro e acompanhe o histórico completo de revisões e Ordens de Serviço."
+      subtitle="Cadastre os carros dos clientes e veja o histórico de serviços de cada um."
       actions={
         <button type="button" className="btn btn-primary" onClick={openCreate}>
           <FaPlus /> Cadastrar Veículo
@@ -397,7 +397,7 @@ export default function OficinaVeiculos() {
                       style={{ color: '#fde68a', borderColor: 'rgba(245,158,11,0.5)' }}
                       onClick={() => setQuickClientOpen((v) => !v)}
                     >
-                      <FaPlus /> {quickClientOpen ? 'Fechar Cadastro de Cliente' : 'Cliente Novo (Cadastrar na Hora)'}
+                      <FaPlus /> {quickClientOpen ? 'Fechar Cadastro de Cliente' : 'Cliente novo'}
                     </button>
                   </div>
 
@@ -510,6 +510,7 @@ export default function OficinaVeiculos() {
                   </datalist>
                 </div>
 
+                <details className="ofc-more admin-form-full" open={Boolean(editing)}><summary>Mais dados do veículo (opcional): cor, ano, KM, motor, foto e observações</summary><div className="admin-form-grid" style={{ marginTop: 14 }}>
                 <div className="form-field">
                   <label>Carroceria (Miniatura)</label>
                   <select
@@ -624,6 +625,7 @@ export default function OficinaVeiculos() {
                     onChange={(e) => setForm((p) => ({ ...p, observacoes: e.target.value }))}
                   />
                 </div>
+                </div></details>
               </div>
 
               <div className="admin-modal-footer">

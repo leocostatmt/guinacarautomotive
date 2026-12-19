@@ -1253,3 +1253,32 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* ---- Fluxo simplificado: blocos "Mais detalhes" recolhíveis ---- */
+.ofc-more {
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  padding: 12px 16px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.ofc-more > summary {
+  cursor: pointer;
+  color: var(--gray);
+  font-size: 0.9rem;
+  padding: 6px 0;
+  list-style: none;
+}
+.ofc-more > summary::before { content: '＋ '; color: var(--red); font-weight: 700; }
+.ofc-more[open] > summary::before { content: '－ '; }
+.ofc-more > summary:hover { color: var(--white); }
+
+/* ---- Passo 4: pagamento primeiro, extras depois ---- */
+.ofc-step4 { display: flex; flex-direction: column; }
+.ofc-step4 > * { order: 2; }
+.ofc-step4 > .ofc-s4-pay { order: 1; }
+.ofc-step4 > .ofc-s4-revisao { order: 3; }
+.ofc-step4 > details { order: 4; }
+.ofc-step4 > .ofc-os-footer { order: 5; }
+.ofc-s4-pay .ofc-choice-box { padding: 18px; }
+.ofc-s4-pay .btn-primary, .ofc-s4-pay .btn-outline { min-height: 50px; font-size: 1rem; }
+.ofc-step4 > .ofc-s4-head { order: 0; }

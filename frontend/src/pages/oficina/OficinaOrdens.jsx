@@ -1006,7 +1006,7 @@ export default function OficinaOrdens() {
     <AdminLayout
       eyebrow="Centro Automotivo · Atendimento & Serviços"
       title="Ordens de Serviço & Orçamentos"
-      subtitle="Receba carros (mesmo de clientes novos na hora), lance peças e serviços, acompanhe o trabalho e entregue a OS detalhada pronta para pagamento."
+      subtitle="Receba o carro, lance peças e serviços, e receba o pagamento."
       actions={
         <button
           type="button"
@@ -1022,7 +1022,7 @@ export default function OficinaOrdens() {
       <div className="admin-toolbar panel" style={{ flexWrap: 'wrap', gap: 10 }}>
         <input
           className="admin-search-input"
-          placeholder="Buscar por placa, nº OS, modelo, cliente ou queixa..."
+          placeholder="Buscar por placa, cliente ou modelo..."
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
         />
@@ -1034,7 +1034,7 @@ export default function OficinaOrdens() {
             setSearchParams({ status: e.target.value }, { replace: true })
           }}
         >
-          <option value="TODOS">Todos os status</option>
+          <option value="TODOS">Todas as situações</option>
           {Object.entries(OS_STATUS_META).map(([k, v]) => (
             <option key={k} value={k}>{v.label}</option>
           ))}
@@ -1129,7 +1129,7 @@ export default function OficinaOrdens() {
                       </td>
                       <td className="mono">
                         <span className="admin-subtext">
-                          P: {formatCurrency(Number(o.subtotalPecas || 0))} · MO: {formatCurrency(Number(o.subtotalServicos || 0))}
+                          {o.quantidadeItens} item(ns)
                         </span>
                         <strong style={{ color: '#4ade80', fontSize: '0.98rem' }}>
                           {formatCurrency(Number(o.total || 0))}
@@ -1150,7 +1150,7 @@ export default function OficinaOrdens() {
                             style={{ background: '#16a34a', borderColor: '#16a34a' }}
                             onClick={() => openExistingOs(o.id, 4)}
                           >
-                            Entregar / OS
+                            Entregar e Receber
                           </button>
                           <button
                             type="button"
@@ -1236,9 +1236,9 @@ export default function OficinaOrdens() {
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
                   <div>
-                    <h3 style={{ margin: 0, fontSize: '1.05rem' }}>Passo 1 · De qual cliente e carro é este serviço?</h3>
+                    <h3 style={{ margin: 0, fontSize: '1.05rem' }}>Passo 1 · Qual é o carro?</h3>
                     <span className="admin-subtext">
-                      Procure pela placa se o carro já veio antes, ou clique em <strong>Cliente ou Carro Novo</strong> para cadastrar na hora (só Nome, Telefone e Placa!).
+                      Digite a placa se o carro já veio antes. Se não, toque em <strong>Cliente ou Carro Novo</strong>.
                     </span>
                   </div>
                   <div style={{ display: 'flex', gap: 8 }}>
@@ -1485,6 +1485,7 @@ export default function OficinaOrdens() {
                                 {(newEntryMontadoraObj?.modelos || []).map((m) => <option key={m.id} value={m.nome} />)}
                               </datalist>
                             </div>
+                            <details className="ofc-more admin-form-full"><summary>Mais dados do carro (opcional): ano, KM, cor e tipo</summary><div className="admin-form-grid" style={{ marginTop: 14 }}>
                             <div className="form-field">
                               <label>Ano / KM Atual</label>
                               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
@@ -1529,6 +1530,7 @@ export default function OficinaOrdens() {
                                 {CARROCERIAS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
                               </select>
                             </div>
+                            </div></details>
                           </div>
                         </div>
                       </div>
@@ -1562,14 +1564,14 @@ export default function OficinaOrdens() {
                     className={`ofc-tab-btn ${step2SubTab === 'ENTRADA' ? 'is-active' : ''}`}
                     onClick={() => setStep2SubTab('ENTRADA')}
                   >
-                    <FaCar /> 2A · Entrada, Box &amp; Diagnóstico
+                    <FaCar /> Dados da Entrada
                   </button>
                   <button
                     type="button"
                     className={`ofc-tab-btn ${step2SubTab === 'SEMAFORO' ? 'is-active' : ''}`}
                     onClick={() => setStep2SubTab('SEMAFORO')}
                   >
-                    <FaClipboardCheck /> 2B · Inspeção Semáforo
+                    <FaClipboardCheck /> Inspeção do Carro (opcional)
                     {semaforoStats.total > 0 && (
                       <span className="admin-badge admin-badge-amber" style={{ marginLeft: 4 }}>
                         {semaforoStats.total}/16
@@ -1651,6 +1653,32 @@ export default function OficinaOrdens() {
                       </div>
 
                       <div className="form-field">
+                        <label>KM na Entrada da Oficina</label>
+                        <input
+                          type="number"
+                          min="0"
+                          className="mono"
+                          disabled={isLocked}
+                          placeholder="Ex: 74200"
+                          value={form.kmEntrada}
+                          onChange={(e) => setForm((p) => ({ ...p, kmEntrada: e.target.value }))}
+                        />
+                      </div>
+
+                      <div className="form-field">
+                        <label>Previsão de Entrega</label>
+                        <input
+                          type="datetime-local"
+                          disabled={isLocked}
+                          value={form.previsaoEntrega}
+                          onChange={(e) => setForm((p) => ({ ...p, previsaoEntrega: e.target.value }))}
+                        />
+                      </div>
+
+                      <details className="ofc-more admin-form-full" open={Boolean(editingOs)}>
+                        <summary>Mais detalhes (opcional): box, situação, garantia, combustível, avarias e diagnóstico</summary>
+                        <div className="admin-form-grid" style={{ marginTop: 14 }}>
+                      <div className="form-field">
                         <label>Box / Elevador (Local no Pátio)</label>
                         <select
                           value={form.boxElevador}
@@ -1678,29 +1706,6 @@ export default function OficinaOrdens() {
                           <option value="AGUARDANDO_PECA">Aguardando Peça</option>
                           <option value="PRONTO_RETIRADA">Pronto p/ Retirada do Cliente</option>
                         </select>
-                      </div>
-
-                      <div className="form-field">
-                        <label>KM na Entrada da Oficina</label>
-                        <input
-                          type="number"
-                          min="0"
-                          className="mono"
-                          disabled={isLocked}
-                          placeholder="Ex: 74200"
-                          value={form.kmEntrada}
-                          onChange={(e) => setForm((p) => ({ ...p, kmEntrada: e.target.value }))}
-                        />
-                      </div>
-
-                      <div className="form-field">
-                        <label>Previsão de Entrega</label>
-                        <input
-                          type="datetime-local"
-                          disabled={isLocked}
-                          value={form.previsaoEntrega}
-                          onChange={(e) => setForm((p) => ({ ...p, previsaoEntrega: e.target.value }))}
-                        />
                       </div>
 
                       <div className="form-field">
@@ -1779,6 +1784,8 @@ export default function OficinaOrdens() {
                           onChange={(e) => setForm((p) => ({ ...p, diagnosticoTecnico: e.target.value }))}
                         />
                       </div>
+                        </div>
+                      </details>
                     </div>
                   </div>
                 ) : (
@@ -1883,7 +1890,7 @@ export default function OficinaOrdens() {
                         style={{ borderColor: 'rgba(245,158,11,0.5)', color: '#fde68a' }}
                         onClick={() => setStep2SubTab('SEMAFORO')}
                       >
-                        <FaClipboardCheck /> Fazer Inspeção Semáforo (Opcional)
+                        <FaClipboardCheck /> Inspeção do carro (opcional)
                       </button>
                     )}
                     <button
@@ -2327,9 +2334,9 @@ export default function OficinaOrdens() {
 
             {/* ==================== PASSO 4: ENTREGA, OS DETALHADA & PAGAMENTO ==================== */}
             {step === 4 && editingOs && (
-              <div>
+              <div className="ofc-step4">
                 {/* Cabeçalho Resumo do Carro & Serviço para conferência rápida com o cliente */}
-                <div className="panel" style={{ padding: 16, background: 'var(--surface-2)', marginBottom: 16 }}>
+                <div className="panel ofc-s4-head" style={{ padding: 16, background: 'var(--surface-2)', marginBottom: 16 }}>
                   <div style={{ display: 'grid', gridTemplateColumns: '150px 1fr auto', gap: 16, alignItems: 'center' }}>
                     <CarThumbnail
                       montadora={editingOs.veiculo?.montadora || ''}
@@ -2366,10 +2373,10 @@ export default function OficinaOrdens() {
                 </div>
 
                 {/* Bloco 1: Entregar / Imprimir OS Detalhada + Link Online de Acompanhamento & Aprovação */}
-                <div className="panel" style={{ padding: 20, marginBottom: 18, borderColor: 'rgba(245,158,11,0.4)' }}>
+                <div className="panel ofc-s4-print" style={{ padding: 20, marginBottom: 18, borderColor: 'rgba(245,158,11,0.4)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 8 }}>
                     <h4 style={{ margin: 0, color: '#fde68a' }}>
-                      1. OS Detalhada (A4) &amp; Link Online do Cliente
+                      Imprimir ou enviar a OS ao cliente
                     </h4>
                     {editingOs.aprovadoOnlinePor && (
                       <span className="admin-badge admin-badge-green">
@@ -2378,7 +2385,7 @@ export default function OficinaOrdens() {
                     )}
                   </div>
                   <p className="admin-subtext" style={{ margin: '0 0 14px' }}>
-                    Imprima a OS completa (com Laudo Semáforo, checklist de entrada e garantia) ou envie o <strong>Link Digital</strong> para o cliente acompanhar as fotos e aprovar pelo celular sem precisar criar conta!
+                    Imprima a OS ou envie pelo WhatsApp. O cliente vê as fotos e aprova pelo celular, sem criar conta.
                   </p>
                   <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                     <button
@@ -2387,7 +2394,7 @@ export default function OficinaOrdens() {
                       disabled={saving}
                       onClick={handlePrintCurrentOs}
                     >
-                      <FaPrint /> Imprimir OS Detalhada (A4)
+                      <FaPrint /> Imprimir OS
                     </button>
                     <button
                       type="button"
@@ -2396,7 +2403,7 @@ export default function OficinaOrdens() {
                       disabled={saving}
                       onClick={handleWhatsAppCurrentOs}
                     >
-                      <FaWhatsapp /> Enviar Link + OS no WhatsApp
+                      <FaWhatsapp /> Enviar para o cliente (WhatsApp)
                     </button>
                     {editingOs.tokenPublico && (
                       <>
@@ -2414,7 +2421,7 @@ export default function OficinaOrdens() {
                           className="btn btn-outline"
                           title="Abrir exatamente como o cliente vê no celular"
                         >
-                          <FaLink /> Ver Tela do Cliente <FaExternalLinkAlt size={11} />
+                          <FaLink /> Ver como o cliente vê <FaExternalLinkAlt size={11} />
                         </a>
                       </>
                     )}
@@ -2423,11 +2430,11 @@ export default function OficinaOrdens() {
 
                 {/* Bloco 1.5: Programar Próxima Revisão Preventiva (Pós-Venda / Retorno) */}
                 {!isLocked && (
-                  <div className="panel" style={{ padding: 18, marginBottom: 18, background: 'var(--surface-2)' }}>
+                  <div className="panel ofc-s4-revisao" style={{ padding: 18, marginBottom: 18, background: 'var(--surface-2)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
                       <div>
                         <strong style={{ color: '#fff', display: 'flex', alignItems: 'center', gap: 7, fontSize: '0.94rem' }}>
-                          <FaCalendarCheck style={{ color: '#4ade80' }} /> Agendar Lembrete da Próxima Revisão (Pós-Venda)
+                          <FaCalendarCheck style={{ color: '#4ade80' }} /> Lembrar o cliente da próxima revisão (opcional)
                         </strong>
                         <span className="admin-subtext">
                           Sai impresso na OS e aparece na aba &ldquo;Revisões &amp; Pós-Venda&rdquo; para chamar o cliente de volta no WhatsApp.
@@ -2478,6 +2485,7 @@ export default function OficinaOrdens() {
                 )}
 
                 {/* Bloco 2: Pagamento e Liberação */}
+                <div className="ofc-s4-pay">
                 {editingOs.statusPagamento === 'PAGO' ? (
                   <div
                     className="panel"
@@ -2500,12 +2508,12 @@ export default function OficinaOrdens() {
                   </div>
                 ) : (
                   <div style={{ marginBottom: 16 }}>
-                    <h4 style={{ margin: '0 0 10px' }}>2. Como o cliente vai pagar agora?</h4>
+                    <h4 style={{ margin: '0 0 10px' }}>Como o cliente vai pagar?</h4>
                     <div className="ofc-delivery-pay-grid">
                       {/* Opção A: Receber direto aqui na Oficina */}
                       <form className="ofc-choice-box" style={{ borderColor: 'rgba(34,197,94,0.45)' }} onSubmit={handleConfirmPayInOs}>
                         <strong style={{ color: '#86efac', fontSize: '0.96rem', display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <FaCheckCircle /> Opção A · Receber Agora na Oficina
+                          <FaCheckCircle /> Receber agora (aqui na oficina)
                         </strong>
                         <span className="admin-subtext">
                           Registra o pagamento na hora e conclui a OS (entra no faturamento da Oficina e nos relatórios).
@@ -2549,7 +2557,7 @@ export default function OficinaOrdens() {
                       {/* Opção B: Enviar para o Caixa PDV */}
                       <div className="ofc-choice-box" style={{ borderColor: 'rgba(59,130,246,0.45)' }}>
                         <strong style={{ color: '#93c5fd', fontSize: '0.96rem', display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <FaCashRegister /> Opção B · Pagar no Caixa PDV
+                          <FaCashRegister /> Mandar para o Caixa
                         </strong>
                         <span className="admin-subtext">
                           Envia esta OS para a fila do caixa no balcão (botão <strong>OS Oficina</strong> no PDV) para registrar o recebimento na gaveta e na Redução Z do turno.
@@ -2573,6 +2581,7 @@ export default function OficinaOrdens() {
                   </div>
                 )}
 
+                </div>
                 {/* Histórico resumido da OS */}
                 {(editingOs.eventos || []).length > 0 && (
                   <details className="panel" style={{ padding: 12, background: 'var(--surface-2)' }}>
@@ -2610,7 +2619,7 @@ export default function OficinaOrdens() {
                     <button
                       type="button"
                       className="btn btn-outline btn-sm"
-                      style={{ color: '#fff', background: 'rgba(220,38,38,0.35)', borderColor: '#ef4444' }}
+                      style={{ color: '#fca5a5', borderColor: 'rgba(239,68,68,0.4)' }}
                       disabled={saving}
                       onClick={handleExcluirOsAberta}
                       title="Excluir esta OS definitivamente"
@@ -2619,7 +2628,7 @@ export default function OficinaOrdens() {
                     </button>
                   </div>
                   <button type="button" className="btn btn-outline" onClick={handleCloseModal}>
-                    Fechar Janela
+                    Fechar
                   </button>
                 </div>
               </div>

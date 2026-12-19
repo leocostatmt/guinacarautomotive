@@ -596,3 +596,19 @@
     width: auto;
   }
 }
+
+/* ---- Refinamentos: alvos de toque, foco e legibilidade ---- */
+.navbar-cart,
+.navbar-toggle,
+.sidebar-close {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+  border-radius: var(--radius);
+}
+.navbar-toggle:focus-visible,
+.sidebar-close:focus-visible,
+.navbar-cart:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.sidebar-link:focus-visible { color: var(--white); padding-left: 8px; }
+.sidebar-overlay { transition: opacity 0.3s ease, visibility 0.3s ease; }
+.navbar { transition: background 0.25s ease, box-shadow 0.25s ease; }

@@ -77,7 +77,7 @@ export default function PdvOficinaModal({ open, onClose, sessaoAberta, onReceive
       <div className="admin-modal panel" style={{ maxWidth: 860, width: '94vw' }} onClick={(e) => e.stopPropagation()}>
         <div className="admin-modal-head">
           <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <FaWrench style={{ color: '#f59e0b' }} /> Ordens de Serviço da Oficina para Receber ({list.length})
+            <FaWrench style={{ color: '#f59e0b' }} /> Serviços da oficina para receber ({list.length})
           </h2>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <button type="button" className="admin-icon-btn" onClick={loadList} disabled={loading}>
@@ -101,7 +101,7 @@ export default function PdvOficinaModal({ open, onClose, sessaoAberta, onReceive
               fontSize: '0.8rem',
             }}
           >
-            Abra o seu turno de caixa no PDV primeiro para poder receber os pagamentos das Ordens de Serviço abaixo.
+            Abra o caixa primeiro para poder receber o pagamento dos serviços abaixo.
           </div>
         )}
 

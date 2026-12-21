@@ -11,7 +11,20 @@ public record PdvRequests() {
 
     public record FecharCaixaRequest(BigDecimal saldoInformado, String observacao, Boolean trocaTurno) {}
 
-    public record ClienteRapidoRequest(String nome, String cpf, String telefone, String email) {}
+    public record ClienteRapidoRequest(
+            String nome,
+            String cpf,
+            String telefone,
+            String email,
+            String tipoPessoa,
+            String cnpj,
+            String razaoSocial,
+            String inscricaoEstadual
+    ) {
+        public ClienteRapidoRequest(String nome, String cpf, String telefone, String email) {
+            this(nome, cpf, telefone, email, null, null, null, null);
+        }
+    }
 
     public record ItemVendaPdvRequest(
             Long produtoId,

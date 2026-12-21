@@ -114,6 +114,7 @@ public class PdvService {
     private final NotificacaoService notificacaoService;
     private final PasswordEncoder passwordEncoder;
     private final CpfValidator cpfValidator;
+    private final CnpjValidator cnpjValidator;
     private final OrcamentoPdvRepository orcamentoPdvRepository;
     private final MercadoPagoService mercadoPagoService;
     private final EmailService emailService;
@@ -131,6 +132,7 @@ public class PdvService {
                       NotificacaoService notificacaoService,
                       PasswordEncoder passwordEncoder,
                       CpfValidator cpfValidator,
+                      CnpjValidator cnpjValidator,
                       OrcamentoPdvRepository orcamentoPdvRepository,
                       MercadoPagoService mercadoPagoService,
                       EmailService emailService,
@@ -147,6 +149,7 @@ public class PdvService {
         this.notificacaoService = notificacaoService;
         this.passwordEncoder = passwordEncoder;
         this.cpfValidator = cpfValidator;
+        this.cnpjValidator = cnpjValidator;
         this.orcamentoPdvRepository = orcamentoPdvRepository;
         this.mercadoPagoService = mercadoPagoService;
         this.emailService = emailService;
@@ -638,38 +641,70 @@ public class PdvService {
     @Transactional(readOnly = true)
     public List<PdvClienteResponse> buscarClientes(String query) {
         String termo = query != null ? query.trim() : "";
-        return usuarioRepository.buscarClientesPdv(termo, PageRequest.of(0, 15))
+        String termoDigitos = termo.replaceAll("\\D", "");
+        return usuarioRepository.buscarClientesPdv(termo, termoDigitos, PageRequest.of(0, 15))
                 .stream()
-                .map(u -> new PdvClienteResponse(u.getId(), u.getNome(), u.getEmail(), u.getCpf(), u.getTelefone()))
+                .map(this::toPdvClienteResponse)
                 .toList();
     }
 
     @Transactional
     public PdvClienteResponse cadastrarClienteRapido(Long operadorId, ClienteRapidoRequest request) {
-        if (request == null || isBlank(request.nome()) || request.nome().trim().length() < 3) {
-            throw new RegraNegocioException("Informe o nome completo do cliente.");
+        if (request == null || isBlank(request.nome()) || request.nome().trim().length() < 2) {
+            throw new RegraNegocioException("Informe o nome ou nome fantasia do cliente.");
         }
+
         String cpfLimpo = request.cpf() != null ? request.cpf().replaceAll("\\D", "") : "";
-        cpfValidator.validarOuLancar(cpfLimpo);
-        if (usuarioRepository.existsByCpf(cpfLimpo)) {
-            throw new RegraNegocioException("Já existe um cliente cadastrado com este CPF. Use a busca para selecioná-lo.");
+        String cnpjLimpo = request.cnpj() != null ? request.cnpj().replaceAll("\\D", "") : "";
+        if (cnpjLimpo.isEmpty() && cpfLimpo.length() == 14) {
+            cnpjLimpo = cpfLimpo;
+            cpfLimpo = "";
+        }
+
+        boolean ehPj = "PJ".equalsIgnoreCase(request.tipoPessoa() != null ? request.tipoPessoa().trim() : "")
+                || !cnpjLimpo.isEmpty();
+
+        if (ehPj) {
+            if (cnpjLimpo.isEmpty()) {
+                throw new RegraNegocioException("Informe o CNPJ (14 dígitos) para cliente Pessoa Jurídica.");
+            }
+            cnpjValidator.validarOuLancar(cnpjLimpo);
+            if (usuarioRepository.existsByCnpj(cnpjLimpo)) {
+                throw new RegraNegocioException("Já existe um cliente cadastrado com este CNPJ. Use a busca para selecioná-lo.");
+            }
+            cpfLimpo = "";
+        } else if (!cpfLimpo.isEmpty()) {
+            cpfValidator.validarOuLancar(cpfLimpo);
+            if (usuarioRepository.existsByCpf(cpfLimpo)) {
+                throw new RegraNegocioException("Já existe um cliente cadastrado com este CPF. Use a busca para selecioná-lo.");
+            }
         }
 
         String email = !isBlank(request.email())
-                ? request.email().trim().toLowerCase()
-                : "cliente." + cpfLimpo + "@balcao.guinacar.com.br";
-        if (usuarioRepository.existsByEmailIgnoreCase(email)) {
-            throw new RegraNegocioException("Já existe um cadastro com o e-mail informado.");
+                ? request.email().trim().toLowerCase(Locale.ROOT)
+                : null;
+        if (email != null) {
+            if (!email.contains("@") || !email.contains(".")) {
+                throw new RegraNegocioException("Informe um e-mail válido ou deixe em branco.");
+            }
+            if (usuarioRepository.existsByEmailIgnoreCase(email)) {
+                throw new RegraNegocioException("Já existe um cadastro com o e-mail informado.");
+            }
         }
 
-        String telefone = request.telefone() != null ? request.telefone().replaceAll("\\D", "") : "11999999999";
-        if (telefone.length() < 10) {
-            telefone = "11999999999";
+        String telDigitos = request.telefone() != null ? request.telefone().replaceAll("\\D", "") : "";
+        if (!telDigitos.isEmpty() && (telDigitos.length() < 10 || telDigitos.length() > 11)) {
+            throw new RegraNegocioException("Informe um telefone válido com DDD ou deixe em branco.");
         }
+        String telefone = telDigitos.isEmpty() ? null : telDigitos;
 
         Usuario novo = new Usuario();
         novo.setNome(request.nome().trim());
-        novo.setCpf(cpfLimpo);
+        novo.setTipoPessoa(ehPj ? "PJ" : "PF");
+        novo.setCpf(cpfLimpo.isEmpty() ? null : cpfLimpo);
+        novo.setCnpj(cnpjLimpo.isEmpty() ? null : cnpjLimpo);
+        novo.setRazaoSocial(ehPj && !isBlank(request.razaoSocial()) ? request.razaoSocial().trim() : null);
+        novo.setInscricaoEstadual(ehPj && !isBlank(request.inscricaoEstadual()) ? request.inscricaoEstadual().trim() : null);
         novo.setEmail(email);
         novo.setTelefone(telefone);
         novo.setRole(Role.USER);
@@ -682,10 +717,27 @@ public class PdvService {
                 .findFirstByOperadorIdAndStatusOrderByAbertoEmDesc(operadorId, StatusCaixa.ABERTO)
                 .orElse(null);
 
+        String docLabel = ehPj
+                ? "CNPJ " + cnpjLimpo
+                : (!cpfLimpo.isEmpty() ? "CPF " + formatarCpf(cpfLimpo) : "Sem CPF");
         registrarLog(sessao != null ? sessao.getId() : null, null, operador, "CLIENTE_CADASTRADO", null,
-                "Cadastro rápido no balcão: " + salvo.getNome() + " (CPF " + formatarCpf(cpfLimpo) + ")");
+                "Cadastro rápido no balcão: " + salvo.getNome() + " (" + docLabel + ")");
 
-        return new PdvClienteResponse(salvo.getId(), salvo.getNome(), salvo.getEmail(), salvo.getCpf(), salvo.getTelefone());
+        return toPdvClienteResponse(salvo);
+    }
+
+    private PdvClienteResponse toPdvClienteResponse(Usuario u) {
+        return new PdvClienteResponse(
+                u.getId(),
+                u.getNome(),
+                u.getEmail(),
+                u.getCpf(),
+                u.getTelefone(),
+                u.getTipoPessoa(),
+                u.getCnpj(),
+                u.getRazaoSocial(),
+                u.getInscricaoEstadual()
+        );
     }
 
     // ==================== FINALIZAR VENDA DE BALCÃO ====================
@@ -869,7 +921,7 @@ public class PdvService {
                 : clienteVinculado.getNome();
         String cpfNota = !isBlank(request.cpfNota())
                 ? request.cpfNota().replaceAll("\\D", "")
-                : (!CONSUMIDOR_FINAL_EMAIL.equalsIgnoreCase(clienteVinculado.getEmail()) ? clienteVinculado.getCpf() : null);
+                : (!CONSUMIDOR_FINAL_EMAIL.equalsIgnoreCase(clienteVinculado.getEmail()) ? clienteVinculado.getDocumentoPrincipal() : null);
 
         FormaPagamento formaPrincipal = formasUsadas.size() > 1
                 ? FormaPagamento.MISTO
@@ -1792,8 +1844,8 @@ public class PdvService {
 
         // Lista de operadores disponíveis para filtro (todos funcionários/admins ativos + operadores presentes no período)
         Map<Long, PdvResumoDiarioResponse.OperadorOpcao> operadoresMap = new LinkedHashMap<>();
-        List<Usuario> equipe = usuarioRepository.buscarAdmin(
-                List.of(Role.ADMIN, Role.FUNCIONARIO), null, null, PageRequest.of(0, 100)
+        List<Usuario> equipe = usuarioRepository.buscarAdminTodos(
+                List.of(Role.ADMIN, Role.FUNCIONARIO), "", "", PageRequest.of(0, 100)
         ).getContent();
         for (Usuario u : equipe) {
             operadoresMap.put(u.getId(), new PdvResumoDiarioResponse.OperadorOpcao(u.getId(), u.getNome(), u.getRole().name()));
@@ -2030,7 +2082,7 @@ public class PdvService {
             }
 
             String clienteCpf = !isBlank(p.getCpfNota()) ? p.getCpfNota()
-                    : (p.getUsuario() != null && !CONSUMIDOR_FINAL_EMAIL.equalsIgnoreCase(p.getUsuario().getEmail()) ? p.getUsuario().getCpf() : null);
+                    : (p.getUsuario() != null && !CONSUMIDOR_FINAL_EMAIL.equalsIgnoreCase(p.getUsuario().getEmail()) ? p.getUsuario().getDocumentoPrincipal() : null);
 
             vendasLinhas.add(new PdvResumoDiarioResponse.VendaDetalheLinha(
                     p.getId(),

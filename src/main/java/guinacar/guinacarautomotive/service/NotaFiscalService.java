@@ -1339,8 +1339,8 @@ public class NotaFiscalService {
         }
         if (pedido.getUsuario() != null
                 && !CONSUMIDOR_FINAL_EMAIL.equalsIgnoreCase(pedido.getUsuario().getEmail())
-                && pedido.getUsuario().getCpf() != null) {
-            return digitsOnly(pedido.getUsuario().getCpf());
+                && pedido.getUsuario().getDocumentoPrincipal() != null) {
+            return digitsOnly(pedido.getUsuario().getDocumentoPrincipal());
         }
         return "";
     }

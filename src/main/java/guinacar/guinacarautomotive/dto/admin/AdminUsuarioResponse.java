@@ -15,6 +15,10 @@ public record AdminUsuarioResponse(
         boolean ativo,
         LocalDateTime criadoEm,
         boolean mecanico,
-        BigDecimal comissaoMecanicoPct
+        BigDecimal comissaoMecanicoPct,
+        String tipoPessoa,
+        String cnpj,
+        String razaoSocial,
+        String inscricaoEstadual
 ) {
 }

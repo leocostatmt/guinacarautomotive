@@ -16,6 +16,7 @@ import guinacar.guinacarautomotive.repository.OficinaServicoCatalogoRepository;
 import guinacar.guinacarautomotive.repository.OpcaoVeiculoRepository;
 import guinacar.guinacarautomotive.repository.ProdutoRepository;
 import guinacar.guinacarautomotive.repository.UsuarioRepository;
+import guinacar.guinacarautomotive.service.CpfValidator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -45,6 +46,7 @@ public class DataSeeder implements CommandLineRunner {
     private final UsuarioRepository usuarioRepository;
     private final ProdutoRepository produtoRepository;
     private final PasswordEncoder passwordEncoder;
+    private final CpfValidator cpfValidator;
     private final DataSource dataSource;
     private final String adminInitialEmail;
     private final String adminInitialPassword;
@@ -57,6 +59,7 @@ public class DataSeeder implements CommandLineRunner {
                       UsuarioRepository usuarioRepository,
                       ProdutoRepository produtoRepository,
                       PasswordEncoder passwordEncoder,
+                      CpfValidator cpfValidator,
                       DataSource dataSource,
                       @Value("${app.admin.initial-email:admin@guinacar.com.br}") String adminInitialEmail,
                       @Value("${app.admin.initial-password:Admin@123}") String adminInitialPassword) {
@@ -68,6 +71,7 @@ public class DataSeeder implements CommandLineRunner {
         this.usuarioRepository = usuarioRepository;
         this.produtoRepository = produtoRepository;
         this.passwordEncoder = passwordEncoder;
+        this.cpfValidator = cpfValidator;
         this.dataSource = dataSource;
         this.adminInitialEmail = adminInitialEmail;
         this.adminInitialPassword = adminInitialPassword;
@@ -76,6 +80,7 @@ public class DataSeeder implements CommandLineRunner {
     @Override
     public void run(String... args) {
         sincronizarConstraintsEnum();
+        higienizarCadastrosTecnicosClientes();
         if (categoriaRepository.count() == 0) {
             seedCategorias();
             log.info("Seed de categorias executado com sucesso.");
@@ -96,7 +101,17 @@ public class DataSeeder implements CommandLineRunner {
     private void sincronizarConstraintsEnum() {
         try (Connection conn = dataSource.getConnection();
              Statement stmt = conn.createStatement()) {
-            // Garante primeiro as colunas críticas de usuarios (login/oficina) de forma isolada
+            // Garante primeiro as colunas críticas de usuarios (login/oficina/clientes PF e PJ sem e-mail/CPF fictício)
+            executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS usuarios ALTER COLUMN email DROP NOT NULL");
+            executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS usuarios ALTER COLUMN cpf DROP NOT NULL");
+            executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS usuarios ALTER COLUMN telefone DROP NOT NULL");
+            executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS usuarios ADD COLUMN IF NOT EXISTS tipo_pessoa varchar(4) DEFAULT 'PF'");
+            executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS usuarios ADD COLUMN IF NOT EXISTS cnpj varchar(14)");
+            executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS usuarios ADD COLUMN IF NOT EXISTS razao_social varchar(180)");
+            executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS usuarios ADD COLUMN IF NOT EXISTS inscricao_estadual varchar(30)");
+            executarSqlSeguro(stmt, "UPDATE usuarios SET tipo_pessoa = 'PF' WHERE tipo_pessoa IS NULL OR tipo_pessoa = ''");
+            executarSqlSeguro(stmt, "CREATE UNIQUE INDEX IF NOT EXISTS uk_usuarios_cnpj ON usuarios (cnpj) WHERE cnpj IS NOT NULL");
+
             executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS usuarios ADD COLUMN IF NOT EXISTS mecanico boolean NOT NULL DEFAULT false");
             executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS usuarios ADD COLUMN IF NOT EXISTS comissao_mecanico_pct numeric(5,2) DEFAULT 0");
             executarSqlSeguro(stmt, "UPDATE usuarios SET mecanico = false WHERE mecanico IS NULL");
@@ -201,6 +216,61 @@ public class DataSeeder implements CommandLineRunner {
             stmt.execute(sql);
         } catch (Exception e) {
             log.warn("Aviso ao executar migração incremental [{}]: {}", sql.substring(0, Math.min(80, sql.length())), e.getMessage());
+        }
+    }
+
+    /**
+     * Remove e-mails fictícios gerados anteriormente na abertura rápida de OS/PDV
+     * (@oficina.guinacar.com.br / @balcao.guinacar.com.br) e CPFs técnicos aleatórios
+     * inválidos (90...), preservando integralmente CPFs/e-mails reais e o perfil Consumidor Final.
+     */
+    private void higienizarCadastrosTecnicosClientes() {
+        try {
+            List<Usuario> usuarios = usuarioRepository.findAll();
+            int higienizados = 0;
+            for (Usuario u : usuarios) {
+                if (u.getRole() != Role.USER) continue;
+                String email = u.getEmail() != null ? u.getEmail().trim().toLowerCase() : null;
+                if ("consumidor.final@guinacar.com.br".equals(email)) continue;
+
+                boolean alterou = false;
+                boolean eraEmailTecnico = email != null && (
+                        email.endsWith("@oficina.guinacar.com.br")
+                                || email.endsWith("@balcao.guinacar.com.br"));
+
+                if (eraEmailTecnico) {
+                    u.setEmail(null);
+                    alterou = true;
+                }
+
+                // Limpa CPFs técnicos aleatórios (sem dígitos verificadores válidos) gerados no fluxo antigo
+                if (u.getCpf() != null && !u.getCpf().isBlank() && !cpfValidator.isValido(u.getCpf())) {
+                    if (eraEmailTecnico || u.getCpf().startsWith("9")) {
+                        u.setCpf(null);
+                        alterou = true;
+                    }
+                }
+
+                if ("11999999999".equals(u.getTelefone()) && eraEmailTecnico) {
+                    u.setTelefone(null);
+                    alterou = true;
+                }
+
+                if (u.getTipoPessoa() == null || u.getTipoPessoa().isBlank()) {
+                    u.setTipoPessoa(u.getCnpj() != null && !u.getCnpj().isBlank() ? "PJ" : "PF");
+                    alterou = true;
+                }
+
+                if (alterou) {
+                    usuarioRepository.save(u);
+                    higienizados++;
+                }
+            }
+            if (higienizados > 0) {
+                log.info("Higienizados {} cadastro(s) de clientes que possuíam e-mail/CPF técnico provisório.", higienizados);
+            }
+        } catch (Exception e) {
+            log.warn("Aviso ao higienizar cadastros técnicos de clientes: {}", e.getMessage());
         }
     }
 

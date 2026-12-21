@@ -1649,9 +1649,9 @@ const html = `<!DOCTYPE html>
     <li><strong>Cupons de Desconto:</strong> crie códigos fáceis (como <code>GUINA10</code>) para divulgar no WhatsApp e Instagram, podendo definir valor mínimo de compra e limite de usos.</li>
   </ul>
 
-  <h2>6.3 Cadastrando Clientes e Funcionários com segurança</h2>
+  <h2>6.3 Cadastrando Clientes (CPF e Empresas CNPJ) e Funcionários com segurança</h2>
   <ul>
-    <li><strong>Clientes:</strong> em <strong>Clientes</strong> você consulta todos os compradores, vê quantas compras cada um já fez e pode cadastrar novos clientes rapidamente.</li>
+    <li><strong>Clientes Pessoa Física (CPF) e Pessoa Jurídica (CNPJ):</strong> em <strong>Clientes</strong> você pode cadastrar tanto clientes particulares (<strong>Novo Cliente PF</strong>, com CPF e e-mail opcionais para clientes presenciais — o sistema nunca inventa e-mail ou CPF aleatório) quanto empresas e frotas (<strong>+ Cliente CNPJ</strong>, informando Nome Fantasia, Razão Social, CNPJ e Inscrição Estadual).</li>
     <li><strong>Funcionários:</strong> em <strong>Funcionários → + Novo Funcionário</strong>, crie o login individual de cada vendedor/operador informando nome, e-mail, CPF, cargo e senha. Se um funcionário sair da empresa, basta clicar no botão de <strong>Desativar</strong> — ele perde o acesso imediatamente sem apagar o histórico das vendas que realizou.</li>
   </ul>
 </div>
@@ -1813,7 +1813,7 @@ const html = `<!DOCTYPE html>
   <ol class="step-list">
     <li class="step-item">
       <span class="step-num">1</span>
-      <div class="step-body"><strong>Passo 1 — Cliente &amp; Carro:</strong> digite a placa se o carro já veio antes. Se for um <strong>cliente novo que nunca comprou na loja</strong>, clique em <strong>+ Cliente ou Carro Novo</strong>: basta preencher <strong>Nome</strong>, <strong>WhatsApp</strong> e os dados básicos do carro (<strong>Placa, Montadora, Modelo e Cor</strong>) — <em>não precisa criar senha, e-mail nem CPF obrigatório</em>! Em 1 clique o cliente e o carro já ficam cadastrados.</div>
+      <div class="step-body"><strong>Passo 1 — Cliente &amp; Carro:</strong> digite a placa se o carro já veio antes. Se for um <strong>cliente novo que nunca comprou na loja</strong>, clique em <strong>+ Cliente ou Carro Novo</strong>: escolha entre <strong>Pessoa Física (CPF opcional)</strong> ou <strong>Empresa / Frota (CNPJ)</strong>, preencha <strong>Nome</strong>, <strong>WhatsApp</strong> e os dados básicos do carro (<strong>Placa, Montadora, Modelo e Cor</strong>) — <em>não precisa criar senha nem e-mail, e os campos deixados em branco ficam limpos sem gerar dados fictícios</em>! Em 1 clique o cliente e o carro já ficam cadastrados.</div>
     </li>
     <li class="step-item">
       <span class="step-num">2</span>

@@ -38,6 +38,7 @@ public class OficinaService {
     private final PdvAuditLogRepository pdvAuditLogRepository;
     private final PasswordEncoder passwordEncoder;
     private final CpfValidator cpfValidator;
+    private final CnpjValidator cnpjValidator;
 
     public OficinaService(
             OficinaVeiculoRepository veiculoRepository,
@@ -49,7 +50,8 @@ public class OficinaService {
             PedidoRepository pedidoRepository,
             PdvAuditLogRepository pdvAuditLogRepository,
             PasswordEncoder passwordEncoder,
-            CpfValidator cpfValidator
+            CpfValidator cpfValidator,
+            CnpjValidator cnpjValidator
     ) {
         this.veiculoRepository = veiculoRepository;
         this.servicoRepository = servicoRepository;
@@ -61,63 +63,84 @@ public class OficinaService {
         this.pdvAuditLogRepository = pdvAuditLogRepository;
         this.passwordEncoder = passwordEncoder;
         this.cpfValidator = cpfValidator;
+        this.cnpjValidator = cnpjValidator;
     }
 
     // ==================== CLIENTE RÁPIDO NA OFICINA ====================
 
     /**
-     * Cadastra um cliente rapidamente na recepção da oficina exigindo apenas o Nome
-     * (telefone/WhatsApp, CPF e e-mail são opcionais). Se o CPF informado já existir,
+     * Cadastra um cliente rapidamente na recepção da oficina (Pessoa Física ou Pessoa Jurídica/CNPJ)
+     * exigindo apenas o Nome (telefone/WhatsApp, CPF e e-mail são opcionais para PF e NUNCA são
+     * preenchidos com valores fictícios/aleatórios). Se o CPF, CNPJ ou e-mail informado já existir,
      * retorna o cliente existente automaticamente sem bloquear o atendimento.
      */
     @Transactional
     public ClienteResumoOficinaDTO cadastrarClienteRapido(ClienteRapidoOficinaRequest req) {
         if (req == null || isBlank(req.nome()) || req.nome().trim().length() < 2) {
-            throw new RegraNegocioException("Informe o nome do cliente.");
+            throw new RegraNegocioException("Informe o nome ou nome fantasia do cliente.");
         }
 
         String nome = trimOrNull(req.nome(), 150);
-        String telefone = req.telefone() != null ? req.telefone().replaceAll("\\D", "") : "";
-        if (telefone.length() < 10) {
-            telefone = "11999999999";
+        String telDigitos = req.telefone() != null ? req.telefone().replaceAll("\\D", "") : "";
+        if (!telDigitos.isEmpty() && (telDigitos.length() < 10 || telDigitos.length() > 11)) {
+            throw new RegraNegocioException("Informe um telefone válido com DDD (10 ou 11 dígitos) ou deixe em branco.");
         }
+        String telefoneFinal = telDigitos.isEmpty() ? null : telDigitos;
 
         String cpfInformado = req.cpf() != null ? req.cpf().replaceAll("\\D", "") : "";
-        String cpfFinal;
-        if (!cpfInformado.isEmpty()) {
-            cpfValidator.validarOuLancar(cpfInformado);
-            Optional<Usuario> existentePorCpf = usuarioRepository.findAll().stream()
-                    .filter(u -> cpfInformado.equals(u.getCpf()))
-                    .findFirst();
-            if (existentePorCpf.isPresent()) {
-                Usuario u = existentePorCpf.get();
-                return new ClienteResumoOficinaDTO(u.getId(), u.getNome(), u.getTelefone(), u.getCpf(), u.getEmail(), true);
-            }
-            cpfFinal = cpfInformado;
-        } else {
-            cpfFinal = gerarCpfTecnicoUnico();
+        String cnpjInformado = req.cnpj() != null ? req.cnpj().replaceAll("\\D", "") : "";
+        if (cnpjInformado.isEmpty() && cpfInformado.length() == 14) {
+            cnpjInformado = cpfInformado;
+            cpfInformado = "";
         }
 
-        String email;
-        if (!isBlank(req.email())) {
-            email = req.email().trim().toLowerCase(Locale.ROOT);
-            Optional<Usuario> existentePorEmail = usuarioRepository.findByEmailIgnoreCase(email);
-            if (existentePorEmail.isPresent()) {
-                Usuario u = existentePorEmail.get();
-                return new ClienteResumoOficinaDTO(u.getId(), u.getNome(), u.getTelefone(), u.getCpf(), u.getEmail(), true);
+        boolean ehPj = "PJ".equalsIgnoreCase(req.tipoPessoa() != null ? req.tipoPessoa().trim() : "")
+                || !cnpjInformado.isEmpty();
+
+        String cpfFinal = null;
+        String cnpjFinal = null;
+        String tipoPessoaFinal = ehPj ? "PJ" : "PF";
+
+        if (ehPj) {
+            if (cnpjInformado.isEmpty()) {
+                throw new RegraNegocioException("Informe o CNPJ (14 dígitos) para cadastrar cliente Pessoa Jurídica.");
             }
-        } else {
-            email = "oficina." + cpfFinal + "@oficina.guinacar.com.br";
-            while (usuarioRepository.existsByEmailIgnoreCase(email)) {
-                email = "oficina." + UUID.randomUUID().toString().substring(0, 8) + "@oficina.guinacar.com.br";
+            cnpjValidator.validarOuLancar(cnpjInformado);
+            Optional<Usuario> existentePorCnpj = usuarioRepository.findByCnpj(cnpjInformado);
+            if (existentePorCnpj.isPresent()) {
+                return toClienteResumoDto(existentePorCnpj.get(), true);
+            }
+            cnpjFinal = cnpjInformado;
+        } else if (!cpfInformado.isEmpty()) {
+            cpfValidator.validarOuLancar(cpfInformado);
+            Optional<Usuario> existentePorCpf = usuarioRepository.findByCpf(cpfInformado);
+            if (existentePorCpf.isPresent()) {
+                return toClienteResumoDto(existentePorCpf.get(), true);
+            }
+            cpfFinal = cpfInformado;
+        }
+
+        String emailFinal = null;
+        if (!isBlank(req.email())) {
+            emailFinal = req.email().trim().toLowerCase(Locale.ROOT);
+            if (!emailFinal.contains("@") || !emailFinal.contains(".")) {
+                throw new RegraNegocioException("Informe um e-mail válido ou deixe o campo em branco.");
+            }
+            Optional<Usuario> existentePorEmail = usuarioRepository.findByEmailIgnoreCase(emailFinal);
+            if (existentePorEmail.isPresent()) {
+                return toClienteResumoDto(existentePorEmail.get(), true);
             }
         }
 
         Usuario novo = new Usuario();
         novo.setNome(nome);
-        novo.setTelefone(telefone);
+        novo.setTelefone(telefoneFinal);
+        novo.setTipoPessoa(tipoPessoaFinal);
         novo.setCpf(cpfFinal);
-        novo.setEmail(email);
+        novo.setCnpj(cnpjFinal);
+        novo.setRazaoSocial(ehPj ? trimOrNull(req.razaoSocial(), 180) : null);
+        novo.setInscricaoEstadual(ehPj ? trimOrNull(req.inscricaoEstadual(), 30) : null);
+        novo.setEmail(emailFinal);
         novo.setRole(Role.USER);
         novo.setAtivo(true);
         novo.setMecanico(false);
@@ -125,19 +148,22 @@ public class OficinaService {
         novo.setSenha(passwordEncoder.encode("GcOfc@" + UUID.randomUUID().toString().substring(0, 12)));
 
         Usuario salvo = usuarioRepository.save(novo);
-        return new ClienteResumoOficinaDTO(salvo.getId(), salvo.getNome(), salvo.getTelefone(), salvo.getCpf(), salvo.getEmail(), false);
+        return toClienteResumoDto(salvo, false);
     }
 
-    private String gerarCpfTecnicoUnico() {
-        java.security.SecureRandom rnd = new java.security.SecureRandom();
-        for (int tentativa = 0; tentativa < 20; tentativa++) {
-            long num = 90_000_000_000L + Math.abs(rnd.nextLong() % 9_999_999_999L);
-            String candidato = String.format("%011d", num);
-            if (!usuarioRepository.existsByCpf(candidato)) {
-                return candidato;
-            }
-        }
-        return String.valueOf(System.currentTimeMillis()).substring(2, 13);
+    private ClienteResumoOficinaDTO toClienteResumoDto(Usuario u, boolean jaExistia) {
+        return new ClienteResumoOficinaDTO(
+                u.getId(),
+                u.getNome(),
+                u.getTelefone(),
+                u.getCpf(),
+                u.getEmail(),
+                jaExistia,
+                u.getTipoPessoa(),
+                u.getCnpj(),
+                u.getRazaoSocial(),
+                u.getInscricaoEstadual()
+        );
     }
 
     // ==================== MECÂNICOS / EQUIPE ====================
@@ -172,15 +198,22 @@ public class OficinaService {
                     String cor = v.getCor() != null ? v.getCor().toLowerCase(Locale.ROOT) : "";
                     String cliNome = v.getCliente() != null && v.getCliente().getNome() != null
                             ? v.getCliente().getNome().toLowerCase(Locale.ROOT) : "";
+                    String cliRazao = v.getCliente() != null && v.getCliente().getRazaoSocial() != null
+                            ? v.getCliente().getRazaoSocial().toLowerCase(Locale.ROOT) : "";
                     String cliCpf = v.getCliente() != null && v.getCliente().getCpf() != null ? v.getCliente().getCpf() : "";
+                    String cliCnpj = v.getCliente() != null && v.getCliente().getCnpj() != null ? v.getCliente().getCnpj() : "";
                     String cliTel = v.getCliente() != null && v.getCliente().getTelefone() != null ? v.getCliente().getTelefone() : "";
+                    String termoDig = termo.replaceAll("\\D", "");
                     return (!termoPlaca.isEmpty() && placa.contains(termoPlaca))
                             || mont.contains(termo)
                             || mod.contains(termo)
                             || cor.contains(termo)
                             || cliNome.contains(termo)
+                            || cliRazao.contains(termo)
                             || cliCpf.contains(termo)
-                            || cliTel.contains(termo);
+                            || cliCnpj.contains(termo)
+                            || cliTel.contains(termo)
+                            || (!termoDig.isEmpty() && (cliCpf.contains(termoDig) || cliCnpj.contains(termoDig) || cliTel.contains(termoDig)));
                 })
                 .map(this::toVeiculoDto)
                 .toList();
@@ -392,14 +425,21 @@ public class OficinaService {
                             ? o.getVeiculo().getModelo().toLowerCase(Locale.ROOT) : "";
                     String cli = o.getCliente() != null && o.getCliente().getNome() != null
                             ? o.getCliente().getNome().toLowerCase(Locale.ROOT) : "";
+                    String razao = o.getCliente() != null && o.getCliente().getRazaoSocial() != null
+                            ? o.getCliente().getRazaoSocial().toLowerCase(Locale.ROOT) : "";
                     String cpf = o.getCliente() != null && o.getCliente().getCpf() != null ? o.getCliente().getCpf() : "";
+                    String cnpj = o.getCliente() != null && o.getCliente().getCnpj() != null ? o.getCliente().getCnpj() : "";
+                    String termoDig = termo.replaceAll("\\D", "");
                     String queixa = o.getQueixaCliente() != null ? o.getQueixaCliente().toLowerCase(Locale.ROOT) : "";
                     return num.contains(termo)
                             || (!termoPlaca.isEmpty() && placa.contains(termoPlaca))
                             || mont.contains(termo)
                             || mod.contains(termo)
                             || cli.contains(termo)
+                            || razao.contains(termo)
                             || cpf.contains(termo)
+                            || cnpj.contains(termo)
+                            || (!termoDig.isEmpty() && (cpf.contains(termoDig) || cnpj.contains(termoDig)))
                             || queixa.contains(termo);
                 })
                 .toList();
@@ -859,6 +899,7 @@ public class OficinaService {
         pedido.setParcelas(parcelas);
         pedido.setTipoEntrega(TipoEntrega.RETIRADA);
         pedido.setDestinatario(os.getCliente().getNome());
+        pedido.setCpfNota(os.getCliente().getDocumentoPrincipal());
         pedido.setSubtotal(subtotal);
         pedido.setFrete(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
         pedido.setDescontoCupom(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
@@ -1751,6 +1792,9 @@ public class OficinaService {
                 c != null ? c.getNome() : "—",
                 c != null ? c.getTelefone() : null,
                 c != null ? c.getCpf() : null,
+                c != null ? c.getTipoPessoa() : "PF",
+                c != null ? c.getCnpj() : null,
+                c != null ? c.getRazaoSocial() : null,
                 v.getPlaca(),
                 v.getMontadora(),
                 v.getModelo(),
@@ -1871,6 +1915,9 @@ public class OficinaService {
                 c != null ? c.getEmail() : null,
                 c != null ? c.getTelefone() : null,
                 c != null ? c.getCpf() : null,
+                c != null ? c.getTipoPessoa() : "PF",
+                c != null ? c.getCnpj() : null,
+                c != null ? c.getRazaoSocial() : null,
                 m != null ? m.getId() : null,
                 m != null ? m.getNome() : null,
                 m != null && m.getComissaoMecanicoPct() != null ? m.getComissaoMecanicoPct() : BigDecimal.ZERO,

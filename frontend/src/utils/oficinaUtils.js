@@ -223,6 +223,37 @@ export function formatPlaca(placa = '') {
   return clean
 }
 
+export function formatDocCliente(cpf, cnpj) {
+  const rawCnpj = String(cnpj || '').replace(/\D/g, '')
+  if (rawCnpj.length === 14) {
+    return rawCnpj.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')
+  }
+  const rawCpf = String(cpf || '').replace(/\D/g, '')
+  if (rawCpf.length === 14) {
+    return rawCpf.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')
+  }
+  if (rawCpf.length === 11) {
+    return rawCpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4')
+  }
+  return cnpj || cpf || ''
+}
+
+export function maskDocInput(val = '', tipoPessoa = 'PF') {
+  const max = tipoPessoa === 'PJ' ? 14 : 11
+  const d = String(val || '').replace(/\D/g, '').slice(0, max)
+  if (tipoPessoa === 'PJ') {
+    if (d.length <= 2) return d
+    if (d.length <= 5) return `${d.slice(0, 2)}.${d.slice(2)}`
+    if (d.length <= 8) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5)}`
+    if (d.length <= 12) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8)}`
+    return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`
+  }
+  if (d.length <= 3) return d
+  if (d.length <= 6) return `${d.slice(0, 3)}.${d.slice(3)}`
+  if (d.length <= 9) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6)}`
+  return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`
+}
+
 export function inferirCarroceria(modelo = '') {
   const m = String(modelo || '').toLowerCase()
   if (!m) return 'HATCH'
@@ -426,8 +457,9 @@ export function printOrdemServicoA4(os) {
     <div class="box">
       <h3>Dados do Cliente</h3>
       <div class="row-kv"><strong>Nome:</strong> ${escapeHtml(os.clienteNome || '—')}</div>
+      ${os.clienteRazaoSocial ? `<div class="row-kv"><strong>Razão Social:</strong> ${escapeHtml(os.clienteRazaoSocial)}</div>` : ''}
       <div class="row-kv"><strong>Telefone:</strong> ${escapeHtml(os.clienteTelefone || '—')}</div>
-      ${os.clienteCpf ? `<div class="row-kv"><strong>CPF:</strong> ${escapeHtml(os.clienteCpf)}</div>` : ''}
+      ${os.clienteCnpj ? `<div class="row-kv"><strong>CNPJ:</strong> ${escapeHtml(formatDocCliente(null, os.clienteCnpj))}</div>` : os.clienteCpf ? `<div class="row-kv"><strong>CPF:</strong> ${escapeHtml(formatDocCliente(os.clienteCpf, null))}</div>` : ''}
       ${os.mecanicoNome ? `<div class="row-kv"><strong>Mecânico Responsável:</strong> ${escapeHtml(os.mecanicoNome)}</div>` : ''}
     </div>
     <div class="box">

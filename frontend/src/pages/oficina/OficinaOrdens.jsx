@@ -54,6 +54,8 @@ import {
   fmtDateTime,
   printOrdemServicoA4,
   buildOsWhatsAppUrl,
+  formatDocCliente,
+  maskDocInput,
 } from '../../utils/oficinaUtils'
 
 const EMPTY_OS_FORM = {
@@ -79,9 +81,13 @@ const EMPTY_OS_FORM = {
 const EMPTY_NEW_ENTRY = {
   modoCliente: 'NOVO', // 'NOVO' | 'EXISTENTE'
   clienteId: '',
+  clienteTipoPessoa: 'PF', // 'PF' | 'PJ'
   clienteNome: '',
+  clienteRazaoSocial: '',
   clienteTelefone: '',
   clienteCpf: '',
+  clienteCnpj: '',
+  clienteEmail: '',
   placa: '',
   montadora: '',
   modelo: '',
@@ -423,12 +429,22 @@ export default function OficinaOrdens() {
       let clienteIdFinal = newEntry.clienteId ? Number(newEntry.clienteId) : null
 
       if (newEntry.modoCliente === 'NOVO') {
+        const isPj = newEntry.clienteTipoPessoa === 'PJ'
+        if (isPj && !newEntry.clienteCnpj.trim()) {
+          toast.error('Informe o CNPJ da empresa.')
+          setSavingNewEntry(false)
+          return
+        }
         const clienteCriado = await adminFetch('/api/admin/oficina/clientes/rapido', {
           method: 'POST',
           body: {
             nome: newEntry.clienteNome.trim(),
-            telefone: newEntry.clienteTelefone.trim(),
-            cpf: newEntry.clienteCpf.trim() || null,
+            telefone: newEntry.clienteTelefone.trim() || null,
+            tipoPessoa: newEntry.clienteTipoPessoa,
+            cpf: isPj ? null : newEntry.clienteCpf.trim() || null,
+            cnpj: isPj ? newEntry.clienteCnpj.trim() : null,
+            razaoSocial: isPj ? newEntry.clienteRazaoSocial.trim() || null : null,
+            email: newEntry.clienteEmail.trim() || null,
           },
         })
         clienteIdFinal = clienteCriado.id
@@ -1390,37 +1406,121 @@ export default function OficinaOrdens() {
 
                           {newEntry.modoCliente === 'NOVO' ? (
                             <div className="admin-form-grid">
+                              <div className="form-field admin-form-full" style={{ marginBottom: 2 }}>
+                                <div style={{ display: 'flex', gap: 8 }}>
+                                  <button
+                                    type="button"
+                                    className="admin-icon-btn"
+                                    style={
+                                      newEntry.clienteTipoPessoa !== 'PJ'
+                                        ? { borderColor: '#f59e0b', color: '#fff', background: 'rgba(245,158,11,0.18)', fontWeight: 700 }
+                                        : undefined
+                                    }
+                                    onClick={() => setNewEntry((p) => ({ ...p, clienteTipoPessoa: 'PF' }))}
+                                  >
+                                    Pessoa Física (CPF opcional)
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="admin-icon-btn"
+                                    style={
+                                      newEntry.clienteTipoPessoa === 'PJ'
+                                        ? { borderColor: '#f59e0b', color: '#fde68a', background: 'rgba(245,158,11,0.18)', fontWeight: 700 }
+                                        : undefined
+                                    }
+                                    onClick={() => setNewEntry((p) => ({ ...p, clienteTipoPessoa: 'PJ' }))}
+                                  >
+                                    Empresa / Frota (CNPJ)
+                                  </button>
+                                </div>
+                              </div>
+
                               <div className="form-field">
-                                <label>Nome do Cliente *</label>
+                                <label>
+                                  {newEntry.clienteTipoPessoa === 'PJ'
+                                    ? 'Nome Fantasia / Responsável *'
+                                    : 'Nome do Cliente *'}
+                                </label>
                                 <input
-                                  placeholder="Ex: José da Silva"
+                                  placeholder={
+                                    newEntry.clienteTipoPessoa === 'PJ'
+                                      ? 'Ex: Locadora Alfa / Marcos'
+                                      : 'Ex: José da Silva'
+                                  }
                                   value={newEntry.clienteNome}
                                   onChange={(e) => setNewEntry((p) => ({ ...p, clienteNome: e.target.value }))}
                                   required
                                 />
                               </div>
+
                               <div className="form-field">
-                                <label>WhatsApp / Telefone</label>
+                                <label>WhatsApp / Telefone (opcional)</label>
                                 <input
                                   placeholder="(11) 99999-0000"
                                   value={newEntry.clienteTelefone}
                                   onChange={(e) => setNewEntry((p) => ({ ...p, clienteTelefone: e.target.value }))}
                                 />
                               </div>
-                              <div className="form-field admin-form-full">
-                                <label>CPF (opcional — só preencha se o cliente quiser na nota)</label>
+
+                              {newEntry.clienteTipoPessoa === 'PJ' ? (
+                                <>
+                                  <div className="form-field">
+                                    <label>CNPJ da Empresa *</label>
+                                    <input
+                                      className="mono"
+                                      placeholder="00.000.000/0000-00"
+                                      value={newEntry.clienteCnpj}
+                                      onChange={(e) =>
+                                        setNewEntry((p) => ({
+                                          ...p,
+                                          clienteCnpj: maskDocInput(e.target.value, 'PJ'),
+                                        }))
+                                      }
+                                      required
+                                    />
+                                  </div>
+                                  <div className="form-field">
+                                    <label>Razão Social (opcional)</label>
+                                    <input
+                                      placeholder="Ex: Alfa Locação de Veículos LTDA"
+                                      value={newEntry.clienteRazaoSocial}
+                                      onChange={(e) =>
+                                        setNewEntry((p) => ({ ...p, clienteRazaoSocial: e.target.value }))
+                                      }
+                                    />
+                                  </div>
+                                </>
+                              ) : (
+                                <div className="form-field">
+                                  <label>CPF (opcional — fica em branco se não informado)</label>
+                                  <input
+                                    className="mono"
+                                    placeholder="000.000.000-00 (opcional)"
+                                    value={newEntry.clienteCpf}
+                                    onChange={(e) =>
+                                      setNewEntry((p) => ({
+                                        ...p,
+                                        clienteCpf: maskDocInput(e.target.value, 'PF'),
+                                      }))
+                                    }
+                                  />
+                                </div>
+                              )}
+
+                              <div className="form-field">
+                                <label>E-mail (opcional — fica em branco se não informado)</label>
                                 <input
-                                  className="mono"
-                                  placeholder="000.000.000-00 (opcional)"
-                                  value={newEntry.clienteCpf}
-                                  onChange={(e) => setNewEntry((p) => ({ ...p, clienteCpf: e.target.value }))}
+                                  type="email"
+                                  placeholder="opcional"
+                                  value={newEntry.clienteEmail}
+                                  onChange={(e) => setNewEntry((p) => ({ ...p, clienteEmail: e.target.value }))}
                                 />
                               </div>
                             </div>
                           ) : (
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr', gap: 8 }}>
                               <input
-                                placeholder="Filtrar cliente por nome ou CPF..."
+                                placeholder="Filtrar cliente por nome, CPF, CNPJ ou telefone..."
                                 value={clienteBusca}
                                 onChange={(e) => setClienteBusca(e.target.value)}
                               />
@@ -1432,7 +1532,10 @@ export default function OficinaOrdens() {
                                 <option value="">Selecione o cliente...</option>
                                 {clientesOpt.map((c) => (
                                   <option key={c.id} value={c.id}>
-                                    {c.nome} {c.telefone ? `· ${c.telefone}` : ''}
+                                    {c.tipoPessoa === 'PJ' || c.cnpj ? '[CNPJ] ' : ''}
+                                    {c.nome}
+                                    {c.cnpj || c.cpf ? ` · ${formatDocCliente(c.cpf, c.cnpj)}` : ''}
+                                    {c.telefone ? ` · ${c.telefone}` : ''}
                                   </option>
                                 ))}
                               </select>

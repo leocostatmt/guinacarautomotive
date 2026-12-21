@@ -12,14 +12,22 @@ public final class OficinaDTOs {
 
     private OficinaDTOs() {}
 
-    // ---- Cliente Rápido da Oficina (sem exigir senha/e-mail/CPF obrigatório) ----
+    // ---- Cliente Rápido da Oficina (PF ou PJ, sem exigir senha/e-mail/CPF fictício) ----
 
     public record ClienteRapidoOficinaRequest(
             String nome,
             String telefone,
             String cpf,
-            String email
-    ) {}
+            String email,
+            String tipoPessoa,
+            String cnpj,
+            String razaoSocial,
+            String inscricaoEstadual
+    ) {
+        public ClienteRapidoOficinaRequest(String nome, String telefone, String cpf, String email) {
+            this(nome, telefone, cpf, email, null, null, null, null);
+        }
+    }
 
     public record ClienteResumoOficinaDTO(
             Long id,
@@ -27,8 +35,16 @@ public final class OficinaDTOs {
             String telefone,
             String cpf,
             String email,
-            boolean jaExistia
-    ) {}
+            boolean jaExistia,
+            String tipoPessoa,
+            String cnpj,
+            String razaoSocial,
+            String inscricaoEstadual
+    ) {
+        public ClienteResumoOficinaDTO(Long id, String nome, String telefone, String cpf, String email, boolean jaExistia) {
+            this(id, nome, telefone, cpf, email, jaExistia, "PF", null, null, null);
+        }
+    }
 
     // ---- Mecânicos / Equipe ----
 
@@ -68,6 +84,9 @@ public final class OficinaDTOs {
             String clienteNome,
             String clienteTelefone,
             String clienteCpf,
+            String clienteTipoPessoa,
+            String clienteCnpj,
+            String clienteRazaoSocial,
             String placa,
             String montadora,
             String modelo,
@@ -275,6 +294,9 @@ public final class OficinaDTOs {
             String clienteEmail,
             String clienteTelefone,
             String clienteCpf,
+            String clienteTipoPessoa,
+            String clienteCnpj,
+            String clienteRazaoSocial,
             Long mecanicoId,
             String mecanicoNome,
             BigDecimal mecanicoComissaoPct,

@@ -278,9 +278,9 @@ public class AdminExportService {
                     : (p.getUsuario() != null ? p.getUsuario().getNome() : "—");
             String cpf = p.getCpfNota() != null && !p.getCpfNota().isBlank()
                     ? p.getCpfNota()
-                    : (p.getUsuario() != null ? p.getUsuario().getCpf() : "");
+                    : (p.getUsuario() != null ? p.getUsuario().getDocumentoPrincipal() : "");
             String email = p.getUsuario() != null && !CONSUMIDOR_FINAL_EMAIL.equalsIgnoreCase(p.getUsuario().getEmail())
-                    ? p.getUsuario().getEmail()
+                    ? safe(p.getUsuario().getEmail())
                     : "Avulso";
             String fone = p.getUsuario() != null ? safe(p.getUsuario().getTelefone()) : "";
             String canalTxt = p.getCanalVenda() == CanalVenda.BALCAO ? "BALCAO" : "ONLINE";
@@ -515,8 +515,8 @@ public class AdminExportService {
         }
 
         List<String> headers = List.of(
-                "ID", "Nome", "E-mail", "CPF", "Telefone", "Status",
-                "Qtd Compras", "Total Comprado (R$)", "Cadastrado Em"
+                "ID", "Tipo", "Nome / Fantasia", "Razão Social", "CPF / CNPJ", "Inscrição Estadual",
+                "E-mail", "Telefone", "Status", "Qtd Compras", "Total Comprado (R$)", "Cadastrado Em"
         );
 
         List<List<Cell>> rows = new ArrayList<>();
@@ -525,9 +525,12 @@ public class AdminExportService {
             if (CONSUMIDOR_FINAL_EMAIL.equalsIgnoreCase(u.getEmail())) continue;
             rows.add(List.of(
                     Cell.integer(u.getId()),
+                    Cell.text(u.getTipoPessoa()),
                     Cell.text(u.getNome()),
-                    Cell.text(u.getEmail()),
-                    Cell.text(safe(u.getCpf())),
+                    Cell.text(safe(u.getRazaoSocial())),
+                    Cell.text(safe(u.getDocumentoPrincipal())),
+                    Cell.text(safe(u.getInscricaoEstadual())),
+                    Cell.text(safe(u.getEmail())),
                     Cell.text(safe(u.getTelefone())),
                     Cell.text(u.isAtivo() ? "Ativo" : "Bloqueado"),
                     Cell.integer(qtdPorCli.getOrDefault(u.getId(), 0)),

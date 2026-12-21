@@ -1,27 +1,18 @@
 package guinacar.guinacarautomotive.dto.admin;
 
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 
 public record AdminCriarUsuarioRequest(
-        @NotBlank(message = "Informe o nome completo")
-        @Size(min = 3, max = 150)
+        @NotBlank(message = "Informe o nome do cliente ou funcionário")
+        @Size(min = 2, max = 150, message = "O nome deve ter entre 2 e 150 caracteres")
         String nome,
 
-        @NotBlank(message = "Informe o e-mail")
-        @Email(message = "E-mail inválido")
         String email,
-
-        @NotBlank(message = "Informe o CPF")
         String cpf,
-
-        @NotBlank(message = "Informe o telefone")
         String telefone,
-
-        @NotBlank(message = "Informe a senha inicial")
         String senha,
 
         @NotBlank(message = "Informe o perfil de acesso")
@@ -31,6 +22,10 @@ public record AdminCriarUsuarioRequest(
         String departamento,
         Boolean ativo,
         Boolean mecanico,
-        BigDecimal comissaoMecanicoPct
+        BigDecimal comissaoMecanicoPct,
+        String tipoPessoa,
+        String cnpj,
+        String razaoSocial,
+        String inscricaoEstadual
 ) {
 }

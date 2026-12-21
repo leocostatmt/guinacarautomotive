@@ -226,7 +226,15 @@ export default function PdvTerminal() {
   const [customerTab, setCustomerTab] = useState('BUSCAR') // BUSCAR | NOVO
   const [customerSearch, setCustomerSearch] = useState('')
   const [customerResults, setCustomerResults] = useState([])
-  const [newCustomer, setNewCustomer] = useState({ nome: '', cpf: '', telefone: '', email: '' })
+  const [newCustomer, setNewCustomer] = useState({
+    tipoPessoa: 'PF',
+    nome: '',
+    razaoSocial: '',
+    cpf: '',
+    cnpj: '',
+    telefone: '',
+    email: '',
+  })
   const [savingCustomer, setSavingCustomer] = useState(false)
 
   // Modal Pagamento (F12)
@@ -1131,13 +1139,22 @@ export default function PdvTerminal() {
     e.preventDefault()
     setSavingCustomer(true)
     try {
+      const isPj = newCustomer.tipoPessoa === 'PJ'
       const created = await adminFetch('/api/pdv/clientes/rapido', {
         method: 'POST',
-        body: newCustomer,
+        body: {
+          nome: newCustomer.nome.trim(),
+          tipoPessoa: newCustomer.tipoPessoa,
+          cpf: isPj ? null : newCustomer.cpf.trim() || null,
+          cnpj: isPj ? newCustomer.cnpj.trim() : null,
+          razaoSocial: isPj ? newCustomer.razaoSocial.trim() || null : null,
+          telefone: newCustomer.telefone.trim() || null,
+          email: newCustomer.email.trim() || null,
+        },
       })
       setSelectedCustomer(created)
-      setCpfAvulso(created.cpf || '')
-      setNewCustomer({ nome: '', cpf: '', telefone: '', email: '' })
+      setCpfAvulso(created.cnpj || created.cpf || '')
+      setNewCustomer({ tipoPessoa: 'PF', nome: '', razaoSocial: '', cpf: '', cnpj: '', telefone: '', email: '' })
       setCustomerModalOpen(false)
       toast.success(`Cliente ${created.nome} cadastrado e vinculado!`)
     } catch (err) {
@@ -3002,7 +3019,7 @@ export default function PdvTerminal() {
         <div className="admin-modal-backdrop" onClick={() => setCustomerModalOpen(false)}>
           <div className="admin-modal panel" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-head">
-              <h2>Identificar Cliente / CPF na Nota</h2>
+              <h2>Identificar Cliente / CPF ou CNPJ na Nota</h2>
               <button type="button" className="admin-modal-close" onClick={() => setCustomerModalOpen(false)}>
                 <FaTimes />
               </button>
@@ -3021,44 +3038,49 @@ export default function PdvTerminal() {
                 className={`admin-tab ${customerTab === 'NOVO' ? 'is-active' : ''}`}
                 onClick={() => setCustomerTab('NOVO')}
               >
-                <FaUserPlus /> Cadastro Rápido
+                <FaUserPlus /> Cadastro Rápido (PF / CNPJ)
               </button>
             </div>
 
             {customerTab === 'BUSCAR' ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div className="form-field" style={{ marginBottom: 0 }}>
-                  <label>Buscar cliente cadastrado (CPF, nome, telefone ou e-mail)</label>
+                  <label>Buscar cliente cadastrado (CPF, CNPJ, nome, razão social ou telefone)</label>
                   <input
                     value={customerSearch}
                     onChange={(e) => setCustomerSearch(e.target.value)}
-                    placeholder="Digite CPF ou nome..."
+                    placeholder="Digite CPF, CNPJ ou nome..."
                     autoFocus
                   />
                 </div>
                 <div style={{ maxHeight: 220, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {customerResults.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      className="pdv-pay-row"
-                      style={{ cursor: 'pointer', textAlign: 'left', color: 'inherit' }}
-                      onClick={() => {
-                        setSelectedCustomer(c)
-                        setCpfAvulso(c.cpf || '')
-                        setCustomerModalOpen(false)
-                        toast.success(`Cliente ${c.nome} vinculado!`)
-                      }}
-                    >
-                      <div>
-                        <strong style={{ display: 'block', fontSize: '0.86rem' }}>{c.nome}</strong>
-                        <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)' }}>
-                          CPF: {c.cpf || '—'} · Tel: {c.telefone || '—'}
-                        </span>
-                      </div>
-                      <span className="mono" style={{ color: 'var(--red)', fontSize: '0.72rem' }}>Selecionar</span>
-                    </button>
-                  ))}
+                  {customerResults.map((c) => {
+                    const isPj = c.tipoPessoa === 'PJ' || Boolean(c.cnpj)
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        className="pdv-pay-row"
+                        style={{ cursor: 'pointer', textAlign: 'left', color: 'inherit' }}
+                        onClick={() => {
+                          setSelectedCustomer(c)
+                          setCpfAvulso(c.cnpj || c.cpf || '')
+                          setCustomerModalOpen(false)
+                          toast.success(`Cliente ${c.nome} vinculado!`)
+                        }}
+                      >
+                        <div>
+                          <strong style={{ display: 'block', fontSize: '0.86rem' }}>
+                            {c.nome} {isPj ? '(CNPJ)' : ''}
+                          </strong>
+                          <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--gray)' }}>
+                            {isPj ? `CNPJ: ${c.cnpj || '—'}` : `CPF: ${c.cpf || 'Sem CPF'}`} · Tel: {c.telefone || '—'}
+                          </span>
+                        </div>
+                        <span className="mono" style={{ color: 'var(--red)', fontSize: '0.72rem' }}>Selecionar</span>
+                      </button>
+                    )
+                  })}
                   {customerResults.length === 0 && (
                     <span className="mono" style={{ fontSize: '0.78rem', color: 'var(--gray)' }}>
                       Nenhum cliente encontrado.
@@ -3072,7 +3094,7 @@ export default function PdvTerminal() {
                     <div style={{ display: 'flex', gap: 8 }}>
                       <input
                         className="mono"
-                        placeholder="000.000.000-00"
+                        placeholder="CPF (11 dígitos) ou CNPJ (14 dígitos)"
                         value={cpfAvulso}
                         onChange={(e) => setCpfAvulso(e.target.value)}
                       />
@@ -3092,29 +3114,84 @@ export default function PdvTerminal() {
               </div>
             ) : (
               <form onSubmit={handleCreateQuickCustomer} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="admin-icon-btn"
+                    style={{
+                      justifyContent: 'center',
+                      fontWeight: 700,
+                      borderColor: newCustomer.tipoPessoa !== 'PJ' ? 'var(--red)' : 'var(--line)',
+                      background: newCustomer.tipoPessoa !== 'PJ' ? 'rgba(224,18,42,0.16)' : 'var(--surface-2)',
+                      color: newCustomer.tipoPessoa !== 'PJ' ? '#fff' : 'var(--gray)',
+                    }}
+                    onClick={() => setNewCustomer((p) => ({ ...p, tipoPessoa: 'PF' }))}
+                  >
+                    Pessoa Física (CPF)
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-icon-btn"
+                    style={{
+                      justifyContent: 'center',
+                      fontWeight: 700,
+                      borderColor: newCustomer.tipoPessoa === 'PJ' ? '#f59e0b' : 'var(--line)',
+                      background: newCustomer.tipoPessoa === 'PJ' ? 'rgba(245,158,11,0.16)' : 'var(--surface-2)',
+                      color: newCustomer.tipoPessoa === 'PJ' ? '#fde68a' : 'var(--gray)',
+                    }}
+                    onClick={() => setNewCustomer((p) => ({ ...p, tipoPessoa: 'PJ' }))}
+                  >
+                    Empresa (CNPJ)
+                  </button>
+                </div>
+
                 <div className="form-field" style={{ marginBottom: 0 }}>
-                  <label>Nome Completo *</label>
+                  <label>{newCustomer.tipoPessoa === 'PJ' ? 'Nome Fantasia / Contato *' : 'Nome Completo *'}</label>
                   <input
                     required
                     value={newCustomer.nome}
                     onChange={(e) => setNewCustomer((p) => ({ ...p, nome: e.target.value }))}
                   />
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+
+                {newCustomer.tipoPessoa === 'PJ' && (
                   <div className="form-field" style={{ marginBottom: 0 }}>
-                    <label>CPF *</label>
+                    <label>Razão Social (opcional)</label>
                     <input
-                      required
-                      className="mono"
-                      placeholder="Somente números"
-                      value={newCustomer.cpf}
-                      onChange={(e) => setNewCustomer((p) => ({ ...p, cpf: e.target.value }))}
+                      value={newCustomer.razaoSocial}
+                      onChange={(e) => setNewCustomer((p) => ({ ...p, razaoSocial: e.target.value }))}
                     />
                   </div>
+                )}
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  {newCustomer.tipoPessoa === 'PJ' ? (
+                    <div className="form-field" style={{ marginBottom: 0 }}>
+                      <label>CNPJ *</label>
+                      <input
+                        required
+                        className="mono"
+                        placeholder="00.000.000/0000-00"
+                        value={newCustomer.cnpj}
+                        onChange={(e) => setNewCustomer((p) => ({ ...p, cnpj: e.target.value }))}
+                      />
+                    </div>
+                  ) : (
+                    <div className="form-field" style={{ marginBottom: 0 }}>
+                      <label>CPF (opcional)</label>
+                      <input
+                        className="mono"
+                        placeholder="000.000.000-00 (opcional)"
+                        value={newCustomer.cpf}
+                        onChange={(e) => setNewCustomer((p) => ({ ...p, cpf: e.target.value }))}
+                      />
+                    </div>
+                  )}
                   <div className="form-field" style={{ marginBottom: 0 }}>
                     <label>WhatsApp / Telefone</label>
                     <input
                       className="mono"
+                      placeholder="(11) 99999-0000"
                       value={newCustomer.telefone}
                       onChange={(e) => setNewCustomer((p) => ({ ...p, telefone: e.target.value }))}
                     />
@@ -3126,7 +3203,7 @@ export default function PdvTerminal() {
                     type="email"
                     value={newCustomer.email}
                     onChange={(e) => setNewCustomer((p) => ({ ...p, email: e.target.value }))}
-                    placeholder="Se vazio, gera e-mail técnico do balcão"
+                    placeholder="Deixe em branco se o cliente não informar"
                   />
                 </div>
                 <div className="admin-modal-footer">

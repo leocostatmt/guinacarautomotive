@@ -472,8 +472,8 @@ public class FiscalValidationService {
         String docCli = pedido.getCpfNota() != null && !pedido.getCpfNota().isBlank()
                 ? pedido.getCpfNota().replaceAll("\\D", "")
                 : (pedido.getUsuario() != null && !CONSUMIDOR_FINAL_EMAIL.equalsIgnoreCase(pedido.getUsuario().getEmail())
-                && pedido.getUsuario().getCpf() != null
-                ? pedido.getUsuario().getCpf().replaceAll("\\D", "")
+                && pedido.getUsuario().getDocumentoPrincipal() != null
+                ? pedido.getUsuario().getDocumentoPrincipal().replaceAll("\\D", "")
                 : "");
 
         if ("NFE".equals(modelo)) {

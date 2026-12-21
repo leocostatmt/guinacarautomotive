@@ -33,16 +33,28 @@ public class Usuario {
     @Column(nullable = false, length = 150)
     private String nome;
 
-    @Column(nullable = false, unique = true, length = 150)
+    @Column(unique = true, length = 150)
     private String email;
 
     @Column(nullable = false)
     private String senha;
 
-    @Column(nullable = false, unique = true, length = 11)
+    @Column(unique = true, length = 11)
     private String cpf;
 
-    @Column(nullable = false, length = 20)
+    @Column(name = "tipo_pessoa", length = 4, columnDefinition = "varchar(4) default 'PF'")
+    private String tipoPessoa = "PF";
+
+    @Column(name = "cnpj", unique = true, length = 14)
+    private String cnpj;
+
+    @Column(name = "razao_social", length = 180)
+    private String razaoSocial;
+
+    @Column(name = "inscricao_estadual", length = 30)
+    private String inscricaoEstadual;
+
+    @Column(length = 20)
     private String telefone;
 
     @Enumerated(EnumType.STRING)
@@ -129,6 +141,52 @@ public class Usuario {
 
     public void setCpf(String cpf) {
         this.cpf = cpf;
+    }
+
+    public String getTipoPessoa() {
+        return tipoPessoa != null && !tipoPessoa.isBlank() ? tipoPessoa : (cnpj != null && !cnpj.isBlank() ? "PJ" : "PF");
+    }
+
+    public void setTipoPessoa(String tipoPessoa) {
+        this.tipoPessoa = tipoPessoa;
+    }
+
+    public String getCnpj() {
+        return cnpj;
+    }
+
+    public void setCnpj(String cnpj) {
+        this.cnpj = cnpj;
+    }
+
+    public String getRazaoSocial() {
+        return razaoSocial;
+    }
+
+    public void setRazaoSocial(String razaoSocial) {
+        this.razaoSocial = razaoSocial;
+    }
+
+    public String getInscricaoEstadual() {
+        return inscricaoEstadual;
+    }
+
+    public void setInscricaoEstadual(String inscricaoEstadual) {
+        this.inscricaoEstadual = inscricaoEstadual;
+    }
+
+    public boolean isPessoaJuridica() {
+        return "PJ".equalsIgnoreCase(tipoPessoa) || (cnpj != null && !cnpj.isBlank());
+    }
+
+    /**
+     * Retorna o CNPJ (14 dígitos) quando cadastrado, ou o CPF (11 dígitos), ou null.
+     */
+    public String getDocumentoPrincipal() {
+        if (cnpj != null && !cnpj.isBlank()) {
+            return cnpj;
+        }
+        return cpf;
     }
 
     public String getTelefone() {

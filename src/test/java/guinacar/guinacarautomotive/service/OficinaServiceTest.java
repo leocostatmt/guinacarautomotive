@@ -34,6 +34,7 @@ class OficinaServiceTest {
     @Mock private PdvAuditLogRepository pdvAuditLogRepository;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private CpfValidator cpfValidator;
+    private final CnpjValidator cnpjValidator = new CnpjValidator();
 
     private OficinaService oficinaService;
 
@@ -49,7 +50,7 @@ class OficinaServiceTest {
                 veiculoRepository, servicoRepository, osRepository,
                 usuarioRepository, produtoRepository,
                 caixaSessaoRepository, pedidoRepository, pdvAuditLogRepository,
-                passwordEncoder, cpfValidator
+                passwordEncoder, cpfValidator, cnpjValidator
         );
 
         cliente = new Usuario();
@@ -282,9 +283,8 @@ class OficinaServiceTest {
     }
 
     @Test
-    @DisplayName("Cadastro rápido na oficina: cria cliente na hora só com Nome + WhatsApp (sem exigir CPF, e-mail ou senha)")
+    @DisplayName("Cadastro rápido na oficina: cria cliente PF só com Nome + WhatsApp sem inventar e-mail ou CPF fictício")
     void deveCadastrarClienteRapidoSemCpfOuEmail() {
-        when(usuarioRepository.existsByCpf(anyString())).thenReturn(false);
         when(passwordEncoder.encode(anyString())).thenReturn("$2a$10$hashGerado");
         when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> {
             Usuario u = inv.getArgument(0);
@@ -299,8 +299,49 @@ class OficinaServiceTest {
         assertEquals(55L, res.id());
         assertEquals("José da Silva", res.nome());
         assertEquals("11988887777", res.telefone());
+        assertEquals("PF", res.tipoPessoa());
+        assertNull(res.cpf(), "Não deve gerar CPF aleatório quando o cliente não informar CPF");
+        assertNull(res.email(), "Não deve gerar e-mail fictício @oficina.guinacar.com.br quando o cliente não informar e-mail");
         assertFalse(res.jaExistia());
         verify(usuarioRepository, times(1)).save(any(Usuario.class));
+    }
+
+    @Test
+    @DisplayName("Cadastro rápido na oficina: cadastra cliente Empresa (CNPJ) validando dígitos verificadores e reaproveita se já existir")
+    void deveCadastrarClienteRapidoPessoaJuridicaCnpj() {
+        when(passwordEncoder.encode(anyString())).thenReturn("$2a$10$hashGerado");
+        when(usuarioRepository.findByCnpj("24642205000139")).thenReturn(Optional.empty());
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> {
+            Usuario u = inv.getArgument(0);
+            u.setId(88L);
+            return u;
+        });
+
+        ClienteResumoOficinaDTO criado = oficinaService.cadastrarClienteRapido(
+                new ClienteRapidoOficinaRequest(
+                        "Frota Express",
+                        "(11) 97777-6666",
+                        null,
+                        null,
+                        "PJ",
+                        "24.642.205/0001-39",
+                        "Frota Express Transportes LTDA",
+                        "ISENTO"
+                )
+        );
+
+        assertEquals(88L, criado.id());
+        assertEquals("PJ", criado.tipoPessoa());
+        assertEquals("24642205000139", criado.cnpj());
+        assertEquals("Frota Express Transportes LTDA", criado.razaoSocial());
+        assertNull(criado.cpf());
+        assertNull(criado.email());
+        assertFalse(criado.jaExistia());
+
+        // Rejeita CNPJ com dígitos verificadores inválidos
+        assertThrows(RegraNegocioException.class, () -> oficinaService.cadastrarClienteRapido(
+                new ClienteRapidoOficinaRequest("Empresa Inválida", null, null, null, "PJ", "12.345.678/0001-00", null, null)
+        ));
     }
 
     @Test

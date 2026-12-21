@@ -25,9 +25,14 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Service
 public class AdminUsuarioService {
+
+    private static final Pattern EMAIL_REGEX = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
 
     private final UsuarioRepository usuarioRepository;
     private final EnderecoRepository enderecoRepository;
@@ -36,6 +41,8 @@ public class AdminUsuarioService {
     private final PedidoRepository pedidoRepository;
     private final PasswordEncoder passwordEncoder;
     private final PasswordPolicyValidator passwordPolicyValidator;
+    private final CpfValidator cpfValidator;
+    private final CnpjValidator cnpjValidator;
 
     public AdminUsuarioService(UsuarioRepository usuarioRepository,
             EnderecoRepository enderecoRepository,
@@ -43,7 +50,9 @@ public class AdminUsuarioService {
             ItemCarrinhoRepository itemCarrinhoRepository,
             PedidoRepository pedidoRepository,
             PasswordEncoder passwordEncoder,
-            PasswordPolicyValidator passwordPolicyValidator) {
+            PasswordPolicyValidator passwordPolicyValidator,
+            CpfValidator cpfValidator,
+            CnpjValidator cnpjValidator) {
         this.usuarioRepository = usuarioRepository;
         this.enderecoRepository = enderecoRepository;
         this.favoritoRepository = favoritoRepository;
@@ -51,11 +60,13 @@ public class AdminUsuarioService {
         this.pedidoRepository = pedidoRepository;
         this.passwordEncoder = passwordEncoder;
         this.passwordPolicyValidator = passwordPolicyValidator;
+        this.cpfValidator = cpfValidator;
+        this.cnpjValidator = cnpjValidator;
     }
 
     @Transactional(readOnly = true)
     public PageResponse<AdminUsuarioResponse> listar(String tipo, String busca, Boolean ativo, int page, int size) {
-        List<Role> roles = switch (tipo == null ? "TODOS" : tipo.trim().toUpperCase()) {
+        List<Role> roles = switch (tipo == null ? "TODOS" : tipo.trim().toUpperCase(Locale.ROOT)) {
             case "CLIENTES", "USER" -> List.of(Role.USER);
             case "FUNCIONARIOS", "EQUIPE" -> List.of(Role.FUNCIONARIO, Role.ADMIN);
             default -> List.of(Role.USER, Role.FUNCIONARIO, Role.ADMIN);
@@ -65,8 +76,11 @@ public class AdminUsuarioService {
         int tamanhoSeguro = Math.min(Math.max(size, 1), 100);
         Pageable pageable = PageRequest.of(paginaSegura, tamanhoSeguro, Sort.by("criadoEm").descending());
 
-        String termo = busca != null ? busca.trim() : null;
-        Page<Usuario> resultado = usuarioRepository.buscarAdmin(roles, ativo, termo, pageable);
+        String termo = busca != null ? busca.trim() : "";
+        String termoDigitos = termo.replaceAll("\\D", "");
+        Page<Usuario> resultado = ativo == null
+                ? usuarioRepository.buscarAdminTodos(roles, termo, termoDigitos, pageable)
+                : usuarioRepository.buscarAdminPorStatus(roles, ativo, termo, termoDigitos, pageable);
 
         return new PageResponse<>(
                 resultado.getContent().stream().map(this::toResponse).toList(),
@@ -78,37 +92,103 @@ public class AdminUsuarioService {
 
     @Transactional
     public AdminUsuarioResponse criar(AdminCriarUsuarioRequest request) {
-        String emailLimpo = request.email().trim().toLowerCase();
-        String cpfLimpo = request.cpf().replaceAll("\\D", "");
-        String telLimpo = request.telefone().replaceAll("\\D", "");
-
-        if (cpfLimpo.length() != 11) {
-            throw new RegraNegocioException("CPF deve conter 11 dígitos");
-        }
-        if (telLimpo.length() < 10 || telLimpo.length() > 11) {
-            throw new RegraNegocioException("Informe um telefone válido com DDD");
-        }
-        if (usuarioRepository.existsByEmailIgnoreCase(emailLimpo)) {
-            throw new RegraNegocioException("Este e-mail já está cadastrado");
-        }
-        if (usuarioRepository.existsByCpf(cpfLimpo)) {
-            throw new RegraNegocioException("Este CPF já está cadastrado");
-        }
-
-        passwordPolicyValidator.validar(request.senha());
         Role role = parseRole(request.role());
+        boolean isEquipe = role == Role.ADMIN || role == Role.FUNCIONARIO;
+
+        String emailLimpo = normalizarEmailOpcional(request.email());
+        String telLimpo = digitsOnly(request.telefone());
+        String cpfLimpo = digitsOnly(request.cpf());
+        String cnpjLimpo = digitsOnly(request.cnpj());
+
+        // Se digitou 14 dígitos no campo CPF por engano, interpreta como CNPJ
+        if (cnpjLimpo.isEmpty() && cpfLimpo.length() == 14) {
+            cnpjLimpo = cpfLimpo;
+            cpfLimpo = "";
+        }
+
+        String tipoPessoa = resolverTipoPessoa(isEquipe, request.tipoPessoa(), cnpjLimpo);
+
+        // Validações de E-mail
+        if (isEquipe && emailLimpo == null) {
+            throw new RegraNegocioException("O e-mail é obrigatório para Funcionários e Administradores fazerem login.");
+        }
+        if (emailLimpo != null) {
+            validarFormatoEmail(emailLimpo);
+            if (usuarioRepository.existsByEmailIgnoreCase(emailLimpo)) {
+                throw new RegraNegocioException("Este e-mail já está cadastrado.");
+            }
+        }
+
+        // Validações de Telefone
+        if (isEquipe && telLimpo.isEmpty()) {
+            throw new RegraNegocioException("Informe o telefone do funcionário com DDD.");
+        }
+        if (!telLimpo.isEmpty() && (telLimpo.length() < 10 || telLimpo.length() > 11)) {
+            throw new RegraNegocioException("Informe um telefone válido com DDD (10 ou 11 dígitos).");
+        }
+
+        // Validações de Documento (CPF / CNPJ)
+        if (isEquipe) {
+            if (cpfLimpo.isEmpty()) {
+                throw new RegraNegocioException("Informe o CPF do funcionário.");
+            }
+            cpfValidator.validarOuLancar(cpfLimpo);
+            if (usuarioRepository.existsByCpf(cpfLimpo)) {
+                throw new RegraNegocioException("Este CPF já está cadastrado.");
+            }
+            cnpjLimpo = "";
+        } else if ("PJ".equals(tipoPessoa)) {
+            if (cnpjLimpo.isEmpty()) {
+                throw new RegraNegocioException("Informe o CNPJ (14 dígitos) para cadastrar um cliente Pessoa Jurídica.");
+            }
+            cnpjValidator.validarOuLancar(cnpjLimpo);
+            if (usuarioRepository.existsByCnpj(cnpjLimpo)) {
+                throw new RegraNegocioException("Este CNPJ já está cadastrado.");
+            }
+            cpfLimpo = "";
+        } else {
+            // Cliente Pessoa Física: CPF é opcional para clientes presenciais/oficina, mas validado se preenchido
+            if (!cpfLimpo.isEmpty()) {
+                cpfValidator.validarOuLancar(cpfLimpo);
+                if (usuarioRepository.existsByCpf(cpfLimpo)) {
+                    throw new RegraNegocioException("Este CPF já está cadastrado.");
+                }
+            }
+            cnpjLimpo = "";
+        }
+
+        // Validações de Senha
+        String senhaFinal;
+        if (isEquipe) {
+            if (request.senha() == null || request.senha().isBlank()) {
+                throw new RegraNegocioException("Informe a senha inicial para o funcionário acessar o sistema.");
+            }
+            passwordPolicyValidator.validar(request.senha());
+            senhaFinal = passwordEncoder.encode(request.senha());
+        } else {
+            if (request.senha() != null && !request.senha().isBlank()) {
+                passwordPolicyValidator.validar(request.senha());
+                senhaFinal = passwordEncoder.encode(request.senha());
+            } else {
+                senhaFinal = passwordEncoder.encode("GcCli@" + UUID.randomUUID().toString().substring(0, 12));
+            }
+        }
 
         Usuario usuario = new Usuario();
         usuario.setNome(request.nome().trim());
         usuario.setEmail(emailLimpo);
-        usuario.setCpf(cpfLimpo);
-        usuario.setTelefone(telLimpo);
-        usuario.setSenha(passwordEncoder.encode(request.senha()));
+        usuario.setTipoPessoa(tipoPessoa);
+        usuario.setCpf(cpfLimpo.isEmpty() ? null : cpfLimpo);
+        usuario.setCnpj(cnpjLimpo.isEmpty() ? null : cnpjLimpo);
+        usuario.setRazaoSocial("PJ".equals(tipoPessoa) ? trimOrNull(request.razaoSocial()) : null);
+        usuario.setInscricaoEstadual("PJ".equals(tipoPessoa) ? trimOrNull(request.inscricaoEstadual()) : null);
+        usuario.setTelefone(telLimpo.isEmpty() ? null : telLimpo);
+        usuario.setSenha(senhaFinal);
         usuario.setRole(role);
         usuario.setCargo(trimOrNull(request.cargo()));
         usuario.setDepartamento(trimOrNull(request.departamento()));
         usuario.setAtivo(request.ativo() == null || request.ativo());
-        boolean ehMecanico = Boolean.TRUE.equals(request.mecanico());
+        boolean ehMecanico = isEquipe && Boolean.TRUE.equals(request.mecanico());
         usuario.setMecanico(ehMecanico);
         usuario.setComissaoMecanicoPct(normalizarComissao(ehMecanico ? request.comissaoMecanicoPct() : BigDecimal.ZERO));
 
@@ -120,38 +200,107 @@ public class AdminUsuarioService {
         Usuario usuario = usuarioRepository.findById(usuarioId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário não encontrado"));
 
-        String emailLimpo = request.email().trim().toLowerCase();
-        String telLimpo = request.telefone().replaceAll("\\D", "");
-
-        if (telLimpo.length() < 10 || telLimpo.length() > 11) {
-            throw new RegraNegocioException("Informe um telefone válido com DDD");
-        }
-        if (!usuario.getEmail().equalsIgnoreCase(emailLimpo) && usuarioRepository.existsByEmailIgnoreCase(emailLimpo)) {
-            throw new RegraNegocioException("Este e-mail já está em uso por outro usuário");
-        }
-
         Role novoRole = parseRole(request.role());
+        boolean isEquipe = novoRole == Role.ADMIN || novoRole == Role.FUNCIONARIO;
         boolean novoAtivo = request.ativo() == null ? usuario.isAtivo() : request.ativo();
 
         if (usuario.getRole() == Role.ADMIN && !novoAtivo) {
             throw new RegraNegocioException("Não é permitido bloquear ou desativar um usuário Administrador");
         }
-
         if (usuario.getId().equals(adminId) && novoRole != Role.ADMIN) {
             throw new RegraNegocioException("Você não pode remover sua própria permissão de ADMIN");
         }
 
+        String emailLimpo = normalizarEmailOpcional(request.email());
+        String telLimpo = digitsOnly(request.telefone());
+
+        if (isEquipe && emailLimpo == null) {
+            throw new RegraNegocioException("O e-mail é obrigatório para Funcionários e Administradores.");
+        }
+        if (emailLimpo != null) {
+            validarFormatoEmail(emailLimpo);
+            boolean mudouEmail = usuario.getEmail() == null || !usuario.getEmail().equalsIgnoreCase(emailLimpo);
+            if (mudouEmail && usuarioRepository.existsByEmailIgnoreCase(emailLimpo)) {
+                throw new RegraNegocioException("Este e-mail já está em uso por outro cadastro.");
+            }
+        }
+
+        if (isEquipe && telLimpo.isEmpty()) {
+            throw new RegraNegocioException("Informe o telefone do funcionário com DDD.");
+        }
+        if (!telLimpo.isEmpty() && (telLimpo.length() < 10 || telLimpo.length() > 11)) {
+            throw new RegraNegocioException("Informe um telefone válido com DDD (10 ou 11 dígitos).");
+        }
+
+        // Atualização de CPF / CNPJ
+        String cpfInput = request.cpf() != null ? digitsOnly(request.cpf()) : (usuario.getCpf() != null ? usuario.getCpf() : "");
+        String cnpjInput = request.cnpj() != null ? digitsOnly(request.cnpj()) : (usuario.getCnpj() != null ? usuario.getCnpj() : "");
+        if (cnpjInput.isEmpty() && cpfInput.length() == 14) {
+            cnpjInput = cpfInput;
+            cpfInput = "";
+        }
+
+        String tipoPessoa = resolverTipoPessoa(
+                isEquipe,
+                request.tipoPessoa() != null ? request.tipoPessoa() : usuario.getTipoPessoa(),
+                cnpjInput
+        );
+
+        if (isEquipe) {
+            if (!cpfInput.isEmpty()) {
+                cpfValidator.validarOuLancar(cpfInput);
+                if (!cpfInput.equals(usuario.getCpf()) && usuarioRepository.existsByCpf(cpfInput)) {
+                    throw new RegraNegocioException("Este CPF já está em uso por outro cadastro.");
+                }
+                usuario.setCpf(cpfInput);
+            }
+            usuario.setTipoPessoa("PF");
+            usuario.setCnpj(null);
+            usuario.setRazaoSocial(null);
+            usuario.setInscricaoEstadual(null);
+        } else if ("PJ".equals(tipoPessoa)) {
+            if (cnpjInput.isEmpty()) {
+                throw new RegraNegocioException("Informe o CNPJ (14 dígitos) para cliente Pessoa Jurídica.");
+            }
+            cnpjValidator.validarOuLancar(cnpjInput);
+            if (!cnpjInput.equals(usuario.getCnpj()) && usuarioRepository.existsByCnpj(cnpjInput)) {
+                throw new RegraNegocioException("Este CNPJ já está em uso por outro cliente.");
+            }
+            usuario.setTipoPessoa("PJ");
+            usuario.setCnpj(cnpjInput);
+            usuario.setCpf(null);
+            usuario.setRazaoSocial(trimOrNull(request.razaoSocial()));
+            usuario.setInscricaoEstadual(trimOrNull(request.inscricaoEstadual()));
+        } else {
+            // Cliente PF: permite adicionar, corrigir ou limpar o CPF
+            if (!cpfInput.isEmpty()) {
+                cpfValidator.validarOuLancar(cpfInput);
+                if (!cpfInput.equals(usuario.getCpf()) && usuarioRepository.existsByCpf(cpfInput)) {
+                    throw new RegraNegocioException("Este CPF já está em uso por outro cliente.");
+                }
+                usuario.setCpf(cpfInput);
+            } else if (request.cpf() != null) {
+                usuario.setCpf(null);
+            }
+            usuario.setTipoPessoa("PF");
+            usuario.setCnpj(null);
+            usuario.setRazaoSocial(null);
+            usuario.setInscricaoEstadual(null);
+        }
+
         usuario.setNome(request.nome().trim());
         usuario.setEmail(emailLimpo);
-        usuario.setTelefone(telLimpo);
+        usuario.setTelefone(telLimpo.isEmpty() ? null : telLimpo);
         usuario.setRole(novoRole);
         usuario.setCargo(trimOrNull(request.cargo()));
         usuario.setDepartamento(trimOrNull(request.departamento()));
         usuario.setAtivo(novoAtivo);
-        if (request.mecanico() != null) {
+        if (isEquipe && request.mecanico() != null) {
             usuario.setMecanico(request.mecanico());
+        } else if (!isEquipe) {
+            usuario.setMecanico(false);
         }
-        if (request.comissaoMecanicoPct() != null) {
+        if (isEquipe && request.comissaoMecanicoPct() != null) {
             usuario.setComissaoMecanicoPct(normalizarComissao(usuario.isMecanico() ? request.comissaoMecanicoPct() : BigDecimal.ZERO));
         } else if (!usuario.isMecanico()) {
             usuario.setComissaoMecanicoPct(BigDecimal.ZERO);
@@ -192,8 +341,7 @@ public class AdminUsuarioService {
             throw new RegraNegocioException("Não é permitido excluir um usuário Administrador");
         }
 
-        // Remove vínculos dependentes antes de excluir o usuário para manter
-        // integridade referencial
+        // Remove vínculos dependentes antes de excluir o usuário para manter integridade referencial
         itemCarrinhoRepository.deleteByUsuarioId(usuarioId);
         favoritoRepository.deleteByUsuarioId(usuarioId);
         enderecoRepository.deleteByUsuarioId(usuarioId);
@@ -206,9 +354,31 @@ public class AdminUsuarioService {
         usuarioRepository.delete(usuario);
     }
 
+    private String resolverTipoPessoa(boolean isEquipe, String rawTipo, String cnpjLimpo) {
+        if (isEquipe) return "PF";
+        if (rawTipo != null && "PJ".equalsIgnoreCase(rawTipo.trim())) return "PJ";
+        if (cnpjLimpo != null && !cnpjLimpo.isEmpty()) return "PJ";
+        return "PF";
+    }
+
+    private String normalizarEmailOpcional(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return null;
+        return raw.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private void validarFormatoEmail(String email) {
+        if (!EMAIL_REGEX.matcher(email).matches()) {
+            throw new RegraNegocioException("Informe um endereço de e-mail válido.");
+        }
+    }
+
+    private String digitsOnly(String raw) {
+        return raw == null ? "" : raw.replaceAll("\\D", "");
+    }
+
     private Role parseRole(String raw) {
         try {
-            return Role.valueOf(raw.trim().toUpperCase());
+            return Role.valueOf(raw.trim().toUpperCase(Locale.ROOT));
         } catch (Exception e) {
             throw new RegraNegocioException("Perfil de acesso inválido. Use USER, FUNCIONARIO ou ADMIN.");
         }
@@ -243,6 +413,10 @@ public class AdminUsuarioService {
                 u.isAtivo(),
                 u.getCriadoEm(),
                 u.isMecanico(),
-                u.getComissaoMecanicoPct() != null ? u.getComissaoMecanicoPct() : BigDecimal.ZERO);
+                u.getComissaoMecanicoPct() != null ? u.getComissaoMecanicoPct() : BigDecimal.ZERO,
+                u.getTipoPessoa(),
+                u.getCnpj(),
+                u.getRazaoSocial(),
+                u.getInscricaoEstadual());
     }
 }

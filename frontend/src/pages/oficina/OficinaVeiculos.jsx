@@ -21,6 +21,8 @@ import {
   formatPlaca,
   inferirCarroceria,
   fmtDateTime,
+  formatDocCliente,
+  maskDocInput,
 } from '../../utils/oficinaUtils'
 
 const EMPTY_FORM = {
@@ -55,7 +57,14 @@ export default function OficinaVeiculos() {
   const [clientes, setClientes] = useState([])
   const [clienteBusca, setClienteBusca] = useState('')
   const [quickClientOpen, setQuickClientOpen] = useState(false)
-  const [quickClient, setQuickClient] = useState({ nome: '', telefone: '', cpf: '' })
+  const [quickClient, setQuickClient] = useState({
+    tipoPessoa: 'PF',
+    nome: '',
+    razaoSocial: '',
+    telefone: '',
+    cpf: '',
+    cnpj: '',
+  })
   const [savingQuickClient, setSavingQuickClient] = useState(false)
 
   const [modalOpen, setModalOpen] = useState(false)
@@ -186,21 +195,29 @@ export default function OficinaVeiculos() {
       toast.error('Informe o nome do cliente.')
       return
     }
+    const isPj = quickClient.tipoPessoa === 'PJ'
+    if (isPj && !quickClient.cnpj.trim()) {
+      toast.error('Informe o CNPJ da empresa.')
+      return
+    }
     setSavingQuickClient(true)
     try {
       const created = await adminFetch('/api/admin/oficina/clientes/rapido', {
         method: 'POST',
         body: {
           nome: quickClient.nome.trim(),
-          telefone: quickClient.telefone.trim(),
-          cpf: quickClient.cpf.trim() || null,
+          telefone: quickClient.telefone.trim() || null,
+          tipoPessoa: quickClient.tipoPessoa,
+          cpf: isPj ? null : quickClient.cpf.trim() || null,
+          cnpj: isPj ? quickClient.cnpj.trim() : null,
+          razaoSocial: isPj ? quickClient.razaoSocial.trim() || null : null,
         },
       })
       toast.success(created.jaExistia ? `Cliente "${created.nome}" localizado e selecionado!` : `Cliente "${created.nome}" cadastrado na hora!`)
       await loadClientes(created.nome)
       setForm((p) => ({ ...p, clienteId: String(created.id) }))
       setClienteBusca(created.nome)
-      setQuickClient({ nome: '', telefone: '', cpf: '' })
+      setQuickClient({ tipoPessoa: 'PF', nome: '', razaoSocial: '', telefone: '', cpf: '', cnpj: '' })
       setQuickClientOpen(false)
     } catch (err) {
       toast.error(err.message || 'Erro ao cadastrar cliente')
@@ -406,9 +423,35 @@ export default function OficinaVeiculos() {
                       className="panel"
                       style={{ padding: 12, borderColor: 'rgba(245,158,11,0.45)', background: 'rgba(245,158,11,0.06)', marginBottom: 8 }}
                     >
+                      <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+                        <button
+                          type="button"
+                          className="admin-icon-btn"
+                          style={
+                            quickClient.tipoPessoa !== 'PJ'
+                              ? { borderColor: '#f59e0b', color: '#fff', background: 'rgba(245,158,11,0.18)', fontWeight: 700 }
+                              : undefined
+                          }
+                          onClick={() => setQuickClient((p) => ({ ...p, tipoPessoa: 'PF' }))}
+                        >
+                          Pessoa Física (CPF opcional)
+                        </button>
+                        <button
+                          type="button"
+                          className="admin-icon-btn"
+                          style={
+                            quickClient.tipoPessoa === 'PJ'
+                              ? { borderColor: '#f59e0b', color: '#fde68a', background: 'rgba(245,158,11,0.18)', fontWeight: 700 }
+                              : undefined
+                          }
+                          onClick={() => setQuickClient((p) => ({ ...p, tipoPessoa: 'PJ' }))}
+                        >
+                          Empresa (CNPJ)
+                        </button>
+                      </div>
                       <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr 1fr auto', gap: 8, alignItems: 'center' }}>
                         <input
-                          placeholder="Nome do cliente *"
+                          placeholder={quickClient.tipoPessoa === 'PJ' ? 'Nome Fantasia / Contato *' : 'Nome do cliente *'}
                           value={quickClient.nome}
                           onChange={(e) => setQuickClient((p) => ({ ...p, nome: e.target.value }))}
                         />
@@ -417,12 +460,21 @@ export default function OficinaVeiculos() {
                           value={quickClient.telefone}
                           onChange={(e) => setQuickClient((p) => ({ ...p, telefone: e.target.value }))}
                         />
-                        <input
-                          placeholder="CPF (opcional)"
-                          className="mono"
-                          value={quickClient.cpf}
-                          onChange={(e) => setQuickClient((p) => ({ ...p, cpf: e.target.value }))}
-                        />
+                        {quickClient.tipoPessoa === 'PJ' ? (
+                          <input
+                            placeholder="CNPJ *"
+                            className="mono"
+                            value={quickClient.cnpj}
+                            onChange={(e) => setQuickClient((p) => ({ ...p, cnpj: maskDocInput(e.target.value, 'PJ') }))}
+                          />
+                        ) : (
+                          <input
+                            placeholder="CPF (opcional)"
+                            className="mono"
+                            value={quickClient.cpf}
+                            onChange={(e) => setQuickClient((p) => ({ ...p, cpf: maskDocInput(e.target.value, 'PF') }))}
+                          />
+                        )}
                         <button
                           type="button"
                           className="btn btn-primary btn-sm"
@@ -436,7 +488,7 @@ export default function OficinaVeiculos() {
                   ) : (
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr', gap: 8 }}>
                       <input
-                        placeholder="Filtrar cliente por nome, CPF ou telefone..."
+                        placeholder="Filtrar cliente por nome, CPF, CNPJ ou telefone..."
                         value={clienteBusca}
                         onChange={(e) => setClienteBusca(e.target.value)}
                       />
@@ -448,7 +500,10 @@ export default function OficinaVeiculos() {
                         <option value="">Selecione o cliente...</option>
                         {clientes.map((c) => (
                           <option key={c.id} value={c.id}>
-                            {c.nome} {c.telefone ? `· ${c.telefone}` : ''}
+                            {c.tipoPessoa === 'PJ' || c.cnpj ? '[CNPJ] ' : ''}
+                            {c.nome}
+                            {c.cnpj || c.cpf ? ` · ${formatDocCliente(c.cpf, c.cnpj)}` : ''}
+                            {c.telefone ? ` · ${c.telefone}` : ''}
                           </option>
                         ))}
                       </select>

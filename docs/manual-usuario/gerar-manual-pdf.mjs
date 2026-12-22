@@ -17,6 +17,43 @@ const logoHeader = readImageDataUri('frontend/public/images/brand/logo-guinacar-
 const logoPistons = readImageDataUri('frontend/public/images/brand/logo-guinacar-pistons.png', 'image/png')
 const pdvIcon = readImageDataUri('pdv-desktop/assets/icon.png', 'image/png')
 
+// Prints reais capturados das telas oficiais do sistema GuinaCar Automotive
+const shot01Login = readImageDataUri('docs/manual-usuario/prints/01-login.png', 'image/png')
+const shot02Dashboard = readImageDataUri('docs/manual-usuario/prints/02-dashboard-admin.png', 'image/png')
+const shot03Pdv = readImageDataUri('docs/manual-usuario/prints/03-pdv-vendas.png', 'image/png')
+const shot04Produtos = readImageDataUri('docs/manual-usuario/prints/04-produtos.png', 'image/png')
+const shot05Clientes = readImageDataUri('docs/manual-usuario/prints/05-clientes-pf-pj.png', 'image/png')
+const shot06OficinaPatio = readImageDataUri('docs/manual-usuario/prints/06-oficina-patio.png', 'image/png')
+const shot07OficinaOs = readImageDataUri('docs/manual-usuario/prints/07-oficina-os-timeline.png', 'image/png')
+const shot08OficinaAgenda = readImageDataUri('docs/manual-usuario/prints/08-oficina-agendamentos.png', 'image/png')
+const shot09PortalCliente = readImageDataUri('docs/manual-usuario/prints/09-portal-cliente-oficina.png', 'image/png')
+const shot10MinhaOficina = readImageDataUri('docs/manual-usuario/prints/10-minha-oficina-cliente.png', 'image/png')
+
+function renderRealScreen({ title, img, source, pins = [], legend = [] }) {
+  const pinsHtml = pins
+    .map(
+      (p) =>
+        `<span class="screen-pin ${p.color === 'amber' ? 'is-amber' : ''}" style="top:${p.top}; left:${p.left};">${p.num}</span>`
+    )
+    .join('')
+  const legendHtml = legend
+    .map(
+      (item) =>
+        `<div class="pin-legend-item"><span class="pin-badge ${item.color === 'amber' ? 'is-amber' : ''}">${item.num}</span><span><strong>${item.label}:</strong> ${item.desc}</span></div>`
+    )
+    .join('')
+  return `
+  <div class="figure-block real-screen-block">
+    <p class="figure-title">${title}</p>
+    <div class="real-screen-frame">
+      <img src="${img}" alt="${title}" />
+      ${pinsHtml}
+    </div>
+    ${legend.length ? `<div class="pin-legend">${legendHtml}</div>` : ''}
+    <p class="source-note">${source}</p>
+  </div>`
+}
+
 // Números exatos de página conferidos no PDF final (ABNT NBR 14724 / NBR 6027)
 const PAGES = {
   // Ilustrações
@@ -708,6 +745,95 @@ const html = `<!DOCTYPE html>
     padding: 16px;
     background: #ffffff;
   }
+
+  /* ---- PRINTS REAIS COM MARCADORES NUMERADOS ---- */
+  .real-screen-block {
+    page-break-inside: avoid;
+    break-inside: avoid;
+    margin: 14px 0 18px 0;
+  }
+
+  .real-screen-frame {
+    position: relative;
+    width: 100%;
+    border: 2px solid #27272a;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #0b0b0c;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+    line-height: 0;
+  }
+
+  .real-screen-frame img {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  .screen-pin {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    background: #e0122a;
+    color: #ffffff;
+    border: 2.5px solid #ffffff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 10.5pt;
+    font-weight: 800;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+  }
+
+  .screen-pin.is-amber {
+    background: #d97706;
+  }
+
+  .pin-legend {
+    margin-top: 8px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-left: 4px solid #e0122a;
+    border-radius: 6px;
+    padding: 8px 11px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 12px;
+    font-size: 9pt;
+    line-height: 1.35;
+    color: #18181b;
+    text-align: left;
+  }
+
+  .pin-legend-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .pin-badge {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    background: #e0122a;
+    color: #ffffff;
+    font-size: 8.5pt;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 1px;
+  }
+
+  .pin-badge.is-amber {
+    background: #d97706;
+  }
 </style>
 </head>
 <body>
@@ -780,7 +906,7 @@ const html = `<!DOCTYPE html>
         <strong>Endereço:</strong> Rua Iguape, 7 — Jardim Maria Helena, Barueri/SP · CEP 06417-010<br/>
         <strong>Endereço do Sistema:</strong> https://guinacarautomotive.vercel.app<br/>
         <strong>Endereço Direto do Caixa (PDV):</strong> https://guinacarautomotive.vercel.app/pdv<br/>
-        <strong>Versão do Manual:</strong> 3.1 (Sistema Unificado: Autopeças + PDV v1.1 + Oficina &amp; Portal do Cliente)
+        <strong>Versão do Manual:</strong> 4.0 — Edição Visual Completa com Prints Reais das Telas e Passo a Passo Numerado
       </div>
     </div>
 
@@ -793,18 +919,20 @@ const html = `<!DOCTYPE html>
 
 <!-- ==================== 3. LISTA DE ILUSTRAÇÕES (ABNT) ==================== -->
 <section class="pre-page">
-  <h2 class="pre-heading">LISTA DE ILUSTRAÇÕES</h2>
+  <h2 class="pre-heading">LISTA DE ILUSTRAÇÕES (TELAS REAIS DO SISTEMA)</h2>
   <ul class="toc-list">
-    <li class="toc-item" style="font-size:10.2pt;"><span>Figura 1 — Logotipos oficiais, ícone do PDV e paleta de cores da GuinaCar</span><span class="toc-dots"></span><span class="toc-page">${PAGES.fig1}</span></li>
-    <li class="toc-item" style="font-size:10.2pt;"><span>Figura 2 — Menu lateral expansível padrão ERP com busca rápida e caminho</span><span class="toc-dots"></span><span class="toc-page">${PAGES.fig2}</span></li>
-    <li class="toc-item" style="font-size:10.2pt;"><span>Figura 3 — Linha do tempo guiada em 5 etapas do PDV de Balcão (PDV 1 e 2)</span><span class="toc-dots"></span><span class="toc-page">${PAGES.fig3}</span></li>
-    <li class="toc-item" style="font-size:10.2pt;"><span>Figura 4 — Anatomia da tela de vendas do PDV de Balcão com atalhos</span><span class="toc-dots"></span><span class="toc-page">${PAGES.fig4}</span></li>
-    <li class="toc-item" style="font-size:10.2pt;"><span>Figura 5 — Cadastro inteligente com Markup sobre Custo e conversão Caixa → UN</span><span class="toc-dots"></span><span class="toc-page">${PAGES.fig5}</span></li>
-    <li class="toc-item" style="font-size:10.2pt;"><span>Figura 6 — Painel Resumo &amp; Gestão PDV (conferência separada PDV 1 × PDV 2)</span><span class="toc-dots"></span><span class="toc-page">${PAGES.fig6}</span></li>
-    <li class="toc-item" style="font-size:10.2pt;"><span>Figura 7 — Central de Monitoramento Fiscal em Tempo Real (uso futuro SEFAZ)</span><span class="toc-dots"></span><span class="toc-page">${PAGES.fig7}</span></li>
-    <li class="toc-item" style="font-size:10.2pt;"><span>Figura 8 — Switch Autopeças ⇄ Oficina e Quadro Kanban de Boxes da Oficina</span><span class="toc-dots"></span><span class="toc-page">${PAGES.fig8}</span></li>
-    <li class="toc-item" style="font-size:10.2pt;"><span>Figura 9 — Assistente da Ordem de Serviço em 4 Passos e Inspeção Semáforo</span><span class="toc-dots"></span><span class="toc-page">${PAGES.fig9}</span></li>
-    <li class="toc-item" style="font-size:10.2pt;"><span>Figura 10 — Tela Pública do Cliente no Celular (Acompanhamento e Aprovação Online)</span><span class="toc-dots"></span><span class="toc-page">${PAGES.fig10}</span></li>
+    <li class="toc-item" style="font-size:9.8pt;"><span>Figura 1 — Logotipos oficiais, ícone do PDV e paleta de cores da GuinaCar</span><span class="toc-dots"></span><span class="toc-page">Cap. 1</span></li>
+    <li class="toc-item" style="font-size:9.8pt;"><span>Figura 2 — Tela real de Login (onde digitar e-mail, senha e clicar em Entrar)</span><span class="toc-dots"></span><span class="toc-page">Cap. 2</span></li>
+    <li class="toc-item" style="font-size:9.8pt;"><span>Figura 3 — Tela real da Central Admin: Menu Expansível, Busca e Resumo do Dia</span><span class="toc-dots"></span><span class="toc-page">Cap. 2</span></li>
+    <li class="toc-item" style="font-size:9.8pt;"><span>Figura 4 — Tela real do Caixa PDV: Escolha de Terminal (PDV 1 / PDV 2) e 5 Etapas</span><span class="toc-dots"></span><span class="toc-page">Cap. 3</span></li>
+    <li class="toc-item" style="font-size:9.8pt;"><span>Figura 5 — Mapa da Tela de Vendas do PDV de Balcão e Atalhos de Teclado</span><span class="toc-dots"></span><span class="toc-page">Cap. 3</span></li>
+    <li class="toc-item" style="font-size:9.8pt;"><span>Figura 6 — Tela real de Gestão de Produtos: Novo Produto, Importar XML e Estoque Baixo</span><span class="toc-dots"></span><span class="toc-page">Cap. 4</span></li>
+    <li class="toc-item" style="font-size:9.8pt;"><span>Figura 7 — Tela real de Gestão de Clientes: Pessoa Física (CPF) e Empresas (CNPJ)</span><span class="toc-dots"></span><span class="toc-page">Cap. 6</span></li>
+    <li class="toc-item" style="font-size:9.8pt;"><span>Figura 8 — Tela real da Oficina: Pátio de Carros em 4 Colunas e Miniaturas Coloridas</span><span class="toc-dots"></span><span class="toc-page">Cap. 8</span></li>
+    <li class="toc-item" style="font-size:9.8pt;"><span>Figura 9 — Tela real da Ordem de Serviço: Linha do Tempo de 5 Etapas e 1-Toque</span><span class="toc-dots"></span><span class="toc-page">Cap. 8</span></li>
+    <li class="toc-item" style="font-size:9.8pt;"><span>Figura 10 — Tela real de Agendamentos Online recebidos do site na Oficina</span><span class="toc-dots"></span><span class="toc-page">Cap. 8</span></li>
+    <li class="toc-item" style="font-size:9.8pt;"><span>Figura 11 — Tela real do Site do Cliente: Tabela de Serviços e Agendamento Online</span><span class="toc-dots"></span><span class="toc-page">Cap. 8</span></li>
+    <li class="toc-item" style="font-size:9.8pt;"><span>Figura 12 — Tela real "Minha Garagem &amp; Serviços": Acompanhamento ao Vivo pelo Cliente</span><span class="toc-dots"></span><span class="toc-page">Cap. 8</span></li>
   </ul>
 
   <div class="callout callout-info" style="margin-top:28px;">
@@ -1034,6 +1162,22 @@ const html = `<!DOCTYPE html>
     </p>
   </div>
 
+  ${renderRealScreen({
+    title: 'Figura 2 — Tela real de Login: onde digitar seu e-mail, sua senha e clicar para entrar',
+    img: shot01Login,
+    source: 'Fonte: Captura real da tela de login oficial GuinaCar Automotive (2026).',
+    pins: [
+      { num: '1', top: '43%', left: '37%' },
+      { num: '2', top: '53%', left: '37%' },
+      { num: '3', top: '60%', left: '59%' },
+    ],
+    legend: [
+      { num: '1', label: 'Campo E-MAIL', desc: 'Clique aqui e digite o seu e-mail cadastrado na loja.' },
+      { num: '2', label: 'Campo SENHA', desc: 'Digite a sua senha. Se quiser conferir se digitou certo, clique no ícone de olho à direita.' },
+      { num: '3', label: 'Botão ENTRAR', desc: 'Aperte o botão vermelho ENTRAR (ou a tecla Enter do teclado) para abrir o sistema.' },
+    ],
+  })}
+
   <h2>2.2 Diferença entre o acesso do Dono e o acesso do Funcionário</h2>
   <div class="table-caption">Quadro 2 — O que cada perfil pode fazer no sistema</div>
   <table class="abnt-table">
@@ -1086,64 +1230,23 @@ const html = `<!DOCTYPE html>
     <strong>Produtos</strong>), ele abre para baixo mostrando todas as opções daquele setor.
   </p>
 
-  <div class="figure-block">
-    <p class="figure-title">Figura 2 — Menu lateral expansível padrão ERP com busca rápida e caminho no topo</p>
-    <div class="ui-frame">
-      <div style="display:grid; grid-template-columns: 210px 1fr; gap:12px;">
-        <!-- Sidebar mockup -->
-        <div style="background:#141416; border:1px solid #27272a; border-radius:6px; padding:9px;">
-          <div style="margin-bottom:8px;">
-            <span class="ui-pill red">ADMIN · DONO</span>
-            <div style="font-weight:700; color:#fff; margin-top:4px; font-size:8.5pt;">Administrador GuinaCar</div>
-          </div>
-          <div style="background:#0b0b0c; border:1px solid #3f3f46; border-radius:4px; padding:5px 7px; color:#a1a1aa; font-size:7.6pt; margin-bottom:8px;">
-            <span class="callout-num">1</span> Buscar tela ou função...
-          </div>
-          <div style="font-size:6.8pt; color:#71717a; text-transform:uppercase; margin-bottom:4px;">Operação &amp; Vendas</div>
-          <div style="padding:4px 6px; color:#d4d4d8; font-size:7.8pt;">Dashboard</div>
-          <div style="padding:4px 6px; background:rgba(224,18,42,0.16); border:1px solid rgba(224,18,42,0.4); border-radius:4px; color:#fff; font-weight:700; font-size:7.8pt; margin:3px 0;">PDV de Balcão</div>
-          <div style="padding:4px 6px; background:#1f1f23; border:1px solid #e0122a; border-radius:4px; color:#fff; font-weight:700; font-size:7.8pt; display:flex; justify-content:space-between;">
-            <span><span class="callout-num">2</span> Resumo &amp; Gestão PDV</span><span>▼</span>
-          </div>
-          <div style="margin:3px 0 6px 10px; padding-left:8px; border-left:1px solid #3f3f46; font-size:7.4pt; color:#a1a1aa;">
-            <div style="padding:2px 4px; color:#fff; background:rgba(224,18,42,0.16); border-radius:3px;">• Log de Vendas &amp; Consistência</div>
-            <div style="padding:2px 4px;">• Resumo do Dia &amp; Relatórios</div>
-            <div style="padding:2px 4px;">• Relatório de Operadores</div>
-            <div style="padding:2px 4px;">• Histórico de Vendas</div>
-            <div style="padding:2px 4px;">• Sessões de Caixa</div>
-          </div>
-          <div style="padding:4px 6px; color:#d4d4d8; font-size:7.8pt; display:flex; justify-content:space-between;"><span>Produtos</span><span>▸</span></div>
-          <div style="padding:4px 6px; color:#d4d4d8; font-size:7.8pt; display:flex; justify-content:space-between;"><span>Fornecedores</span><span>▸</span></div>
-          <div style="padding:4px 6px; color:#d4d4d8; font-size:7.8pt; display:flex; justify-content:space-between;"><span>Notas Fiscais</span><span>▸</span></div>
-          <div style="padding:4px 6px; color:#d4d4d8; font-size:7.8pt; display:flex; justify-content:space-between;"><span>Relatórios</span><span>▸</span></div>
-        </div>
-        <!-- Main header mockup -->
-        <div style="display:flex; flex-direction:column; gap:8px;">
-          <div style="background:#141416; border:1px solid #27272a; border-radius:6px; padding:10px;">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <div>
-                <div style="font-size:7.4pt; color:#a1a1aa;">
-                  <span class="callout-num">3</span> Central Admin › Resumo &amp; Gestão PDV › <strong style="color:#e0122a;">Log de Vendas &amp; Consistência</strong>
-                </div>
-                <div style="font-size:12pt; font-weight:700; color:#fff; margin-top:4px;">RESUMO &amp; GESTÃO PDV</div>
-              </div>
-              <div style="background:#0b0b0c; border:1px solid #3f3f46; padding:5px 9px; border-radius:6px; font-size:7.8pt;">
-                <span class="callout-num">4</span> 17/12/2026 <strong style="color:#fff;">14:35:08</strong>
-              </div>
-            </div>
-          </div>
-          <div style="background:#141416; border:1px solid #27272a; border-radius:6px; padding:10px; font-size:8pt; color:#d4d4d8; flex:1;">
-            <strong style="color:#fff; display:block; margin-bottom:6px;">Como se guiar sem nunca se perder:</strong>
-            <div><span class="callout-num">1</span> <strong>Busca Rápida no Menu:</strong> não lembra onde fica uma opção? Digite palavras simples como <em>"xml"</em>, <em>"excel"</em>, <em>"caixa"</em> ou <em>"fornecedor"</em> e o menu abre sozinho no lugar certo!</div>
-            <div style="margin-top:5px;"><span class="callout-num">2</span> <strong>Menu Expansível:</strong> clique no título de qualquer setor para abrir as subtelas dele.</div>
-            <div style="margin-top:5px;"><span class="callout-num">3</span> <strong>Caminho no Topo:</strong> mostra sempre exatamente em qual tela você está.</div>
-            <div style="margin-top:5px;"><span class="callout-num">4</span> <strong>Relógio ao Vivo:</strong> hora oficial de Brasília contando segundo a segundo.</div>
-          </div>
-        </div>
-      </div>
-    </div>
-    <p class="source-note">Fonte: Interface oficial da Central Admin GuinaCar Automotive (2026).</p>
-  </div>
+  ${renderRealScreen({
+    title: 'Figura 3 — Tela real da Central Admin: Menu Expansível, Busca Rápida e Resumo do Dia',
+    img: shot02Dashboard,
+    source: 'Fonte: Captura real da tela inicial da Central Admin GuinaCar Automotive (2026).',
+    pins: [
+      { num: '1', top: '28%', left: '17%' },
+      { num: '2', top: '35%', left: '17%' },
+      { num: '3', top: '31%', left: '36%' },
+      { num: '4', top: '49%', left: '34%' },
+    ],
+    legend: [
+      { num: '1', label: 'Trocar Autopeças ⇄ Oficina', desc: 'Clique aqui para alternar entre a loja de peças (vermelho) e a oficina mecânica (dourado).' },
+      { num: '2', label: 'Busca Rápida no Menu', desc: 'Não lembra onde fica uma tela? Digite palavras simples como "caixa", "xml" ou "cliente" e o menu acha para você.' },
+      { num: '3', label: 'Atalhos Rápidos do Dia', desc: '4 cartões grandes no topo para ir direto ao Caixa PDV, Cadastrar Peça, Envios ou Oficina.' },
+      { num: '4', label: 'Resumo Financeiro ao Vivo', desc: 'Mostra em segundos quanto a loja vendeu no mês, hoje e quantas peças estão com estoque baixo.' },
+    ],
+  })}
 </div>
 
 <!-- ==================== SEÇÃO 3 ==================== -->
@@ -1162,34 +1265,23 @@ const html = `<!DOCTYPE html>
     exibindo uma linha do tempo no topo indicando em qual das 5 etapas do dia aquele caixa está:
   </p>
 
-  <div class="figure-block">
-    <p class="figure-title">Figura 3 — Linha do tempo guiada em 5 etapas do PDV de Balcão (PDV 1 e PDV 2)</p>
-    <div class="ui-frame">
-      <div class="timeline-grid">
-        <div class="tl-step">
-          <strong>1. Abertura do Dia</strong>
-          <span>Início da manhã: escolhe PDV 1 ou PDV 2 e abre o dia.</span>
-        </div>
-        <div class="tl-step" style="border-top-color:#60a5fa;">
-          <strong>2. Entrada Operador</strong>
-          <span>Informa o dinheiro inicial de troco na gaveta.</span>
-        </div>
-        <div class="tl-step" style="border-top-color:#4ade80;">
-          <strong>3. Vender / Turno</strong>
-          <span>Bipa peças, recebe, imprime cupom ou troca turno.</span>
-        </div>
-        <div class="tl-step" style="border-top-color:#fbbf24;">
-          <strong>4. Fechar Turno</strong>
-          <span>Conta o dinheiro da gaveta manual e encerra turno.</span>
-        </div>
-        <div class="tl-step" style="border-top-color:#a78bfa;">
-          <strong>5. Redução Z</strong>
-          <span>Fim do expediente: fecha oficialmente o dia do PDV.</span>
-        </div>
-      </div>
-    </div>
-    <p class="source-note">Fonte: Fluxo oficial do componente PdvTerminal da GuinaCar Automotive (2026).</p>
-  </div>
+  ${renderRealScreen({
+    title: 'Figura 4 — Tela real do Caixa PDV: Escolha de Terminal (PDV 1 / PDV 2) e Linha do Tempo de 5 Passos',
+    img: shot03Pdv,
+    source: 'Fonte: Captura real do Terminal PDV de Balcão GuinaCar Automotive (2026).',
+    pins: [
+      { num: '1', top: '18%', left: '48%' },
+      { num: '2', top: '52%', left: '35%' },
+      { num: '3', top: '7%', left: '11%' },
+      { num: '4', top: '7%', left: '59%', color: 'amber' },
+    ],
+    legend: [
+      { num: '1', label: 'Linha do Tempo de 5 Passos', desc: 'Sempre mostra onde você está: 1 Escolher PDV → 2 Abrir Dia → 3 Entrar no Caixa → 4 Vender → 5 Fechar Dia.' },
+      { num: '2', label: 'Escolher PDV 1 ou PDV 2', desc: 'Clique no cartão do caixa em que você vai trabalhar. O sistema já abre automaticamente o próximo passo!' },
+      { num: '3', label: 'Consultar Peça [F3]', desc: 'Cliente perguntou o preço ou se tem no estoque? Clique aqui (ou aperte F3) para ver sem lançar venda.' },
+      { num: '4', label: 'OS Oficina', color: 'amber', desc: 'Quando um carro fica pronto na oficina e vai pagar no caixa, ele aparece neste botão dourado para você receber em 1 clique!' },
+    ],
+  })}
 
   <h2>3.2 Passo 1: Abrindo o dia de vendas pela manhã</h2>
   <ol class="step-list">
@@ -1230,7 +1322,7 @@ const html = `<!DOCTYPE html>
   </p>
 
   <div class="figure-block">
-    <p class="figure-title">Figura 4 — Anatomia da tela de vendas do PDV de Balcão com atalhos principais</p>
+    <p class="figure-title">Figura 5 — Mapa da tela de vendas do PDV de Balcão com atalhos principais</p>
     <div class="ui-frame">
       <div class="ui-topbar">
         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
@@ -1418,6 +1510,24 @@ const html = `<!DOCTYPE html>
     <li><strong>Estoque Baixo (≤ 5):</strong> mostra somente as peças que estão acabando para você já fazer pedido de reposição com o fornecedor.</li>
     <li><strong>Produtos Inativos:</strong> peças que foram pausadas (não aparecem para venda, mas o histórico continua salvo).</li>
   </ul>
+
+  ${renderRealScreen({
+    title: 'Figura 6 — Tela real de Gestão de Produtos: Novo Produto, Importar XML e Alerta de Estoque Baixo',
+    img: shot04Produtos,
+    source: 'Fonte: Captura real do módulo de Gestão de Produtos GuinaCar Automotive (2026).',
+    pins: [
+      { num: '1', top: '29%', left: '77%' },
+      { num: '2', top: '29%', left: '64%' },
+      { num: '3', top: '41%', left: '43%' },
+      { num: '4', top: '94%', left: '74%', color: 'amber' },
+    ],
+    legend: [
+      { num: '1', label: 'Botão + NOVO PRODUTO', desc: 'Clique aqui para cadastrar uma peça nova manualmente (com ajuda da IA e cálculo automático de lucro).' },
+      { num: '2', label: 'Botão IMPORTAR XML NF-E', desc: 'Chegou mercadoria da distribuidora? Clique aqui para subir o XML e dar entrada em todas as peças de uma vez!' },
+      { num: '3', label: 'Barra de Busca', desc: 'Digite o nome, marca ou código de qualquer peça para encontrar na hora e clicar em "Editar".' },
+      { num: '4', label: 'Alerta Amarelo de Estoque', color: 'amber', desc: 'Quando uma peça fica com 5 unidades ou menos, o número acende em amarelo avisando para repor.' },
+    ],
+  })}
 
   <h2>4.2 Cadastrando uma peça nova com preenchimento inteligente e Markup</h2>
   <p>
@@ -1655,6 +1765,24 @@ const html = `<!DOCTYPE html>
     <li><strong>Clientes Pessoa Física (CPF) e Pessoa Jurídica (CNPJ):</strong> em <strong>Clientes</strong> você pode cadastrar tanto clientes particulares (<strong>Novo Cliente PF</strong>, com CPF e e-mail opcionais para clientes presenciais — o sistema nunca inventa e-mail ou CPF aleatório) quanto empresas e frotas (<strong>+ Cliente CNPJ</strong>, informando Nome Fantasia, Razão Social, CNPJ e Inscrição Estadual).</li>
     <li><strong>Funcionários:</strong> em <strong>Funcionários → + Novo Funcionário</strong>, crie o login individual de cada vendedor/operador informando nome, e-mail, CPF, cargo e senha. Se um funcionário sair da empresa, basta clicar no botão de <strong>Desativar</strong> — ele perde o acesso imediatamente sem apagar o histórico das vendas que realizou.</li>
   </ul>
+
+  ${renderRealScreen({
+    title: 'Figura 7 — Tela real de Gestão de Clientes: Pessoa Física (CPF) e Empresas / Frotas (CNPJ)',
+    img: shot05Clientes,
+    source: 'Fonte: Captura real do módulo de Clientes PF & PJ GuinaCar Automotive (2026).',
+    pins: [
+      { num: '1', top: '29%', left: '80%' },
+      { num: '2', top: '29%', left: '65%', color: 'amber' },
+      { num: '3', top: '75%', left: '42%', color: 'amber' },
+      { num: '4', top: '62%', left: '84%' },
+    ],
+    legend: [
+      { num: '1', label: 'Botão + NOVO CLIENTE (PF)', desc: 'Clique para cadastrar um cliente particular. Se ele não quiser informar e-mail ou CPF, pode deixar em branco!' },
+      { num: '2', label: 'Botão + CLIENTE CNPJ', color: 'amber', desc: 'Clique para cadastrar empresas, transportadoras ou frotas com CNPJ, Razão Social e Inscrição Estadual.' },
+      { num: '3', label: 'Selo Dourado CNPJ', color: 'amber', desc: 'Identifica rapidamente os clientes empresa na lista para facilitar cobranças e faturamento de frota.' },
+      { num: '4', label: 'Botão Editar', desc: 'Precisa mudar um telefone ou colocar o e-mail depois? Clique em Editar e salve em 2 segundos.' },
+    ],
+  })}
 </div>
 
 <!-- ==================== SEÇÃO 7 ==================== -->
@@ -1746,57 +1874,23 @@ const html = `<!DOCTYPE html>
     <strong>Revisões &amp; Pós-Venda</strong> e <strong>Financeiro &amp; Mecânicos</strong> (exclusiva do Dono).
   </p>
 
-  <div class="figure-block">
-    <p class="figure-title">Figura 8 — Switch Autopeças ⇄ Oficina e Quadro Kanban de Boxes da Oficina</p>
-    <div class="ui-frame">
-      <div class="ui-topbar">
-        <div style="display:flex; gap:6px; align-items:center;">
-          <span class="ui-pill" style="background:#1f1f23; border:1px solid #3f3f46; color:#a1a1aa;">Autopeças</span>
-          <span class="ui-pill" style="background:rgba(245,158,11,0.22); border:1px solid #f59e0b; color:#fef3c7;">🔧 OFICINA (ATIVO)</span>
-        </div>
-        <span class="ui-pill" style="background:#d97706; color:#fff;">+ Receber Carro / Nova OS</span>
-      </div>
-      <div style="display:grid; grid-template-columns: repeat(4, 1fr); gap:6px;">
-        <div style="background:#141416; border:1px solid #27272a; border-top:3px solid #60a5fa; border-radius:5px; padding:7px;">
-          <div style="font-size:7.2pt; font-weight:700; color:#93c5fd; margin-bottom:5px;">ORÇAMENTOS (2)</div>
-          <div style="background:#1c1c20; border:1px solid #2e2e34; border-radius:4px; padding:5px; font-size:6.8pt;">
-            <strong style="color:#fbbf24;">OS-2026-0014</strong><br/>
-            <span style="color:#fff;">VW Gol · ABC-1D23</span><br/>
-            <span style="color:#a1a1aa;">Carlos Silva</span><br/>
-            <span style="color:#4ade80; font-weight:700;">R$ 640,00</span>
-          </div>
-        </div>
-        <div style="background:#141416; border:1px solid #27272a; border-top:3px solid #f59e0b; border-radius:5px; padding:7px;">
-          <div style="font-size:7.2pt; font-weight:700; color:#fcd34d; margin-bottom:5px;">NO BOX / EXECUTANDO (3)</div>
-          <div style="background:#1c1c20; border:1px solid #2e2e34; border-radius:4px; padding:5px; font-size:6.8pt;">
-            <strong style="color:#fbbf24;">OS-2026-0012 · Box 1</strong><br/>
-            <span style="color:#fff;">GM Onix · DEF-4E56</span><br/>
-            <span style="color:#86efac;">✓ Aprovado online</span><br/>
-            <span style="color:#f87171;">🔴 2</span> <span style="color:#fbbf24;">🟡 1</span> <span style="color:#4ade80;">🟢 13</span>
-          </div>
-        </div>
-        <div style="background:#141416; border:1px solid #27272a; border-top:3px solid #22c55e; border-radius:5px; padding:7px;">
-          <div style="font-size:7.2pt; font-weight:700; color:#4ade80; margin-bottom:5px;">PRONTOS P/ ENTREGA (1)</div>
-          <div style="background:#1c1c20; border:1px solid #2e2e34; border-radius:4px; padding:5px; font-size:6.8pt;">
-            <strong style="color:#fbbf24;">OS-2026-0010</strong><br/>
-            <span style="color:#fff;">Corolla · GHI-7J89</span><br/>
-            <span style="color:#a1a1aa;">Mec.: João</span><br/>
-            <span style="color:#4ade80; font-weight:700;">R$ 1.290,00</span>
-          </div>
-        </div>
-        <div style="background:#141416; border:1px solid #27272a; border-top:3px solid #e0122a; border-radius:5px; padding:7px;">
-          <div style="font-size:7.2pt; font-weight:700; color:#fca5a5; margin-bottom:5px;">NO CAIXA PDV (1)</div>
-          <div style="background:#1c1c20; border:1px solid #2e2e34; border-radius:4px; padding:5px; font-size:6.8pt;">
-            <strong style="color:#fbbf24;">OS-2026-0009</strong><br/>
-            <span style="color:#fff;">Compass · KLM-9N01</span><br/>
-            <span style="color:#93c5fd;">Aguardando no PDV</span><br/>
-            <span style="color:#4ade80; font-weight:700;">R$ 880,00</span>
-          </div>
-        </div>
-      </div>
-    </div>
-    <p class="source-note">Fonte: Módulo Centro Automotivo GuinaCar Automotive (2026).</p>
-  </div>
+  ${renderRealScreen({
+    title: 'Figura 8 — Tela real da Oficina: Carros no Pátio em 4 Colunas com Miniaturas Coloridas',
+    img: shot06OficinaPatio,
+    source: 'Fonte: Captura real do painel Carros na Oficina GuinaCar Automotive (2026).',
+    pins: [
+      { num: '1', top: '28%', left: '17%', color: 'amber' },
+      { num: '2', top: '26%', left: '57%', color: 'amber' },
+      { num: '3', top: '38%', left: '50%' },
+      { num: '4', top: '84%', left: '52%', color: 'amber' },
+    ],
+    legend: [
+      { num: '1', label: 'Seletor OFICINA (Dourado)', color: 'amber', desc: 'Quando o botão dourado está aceso, todo o menu esquerdo mostra apenas as funções da Oficina Mecânica.' },
+      { num: '2', label: 'Botão + RECEBER CARRO', color: 'amber', desc: 'Chegou um carro novo na oficina? Aperte este botão dourado grande para cadastrar o carro e abrir a OS.' },
+      { num: '3', label: 'Aba AGENDAMENTOS ONLINE', desc: 'O quadradinho vermelho ("2 NOVO(S)") avisa na hora quando um cliente marcou horário pelo site!' },
+      { num: '4', label: '4 Colunas do Pátio', color: 'amber', desc: 'Veja em 1 segundo cada carro: 1. Orçamentos → 2. Em Serviço → 3. Prontos p/ Retirar → 4. No Caixa PDV.' },
+    ],
+  })}
 
   <p>
     Cada carro aparece com sua <strong>miniatura colorida na cor real</strong> e a <strong>placa estilo Mercosul</strong>.
@@ -1830,34 +1924,23 @@ const html = `<!DOCTYPE html>
     </li>
   </ol>
 
-  <div class="figure-block">
-    <p class="figure-title">Figura 9 — Assistente da Ordem de Serviço em 4 Passos e Inspeção Multipontos Semáforo</p>
-    <div class="ui-frame">
-      <div style="display:grid; grid-template-columns: repeat(4, 1fr); gap:6px; margin-bottom:10px;">
-        <div class="tl-step" style="border-top-color:#16a34a;"><strong>✓ 1. Cliente &amp; Carro</strong><span>Busca placa ou cadastra na hora</span></div>
-        <div class="tl-step" style="border-top-color:#f59e0b; background:rgba(245,158,11,0.14);"><strong>2. Entrada &amp; Semáforo</strong><span>Box, pertences e laudo 🟢🟡🔴</span></div>
-        <div class="tl-step"><strong>3. Peças, Combos &amp; Fotos</strong><span>Estoque loja + mão de obra</span></div>
-        <div class="tl-step"><strong>4. Entrega &amp; Pagamento</strong><span>OS A4, WhatsApp, Oficina/PDV</span></div>
-      </div>
-      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
-        <div style="background:#141416; border:1px solid rgba(239,68,68,0.55); border-radius:6px; padding:8px; font-size:7.6pt;">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <strong style="color:#fff;">Pastilhas e Discos Dianteiros</strong>
-            <span class="ui-pill red">🔴 CRÍTICO</span>
-          </div>
-          <div style="color:#fca5a5; margin-top:4px;">Obs.: Pastilha com apenas 2mm — troca recomendada imediata</div>
-        </div>
-        <div style="background:#141416; border:1px solid rgba(245,158,11,0.55); border-radius:6px; padding:8px; font-size:7.6pt;">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <strong style="color:#fff;">Fluido de Freio (DOT4)</strong>
-            <span class="ui-pill" style="background:rgba(245,158,11,0.2); border:1px solid #f59e0b; color:#fde68a;">🟡 ATENÇÃO</span>
-          </div>
-          <div style="color:#fde68a; margin-top:4px;">Obs.: Umidade acima de 3% — recomenda-se sangria</div>
-        </div>
-      </div>
-    </div>
-    <p class="source-note">Fonte: Assistente de OS e Inspeção Multipontos GuinaCar Automotive (2026).</p>
-  </div>
+  ${renderRealScreen({
+    title: 'Figura 9 — Tela real da Ordem de Serviço: Linha do Tempo de 5 Etapas e Serviços em 1 Toque',
+    img: shot07OficinaOs,
+    source: 'Fonte: Captura real da tela de Ordem de Serviço (OS) GuinaCar Automotive (2026).',
+    pins: [
+      { num: '1', top: '22%', left: '22%' },
+      { num: '2', top: '28%', left: '49%', color: 'amber' },
+      { num: '3', top: '44%', left: '58%', color: 'amber' },
+      { num: '4', top: '60%', left: '32%', color: 'amber' },
+    ],
+    legend: [
+      { num: '1', label: 'Botão Verde de Próximo Passo', desc: 'Terminou o serviço no carro? Clique neste botão verde para mudar para "Pronto p/ Retirar" e liberar o pagamento.' },
+      { num: '2', label: 'Linha do Tempo de 5 Etapas', color: 'amber', desc: 'Mostra exatamente onde o carro está. O passo 5 (Pago & Entregue) fica com cadeado até o carro ficar pronto!' },
+      { num: '3', label: '4 Abas da Ordem de Serviço', color: 'amber', desc: '1. Cliente e Carro · 2. Entrada do Carro · 3. Peças e Serviços · 4. Pagamento e Entrega.' },
+      { num: '4', label: 'Serviços Prontos (1 Toque)', color: 'amber', desc: 'Clique em "+ Troca de Óleo", "+ Revisão de Freios" ou "+ Alinhamento" para lançar sem precisar digitar nada!' },
+    ],
+  })}
 
   <p>
     Cada Ordem de Serviço conta com uma <strong>Linha do Tempo Unificada de 5 Etapas</strong>
@@ -1875,34 +1958,23 @@ const html = `<!DOCTYPE html>
     com esse link direto para o celular do cliente — <strong>sem que ele precise baixar aplicativo nem criar senha</strong>!
   </p>
 
-  <div class="figure-block">
-    <p class="figure-title">Figura 10 — Tela Pública do Cliente no Celular (Acompanhamento ao Vivo e Aprovação em 1 Clique)</p>
-    <div class="ui-frame">
-      <div class="ui-topbar">
-        <strong style="color:#fbbf24;">GUINACAR CENTRO AUTOMOTIVO · OS-2026-0012</strong>
-        <span class="ui-pill green">● APROVAÇÃO DIGITAL</span>
-      </div>
-      <div style="display:grid; grid-template-columns: 1.3fr 1fr; gap:10px; font-size:7.6pt; color:#d4d4d8;">
-        <div style="background:#141416; border:1px solid #27272a; border-radius:6px; padding:8px;">
-          <strong style="color:#fff;">O que o cliente vê no celular:</strong><br/>
-          • Miniatura do carro, placa, KM e linha do tempo ao vivo;<br/>
-          • Laudo colorido do Semáforo (🔴 Crítico · 🟡 Atenção · 🟢 OK);<br/>
-          • Fotos reais das peças gastas e do serviço executado;<br/>
-          • Valores transparentes de Peças, Mão de Obra e Garantia.
-        </div>
-        <div style="background:rgba(34,197,94,0.12); border:1px solid rgba(34,197,94,0.5); border-radius:6px; padding:8px; display:flex; flex-direction:column; justify-content:space-between;">
-          <div>
-            <strong style="color:#4ade80;">Aprovação em 1 Toque:</strong><br/>
-            <span>O cliente clica em <strong>APROVAR ORÇAMENTO AGORA</strong>.</span>
-          </div>
-          <div style="margin-top:6px; background:#16a34a; color:#fff; text-align:center; padding:5px; border-radius:4px; font-weight:700;">
-            ✓ APROVAR ORÇAMENTO (R$ 640,00)
-          </div>
-        </div>
-      </div>
-    </div>
-    <p class="source-note">Fonte: Página Pública de Transparência Digital GuinaCar Automotive (2026).</p>
-  </div>
+  ${renderRealScreen({
+    title: 'Figura 12 — Tela real do Cliente ("Minha Garagem & Serviços"): Acompanhamento ao Vivo',
+    img: shot10MinhaOficina,
+    source: 'Fonte: Captura real da área do cliente Minha Garagem & Oficina GuinaCar Automotive (2026).',
+    pins: [
+      { num: '1', top: '38%', left: '38%', color: 'amber' },
+      { num: '2', top: '50%', left: '82%' },
+      { num: '3', top: '74%', left: '61%', color: 'amber' },
+      { num: '4', top: '91%', left: '52%' },
+    ],
+    legend: [
+      { num: '1', label: '3 Abas do Cliente', color: 'amber', desc: 'O cliente alterna entre Serviços ao Vivo, seus Agendamentos e o Histórico completo dos carros dele.' },
+      { num: '2', label: 'Imprimir / Salvar PDF', desc: 'Em 1 clique o cliente baixa ou imprime o relatório completo da OS com todas as peças e garantia.' },
+      { num: '3', label: 'Linha do Tempo ao Vivo', color: 'amber', desc: 'Exatamente a mesma régua de 5 etapas que o mecânico atualiza na oficina — sem precisar ficar ligando!' },
+      { num: '4', label: 'Trava de Pagamento Seguro', desc: 'Avisa com clareza que o cliente só paga depois que o serviço for terminado e revisado no box.' },
+    ],
+  })}
 
   <p>
     Assim que o cliente aprova pelo celular, o sistema <strong>muda o status da OS automaticamente para Aprovada</strong>,
@@ -1932,6 +2004,42 @@ const html = `<!DOCTYPE html>
     <li><strong>Aba "Agendamentos Online" na Oficina:</strong> todo agendamento feito no site aparece automaticamente na aba <strong>Agendamentos Online</strong> do painel da Oficina e no sino de notificações. O Dono pode confirmar com recado personalizado, falar no WhatsApp ou clicar em <strong>Carro Chegou · Abrir OS</strong> para gerar a OS já preenchida em 1 clique!</li>
     <li><strong>Minha Garagem &amp; Serviços (<code>/minha-oficina</code>):</strong> área exclusiva do cliente logado para acompanhar a linha do tempo de 5 etapas, aprovar orçamentos, ver o histórico de manutenções, filtrar peças compatíveis com o carro no catálogo em 1 clique e pagar a OS online por PIX ou Cartão somente após ficar <strong>Pronto p/ Retirar</strong>.</li>
   </ul>
+
+  ${renderRealScreen({
+    title: 'Figura 10 — Tela real de Agendamentos Online recebidos na Oficina (para o Dono confirmar)',
+    img: shot08OficinaAgenda,
+    source: 'Fonte: Captura real da aba Agendamentos Online da Oficina GuinaCar Automotive (2026).',
+    pins: [
+      { num: '1', top: '38%', left: '50%', color: 'amber' },
+      { num: '2', top: '56%', left: '49%', color: 'amber' },
+      { num: '3', top: '69%', left: '53%', color: 'amber' },
+      { num: '4', top: '69%', left: '92%' },
+    ],
+    legend: [
+      { num: '1', label: 'Aba AGENDAMENTOS ONLINE', color: 'amber', desc: 'Clique aqui todos os dias de manhã para ver os novos horários marcados pelos clientes no site.' },
+      { num: '2', label: 'Filtros Rápidos', color: 'amber', desc: 'Separe rapidamente os agendamentos que ainda precisam do seu "OK" dos que já estão confirmados.' },
+      { num: '3', label: 'Aguardando Confirmação', color: 'amber', desc: 'Cartão amarelo indica cliente novo esperando você confirmar o horário (com recado opcional).' },
+      { num: '4', label: 'Confirmado → Abrir OS', desc: 'Quando o carro chegar na oficina, basta clicar em "Carro Chegou · Abrir OS" para gerar a OS pronta!' },
+    ],
+  })}
+
+  ${renderRealScreen({
+    title: 'Figura 11 — Tela real do Site do Cliente: Tabela de Serviços e Botão de Agendamento Online',
+    img: shot09PortalCliente,
+    source: 'Fonte: Captura real do Portal Centro Automotivo (/centro-automotivo) GuinaCar Automotive (2026).',
+    pins: [
+      { num: '1', top: '43%', left: '17%', color: 'amber' },
+      { num: '2', top: '43%', left: '36%' },
+      { num: '3', top: '55%', left: '20%', color: 'amber' },
+      { num: '4', top: '84%', left: '49%', color: 'amber' },
+    ],
+    legend: [
+      { num: '1', label: 'Botão AGENDAR SERVIÇO ONLINE', color: 'amber', desc: 'O cliente clica aqui, escolhe o dia, o horário livre e o serviço que deseja fazer.' },
+      { num: '2', label: 'Botão MINHA GARAGEM', desc: 'Leva o cliente direto para ver os carros dele, o histórico de revisões e o serviço ao vivo.' },
+      { num: '3', label: 'Tabela de Preços Transparente', color: 'amber', desc: 'Mostra os serviços da oficina com valor de referência, tempo estimado e dias de garantia.' },
+      { num: '4', label: 'Botão + AGENDAR em cada serviço', color: 'amber', desc: 'Em 1 clique o serviço já vai pré-selecionado para a agenda do cliente.' },
+    ],
+  })}
 </div>
 
 <!-- ==================== APÊNDICE A (CARTÃO PARA IMPRIMIR) ==================== -->

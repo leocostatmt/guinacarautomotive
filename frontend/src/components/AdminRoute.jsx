@@ -5,11 +5,7 @@ export default function AdminRoute({ children, allowedRoles = ['ADMIN', 'FUNCION
   const { isLoggedIn, user, loadingUser } = useAuth()
   const location = useLocation()
 
-  if (!isLoggedIn) {
-    return <Navigate to="/login" state={{ from: location.pathname }} replace />
-  }
-
-  if (loadingUser || !user) {
+  if (loadingUser) {
     return (
       <div className="page">
         <div className="container page-section">
@@ -17,6 +13,10 @@ export default function AdminRoute({ children, allowedRoles = ['ADMIN', 'FUNCION
         </div>
       </div>
     )
+  }
+
+  if (!isLoggedIn || !user) {
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />
   }
 
   if (!allowedRoles.includes(user.role)) {

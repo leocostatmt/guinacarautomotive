@@ -36,6 +36,9 @@ public interface OrdemServicoRepository extends JpaRepository<OrdemServico, Long
     @EntityGraph(attributePaths = {"veiculo", "cliente", "mecanico"})
     List<OrdemServico> findByVeiculoIdOrderByCriadoEmDesc(Long veiculoId);
 
+    @EntityGraph(attributePaths = {"veiculo", "cliente", "mecanico"})
+    List<OrdemServico> findByClienteIdOrderByCriadoEmDesc(Long clienteId);
+
     long countByVeiculoId(Long veiculoId);
 
     @Query("SELECT COALESCE(MAX(o.id), 0) FROM OrdemServico o")

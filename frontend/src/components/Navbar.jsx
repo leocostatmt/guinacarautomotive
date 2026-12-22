@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { NavLink, Link, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { FaShoppingCart, FaBars, FaTimes, FaUser, FaUserPlus, FaSignOutAlt, FaRegUserCircle, FaBoxOpen, FaHeart, FaShieldAlt, FaBell, FaHistory } from 'react-icons/fa'
+import { FaShoppingCart, FaBars, FaTimes, FaUser, FaUserPlus, FaSignOutAlt, FaRegUserCircle, FaBoxOpen, FaHeart, FaShieldAlt, FaBell, FaHistory, FaWrench } from 'react-icons/fa'
 import Logo from './Logo'
 import SearchBar from './SearchBar'
 import NotificationBell from './NotificationBell'
@@ -12,7 +12,8 @@ import './Navbar.css'
 
 const links = [
   { to: '/', label: 'Página Inicial' },
-  { to: '/catalogo', label: 'Catálogo' },
+  { to: '/catalogo', label: 'Catálogo de Peças' },
+  { to: '/centro-automotivo', label: 'Oficina & Agendamento' },
   { to: '/categorias', label: 'Categorias' },
   { to: '/marcas', label: 'Marcas' },
   { to: '/contato', label: 'Contato' },
@@ -66,6 +67,13 @@ export default function Navbar() {
           <Logo />
 
           <div className="navbar-actions">
+            <NavLink
+              to="/centro-automotivo"
+              className="btn btn-outline btn-sm"
+              style={{ borderColor: 'rgba(245, 158, 11, 0.45)', color: '#fde68a', fontSize: '0.78rem', padding: '7px 12px' }}
+            >
+              <FaWrench /> Oficina &amp; Agendar
+            </NavLink>
 
             {/* DROPDOWN MINHA CONTA (Visível apenas quando autenticado com perfil validado) */}
             {showUserMenu && (
@@ -92,6 +100,9 @@ export default function Navbar() {
                     </Link>
                   )}
                   <Link to="/minha-conta">Minha Conta</Link>
+                  <Link to="/minha-oficina" style={{ color: '#fbbf24', fontWeight: 600 }}>
+                    Minha Garagem &amp; Oficina
+                  </Link>
                   <Link to="/meus-pedidos">Meus Pedidos</Link>
                   <Link to="/notificacoes">
                     Notificações{unreadCount > 0 ? ` (${unreadCount})` : ''}
@@ -171,6 +182,10 @@ export default function Navbar() {
                 <NavLink to="/minha-conta" onClick={close} className="sidebar-auth-link">
                   <FaUser />
                   <span>Minha Conta</span>
+                </NavLink>
+                <NavLink to="/minha-oficina" onClick={close} className="sidebar-auth-link" style={{ color: '#fbbf24' }}>
+                  <FaWrench />
+                  <span>Minha Garagem &amp; Oficina</span>
                 </NavLink>
                 <NavLink to="/meus-pedidos" onClick={close} className="sidebar-auth-link">
                   <FaBoxOpen />

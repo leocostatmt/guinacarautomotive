@@ -571,7 +571,13 @@ export default function MyOrders() {
                             <span className="order-timeline-dot">
                               {isDone ? <FaCheck size={9} /> : idx + 1}
                             </span>
-                            <span className="order-timeline-label">{st.label}</span>
+                            <span className="order-timeline-label">
+                              {order.tipoEntrega === 'RETIRADA' && st.key === 'ENVIADO'
+                                ? 'Pronto p/ retirar'
+                                : order.tipoEntrega === 'RETIRADA' && st.key === 'ENTREGUE'
+                                  ? 'Retirado na loja'
+                                  : st.label}
+                            </span>
                             {stepTime && (
                               <span className="order-timeline-time mono">
                                 {formatShortDate(stepTime)}

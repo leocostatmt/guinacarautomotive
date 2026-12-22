@@ -1282,3 +1282,345 @@
 .ofc-s4-pay .ofc-choice-box { padding: 18px; }
 .ofc-s4-pay .btn-primary, .ofc-s4-pay .btn-outline { min-height: 50px; font-size: 1rem; }
 .ofc-step4 > .ofc-s4-head { order: 0; }
+
+/* ==================== LINHA DO TEMPO UNIFICADA DAS 5 ETAPAS DO SERVIÇO ==================== */
+
+.ofc-stage-panel {
+  border: 1px solid rgba(245, 158, 11, 0.34);
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.08), rgba(20, 20, 24, 0.92));
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ofc-stage-panel.is-ready {
+  border-color: rgba(34, 197, 94, 0.48);
+  background: linear-gradient(180deg, rgba(34, 197, 94, 0.1), rgba(20, 20, 24, 0.94));
+}
+
+.ofc-stage-panel.is-canceled {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.08);
+  color: #fca5a5;
+}
+
+.ofc-stage-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.ofc-stage-eyebrow {
+  display: block;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  color: #fbbf24;
+  margin-bottom: 3px;
+}
+
+.ofc-stage-panel.is-ready .ofc-stage-eyebrow {
+  color: #4ade80;
+}
+
+.ofc-stage-current-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 12px;
+}
+
+.ofc-stage-current-line strong {
+  color: #fff;
+  font-size: 0.95rem;
+}
+
+.ofc-stage-hint-text {
+  font-size: 0.82rem;
+  color: var(--gray);
+}
+
+.ofc-stage-quick-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ofc-btn-stage-next {
+  background: #d97706 !important;
+  border-color: #f59e0b !important;
+  color: #fff !important;
+  font-weight: 700;
+  padding: 9px 16px;
+}
+
+.ofc-btn-stage-ready {
+  background: #16a34a !important;
+  border-color: #22c55e !important;
+  color: #fff !important;
+  font-weight: 700;
+  padding: 9px 16px;
+}
+
+.ofc-stage-track-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ofc-stage-node {
+  position: relative;
+  text-align: left;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(15, 15, 18, 0.85);
+  color: var(--gray);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: transform 0.18s ease, border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ofc-stage-node:not(:disabled):hover {
+  transform: translateY(-2px);
+  border-color: rgba(245, 158, 11, 0.65);
+  color: #fff;
+}
+
+.ofc-stage-node:disabled,
+.ofc-stage-node.is-readonly {
+  cursor: default;
+}
+
+.ofc-stage-node.is-done {
+  border-color: rgba(34, 197, 94, 0.48);
+  background: rgba(34, 197, 94, 0.1);
+  color: #dcfce7;
+}
+
+.ofc-stage-node.is-current {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.18);
+  color: #fff;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.35), 0 8px 18px rgba(0, 0, 0, 0.35);
+}
+
+.ofc-stage-panel.is-ready .ofc-stage-node.is-current,
+.ofc-stage-client-wrap .ofc-stage-node.is-current:nth-child(4) {
+  border-color: #22c55e;
+  background: rgba(34, 197, 94, 0.18);
+  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.38);
+}
+
+.ofc-stage-node.is-paused {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.16);
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.35);
+}
+
+.ofc-stage-node.is-locked-pay {
+  border-style: dashed;
+}
+
+.ofc-stage-node-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.ofc-stage-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.08);
+  color: #d4d4d8;
+  flex-shrink: 0;
+}
+
+.ofc-stage-node.is-done .ofc-stage-dot {
+  background: #16a34a;
+  color: #fff;
+}
+
+.ofc-stage-node.is-current .ofc-stage-dot {
+  background: #f59e0b;
+  color: #111;
+}
+
+.ofc-stage-panel.is-ready .ofc-stage-node.is-current .ofc-stage-dot {
+  background: #22c55e;
+  color: #052e16;
+}
+
+.ofc-stage-node.is-paused .ofc-stage-dot {
+  background: #ef4444;
+  color: #fff;
+}
+
+.ofc-stage-title {
+  font-size: 0.83rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.ofc-stage-sub {
+  font-size: 0.71rem;
+  color: rgba(228, 228, 231, 0.7);
+  line-height: 1.25;
+}
+
+.ofc-stage-subbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+
+.ofc-stage-subbar .is-sub-active {
+  border-color: rgba(245, 158, 11, 0.6);
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.ofc-stage-subbar .is-sub-paused {
+  border-color: rgba(34, 197, 94, 0.55);
+  color: #86efac;
+  background: rgba(34, 197, 94, 0.12);
+}
+
+/* ---- Modo Cliente (/os/:token) ---- */
+.ofc-stage-client-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.ofc-stage-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  background: rgba(245, 158, 11, 0.1);
+}
+
+.ofc-stage-banner.is-ready {
+  border-color: rgba(34, 197, 94, 0.55);
+  background: rgba(34, 197, 94, 0.12);
+}
+
+.ofc-stage-banner.is-paused,
+.ofc-stage-banner.is-canceled {
+  border-color: rgba(239, 68, 68, 0.5);
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.ofc-stage-banner-icon {
+  font-size: 1.25rem;
+  color: #fbbf24;
+  margin-top: 2px;
+}
+
+.ofc-stage-banner.is-ready .ofc-stage-banner-icon {
+  color: #4ade80;
+}
+
+.ofc-stage-banner.is-paused .ofc-stage-banner-icon {
+  color: #f87171;
+}
+
+.ofc-stage-banner strong {
+  display: block;
+  color: #fff;
+  font-size: 0.95rem;
+  margin-bottom: 2px;
+}
+
+.ofc-stage-banner p {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #e4e4e7;
+  line-height: 1.45;
+}
+
+/* ---- Modo Compacto (Cartões do Pátio, Kanban e Tabela de OS) ---- */
+.ofc-stage-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ofc-stage-compact-bars {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  max-width: 150px;
+}
+
+.ofc-stage-compact-seg {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.ofc-stage-compact-seg.is-done {
+  background: #22c55e;
+}
+
+.ofc-stage-compact-seg.is-current {
+  background: #f59e0b;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.55);
+}
+
+.ofc-stage-compact-seg.is-paused {
+  background: #ef4444;
+}
+
+.ofc-stage-compact-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #f4f4f5;
+}
+
+.ofc-stage-compact.is-canceled .ofc-stage-compact-label {
+  color: #f87171;
+}
+
+/* ---- Cartão de Bloqueio de Pagamento até Serviço Terminar ---- */
+.ofc-pay-locked-card {
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.11), rgba(20, 20, 24, 0.94));
+  border-radius: 12px;
+  padding: 20px 22px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+@media (max-width: 900px) {
+  .ofc-stage-track-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .ofc-stage-track-grid {
+    grid-template-columns: 1fr;
+  }
+}

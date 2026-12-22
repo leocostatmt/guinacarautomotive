@@ -258,7 +258,18 @@ class OficinaServiceTest {
         });
         when(osRepository.save(any(OrdemServico.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        // 1. Envia ao PDV
+        // 0. Enquanto ainda estiver EM_EXECUCAO (serviço não terminado), bloqueia pagamento na oficina e envio ao PDV
+        assertThrows(RegraNegocioException.class, () -> oficinaService.enviarParaPdv(3L, 1L),
+                "Não deve enviar ao PDV enquanto o serviço não estiver PRONTO_RETIRADA");
+        assertThrows(RegraNegocioException.class,
+                () -> oficinaService.finalizarEReceberNaOs(3L, new ReceberOsRequest("PIX", 1, null, null, null), 1L),
+                "Não deve permitir pagamento antes de o serviço estar PRONTO_RETIRADA");
+
+        // Mecânico finaliza o serviço e marca como Pronto para Retirada
+        oficinaService.alterarStatus(3L, new AlterarStatusOsRequest("PRONTO_RETIRADA", "Serviço concluído e testado"), 1L);
+        assertEquals(StatusOrdemServico.PRONTO_RETIRADA, os.getStatus());
+
+        // 1. Envia ao PDV (agora liberado!)
         OrdemServicoDetalheDTO enviada = oficinaService.enviarParaPdv(3L, 1L);
         assertEquals("ENVIADO_PDV", enviada.statusPagamento());
         assertEquals("PRONTO_RETIRADA", enviada.status());
@@ -537,5 +548,54 @@ class OficinaServiceTest {
         assertEquals(1, aposRemover.fotos().size());
         assertEquals(2, aposRemover.itens().size());
         assertEquals(new BigDecimal("255.00"), aposRemover.total());
+    }
+
+    @Test
+    @DisplayName("Regra de Pagamento: bloqueia pagamento em Orçamento, Aprovada, Em Execução e Aguardando Peça; libera somente em Pronto p/ Retirada")
+    void deveBloquearPagamentoAntesDeProntoParaRetirada() {
+        OrdemServico os = new OrdemServico();
+        os.setId(70L);
+        os.setNumeroOs("OS-2026-0070");
+        os.setVeiculo(veiculo);
+        os.setCliente(cliente);
+        os.setMecanico(mecanico);
+        os.setTotal(new BigDecimal("320.00"));
+
+        OrdemServicoItem serv = new OrdemServicoItem();
+        serv.setTipo(TipoItemOrdemServico.SERVICO);
+        serv.setDescricao("Alinhamento + Balanceamento");
+        serv.setQuantidade(BigDecimal.ONE);
+        serv.setValorUnitario(new BigDecimal("320.00"));
+        serv.setValorTotal(new BigDecimal("320.00"));
+        os.adicionarItem(serv);
+
+        when(osRepository.findDetailedById(70L)).thenReturn(Optional.of(os));
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(operador));
+        when(osRepository.save(any(OrdemServico.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        for (StatusOrdemServico etapaNaoFinalizada : List.of(
+                StatusOrdemServico.ORCAMENTO,
+                StatusOrdemServico.AGUARDANDO_APROVACAO,
+                StatusOrdemServico.APROVADA,
+                StatusOrdemServico.EM_EXECUCAO,
+                StatusOrdemServico.AGUARDANDO_PECA
+        )) {
+            os.setStatus(etapaNaoFinalizada);
+            assertThrows(RegraNegocioException.class,
+                    () -> oficinaService.finalizarEReceberNaOs(70L, new ReceberOsRequest("PIX", 1, null, null, null), 1L));
+            assertThrows(RegraNegocioException.class,
+                    () -> oficinaService.enviarParaPdv(70L, 1L));
+        }
+
+        // Também impede pular direto para CONCLUIDA sem pagar
+        os.setStatus(StatusOrdemServico.PRONTO_RETIRADA);
+        assertThrows(RegraNegocioException.class,
+                () -> oficinaService.alterarStatus(70L, new AlterarStatusOsRequest("CONCLUIDA", null), 1L));
+
+        // Em PRONTO_RETIRADA, pagamento na oficina funciona e conclui a OS
+        OrdemServicoDetalheDTO concluida = oficinaService.finalizarEReceberNaOs(
+                70L, new ReceberOsRequest("CARTAO_DEBITO", 1, null, null, null), 1L);
+        assertEquals("CONCLUIDA", concluida.status());
+        assertEquals("PAGO", concluida.statusPagamento());
     }
 }

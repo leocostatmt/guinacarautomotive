@@ -1,6 +1,6 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { FaUser, FaBoxOpen, FaHeart, FaSignOutAlt, FaBell, FaHistory } from 'react-icons/fa'
+import { FaUser, FaBoxOpen, FaHeart, FaSignOutAlt, FaBell, FaHistory, FaWrench } from 'react-icons/fa'
 import Breadcrumb from './Breadcrumb'
 import { useAuth } from '../context/AuthContext'
 import { useFavorites } from '../context/FavoritesContext'
@@ -56,6 +56,14 @@ export default function AccountLayout({ eyebrow, title, subtitle, breadcrumbLabe
               >
                 <FaUser />
                 <span>Minha Conta</span>
+              </NavLink>
+
+              <NavLink
+                to="/minha-oficina"
+                className={({ isActive }) => `account-nav-link ${isActive ? 'is-active' : ''}`}
+              >
+                <FaWrench />
+                <span>Minha Garagem &amp; Oficina</span>
               </NavLink>
 
               <NavLink

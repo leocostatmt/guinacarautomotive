@@ -8,6 +8,7 @@ import guinacar.guinacarautomotive.repository.*;
 import guinacar.guinacarautomotive.util.SpreadsheetExporter;
 import guinacar.guinacarautomotive.util.SpreadsheetExporter.Cell;
 import guinacar.guinacarautomotive.util.SpreadsheetExporter.SheetData;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +40,12 @@ public class OficinaService {
     private final PasswordEncoder passwordEncoder;
     private final CpfValidator cpfValidator;
     private final CnpjValidator cnpjValidator;
+
+    @Autowired(required = false)
+    private NotificacaoService notificacaoService;
+
+    @Autowired(required = false)
+    private OficinaAgendamentoRepository agendamentoRepository;
 
     public OficinaService(
             OficinaVeiculoRepository veiculoRepository,
@@ -642,6 +649,10 @@ public class OficinaService {
         if (os.getStatusPagamento() == StatusPagamentoOs.PAGO && novoStatus != StatusOrdemServico.CANCELADA) {
             throw new RegraNegocioException("Esta OS já foi paga e concluída.");
         }
+        if (novoStatus == StatusOrdemServico.CONCLUIDA && os.getStatusPagamento() != StatusPagamentoOs.PAGO) {
+            throw new RegraNegocioException(
+                    "Para concluir e entregar o veículo, marque primeiro como 'Pronto p/ Retirada' e registre o pagamento.");
+        }
 
         Usuario operador = operadorId != null ? usuarioRepository.findById(operadorId).orElse(null) : null;
         String autorNome = operador != null ? operador.getNome() : "Equipe Oficina";
@@ -654,7 +665,10 @@ public class OficinaService {
         }
 
         os.setStatus(novoStatus);
-        if (novoStatus == StatusOrdemServico.CANCELADA && os.getStatusPagamento() == StatusPagamentoOs.ENVIADO_PDV) {
+        if (novoStatus != StatusOrdemServico.PRONTO_RETIRADA
+                && novoStatus != StatusOrdemServico.CONCLUIDA
+                && os.getStatusPagamento() == StatusPagamentoOs.ENVIADO_PDV) {
+            // Se o carro voltou para o box/orçamento antes de pagar, retira da fila do caixa PDV até ficar pronto novamente
             os.setStatusPagamento(StatusPagamentoOs.PENDENTE);
         }
         aplicarTimestampsStatus(os, novoStatus, req.observacao());
@@ -671,7 +685,9 @@ public class OficinaService {
                 "Status: " + statusAnterior.name() + " → " + novoStatus.name() + notaEstoque + obs,
                 autorNome);
 
-        return toDetalheDto(osRepository.save(os));
+        OrdemServico salva = osRepository.save(os);
+        dispararNotificacaoStatusOsCliente(salva);
+        return toDetalheDto(salva);
     }
 
     @Transactional
@@ -771,6 +787,10 @@ public class OficinaService {
         if (os.getStatusPagamento() == StatusPagamentoOs.PAGO) {
             throw new RegraNegocioException("Esta Ordem de Serviço já foi paga.");
         }
+        if (os.getStatus() != StatusOrdemServico.PRONTO_RETIRADA) {
+            throw new RegraNegocioException(
+                    "O pagamento só pode ser realizado após o serviço ser terminado e o veículo estar marcado como 'Pronto p/ Retirada'.");
+        }
         if (os.getItens().isEmpty() && os.getTotal().compareTo(BigDecimal.ZERO) <= 0) {
             throw new RegraNegocioException("Adicione ao menos uma peça ou serviço antes de finalizar a OS.");
         }
@@ -803,7 +823,10 @@ public class OficinaService {
                 "OS concluída e recebida na Oficina · " + fmtBrl(os.getTotal()) + " (" + os.getDetalhesPagamento() + ")",
                 autorNome);
 
-        return toDetalheDto(osRepository.save(os));
+        OrdemServico salva = osRepository.save(os);
+        marcarAgendamentoConcluidoSeHouver(salva);
+        dispararNotificacaoStatusOsCliente(salva);
+        return toDetalheDto(salva);
     }
 
     @Transactional
@@ -816,6 +839,10 @@ public class OficinaService {
         }
         if (os.getStatusPagamento() == StatusPagamentoOs.PAGO) {
             throw new RegraNegocioException("Esta Ordem de Serviço já foi paga.");
+        }
+        if (os.getStatus() != StatusOrdemServico.PRONTO_RETIRADA) {
+            throw new RegraNegocioException(
+                    "Finalize o serviço e marque o veículo como 'Pronto p/ Retirada' antes de enviar a OS para pagamento no Caixa PDV.");
         }
         if (os.getItens().isEmpty() && os.getTotal().compareTo(BigDecimal.ZERO) <= 0) {
             throw new RegraNegocioException("Adicione ao menos uma peça ou serviço antes de enviar ao PDV.");
@@ -846,7 +873,7 @@ public class OficinaService {
     public List<OrdemServicoResumoDTO> listarPendentesPdv() {
         return osRepository.findByStatusPagamentoOrderByAtualizadoEmDesc(StatusPagamentoOs.ENVIADO_PDV)
                 .stream()
-                .filter(o -> o.getStatus() != StatusOrdemServico.CANCELADA)
+                .filter(o -> o.getStatus() == StatusOrdemServico.PRONTO_RETIRADA)
                 .map(this::toResumoDto)
                 .toList();
     }
@@ -865,6 +892,10 @@ public class OficinaService {
         }
         if (os.getStatusPagamento() == StatusPagamentoOs.PAGO) {
             throw new RegraNegocioException("Esta Ordem de Serviço já foi paga.");
+        }
+        if (os.getStatus() != StatusOrdemServico.PRONTO_RETIRADA) {
+            throw new RegraNegocioException(
+                    "Esta Ordem de Serviço ainda não está marcada como 'Pronto p/ Retirada' na oficina.");
         }
 
         Usuario operador = usuarioRepository.findById(operadorId)
@@ -970,7 +1001,10 @@ public class OficinaService {
                         + fmtBrl(total) + " (" + formaStr + ")",
                 operador.getNome());
 
-        return toDetalheDto(osRepository.save(os));
+        OrdemServico salva = osRepository.save(os);
+        marcarAgendamentoConcluidoSeHouver(salva);
+        dispararNotificacaoStatusOsCliente(salva);
+        return toDetalheDto(salva);
     }
 
     // ==================== PÁGINA PÚBLICA DO CLIENTE (LINK & APROVAÇÃO ONLINE) ====================
@@ -1782,6 +1816,72 @@ public class OficinaService {
             } catch (IllegalArgumentException ignored) {}
         }
         return inferirCarroceriaPorModelo(modelo);
+    }
+
+    public VeiculoDTO converterVeiculoDto(OficinaVeiculo v) {
+        return toVeiculoDto(v);
+    }
+
+    public OrdemServicoDetalheDTO obterDetalheLeituraSegura(OrdemServico o) {
+        return toDetalheDto(o);
+    }
+
+    private void marcarAgendamentoConcluidoSeHouver(OrdemServico os) {
+        if (agendamentoRepository == null || os == null || os.getId() == null || os.getCliente() == null) return;
+        try {
+            agendamentoRepository.findByClienteIdOrderByDataAgendadaDescCriadoEmDesc(os.getCliente().getId())
+                    .stream()
+                    .filter(a -> os.getId().equals(a.getOrdemServicoId()) && a.getStatus() != StatusAgendamentoOficina.CONCLUIDO)
+                    .forEach(a -> {
+                        a.setStatus(StatusAgendamentoOficina.CONCLUIDO);
+                        agendamentoRepository.save(a);
+                    });
+        } catch (Exception ignored) {}
+    }
+
+    private void dispararNotificacaoStatusOsCliente(OrdemServico os) {
+        if (notificacaoService == null || os == null || os.getCliente() == null) return;
+        String carro = os.getVeiculo() != null
+                ? (os.getVeiculo().getMontadora() + " " + os.getVeiculo().getModelo())
+                : "seu veículo";
+        switch (os.getStatus()) {
+            case AGUARDANDO_APROVACAO -> notificacaoService.notificarClienteOficina(
+                    os.getCliente(),
+                    "📋 Orçamento Pronto p/ Aprovação (" + os.getNumeroOs() + ")",
+                    "O orçamento e diagnóstico de " + carro + " já estão disponíveis para você aprovar online.",
+                    "/minha-oficina?tab=SERVICOS",
+                    os.getNumeroOs()
+            );
+            case EM_EXECUCAO -> notificacaoService.notificarClienteOficina(
+                    os.getCliente(),
+                    "🔧 Serviço Iniciado no Box (" + os.getNumeroOs() + ")",
+                    "Nosso mecânico já está realizando o serviço em " + carro + ".",
+                    "/minha-oficina?tab=SERVICOS",
+                    os.getNumeroOs()
+            );
+            case AGUARDANDO_PECA -> notificacaoService.notificarClienteOficina(
+                    os.getCliente(),
+                    "⏳ Aguardando Chegada de Peça (" + os.getNumeroOs() + ")",
+                    "O atendimento de " + carro + " aguarda a chegada de componente específico para finalizar a montagem.",
+                    "/minha-oficina?tab=SERVICOS",
+                    os.getNumeroOs()
+            );
+            case PRONTO_RETIRADA -> notificacaoService.notificarClienteOficina(
+                    os.getCliente(),
+                    "✅ Veículo Pronto para Retirada! (" + os.getNumeroOs() + ")",
+                    "O serviço de " + carro + " foi concluído e revisado! Você já pode pagar online ou retirar na loja.",
+                    "/minha-oficina?tab=SERVICOS",
+                    os.getNumeroOs()
+            );
+            case CONCLUIDA -> notificacaoService.notificarClienteOficina(
+                    os.getCliente(),
+                    "🏁 Serviço Concluído e Pago (" + os.getNumeroOs() + ")",
+                    "Obrigado pela preferência! O histórico e a garantia de " + carro + " já estão salvos em Minha Garagem.",
+                    "/minha-oficina?tab=GARAGEM",
+                    os.getNumeroOs()
+            );
+            default -> {}
+        }
     }
 
     private VeiculoDTO toVeiculoDto(OficinaVeiculo v) {

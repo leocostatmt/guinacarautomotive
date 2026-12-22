@@ -467,6 +467,14 @@ const OFICINA_MENU_SECTIONS = [
         keywords: 'dashboard patio box carros elevador kanban resumo oficina',
       },
       {
+        id: 'oficina-agendamentos',
+        to: '/admin/oficina?aba=AGENDAMENTOS',
+        label: 'Agendamentos Online',
+        icon: FaCalendarCheck,
+        roles: ['ADMIN', 'FUNCIONARIO'],
+        keywords: 'agenda agendamento site cliente horario confirmar converter os',
+      },
+      {
         id: 'oficina-ordens',
         basePath: '/admin/oficina/ordens',
         label: 'Ordens de Serviço',

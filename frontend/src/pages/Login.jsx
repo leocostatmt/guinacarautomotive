@@ -10,7 +10,12 @@ import './AuthPages.css'
 export default function Login() {
   const navigate = useNavigate()
   const location = useLocation()
-  const redirectTo = location.state?.from || '/'
+  const rawQueryRedirect = new URLSearchParams(location.search).get('redirect')
+  const safeQueryRedirect =
+    rawQueryRedirect && rawQueryRedirect.startsWith('/') && !rawQueryRedirect.startsWith('//')
+      ? rawQueryRedirect
+      : null
+  const redirectTo = safeQueryRedirect || location.state?.from || null
   const { login } = useAuth()
   const [form, setForm] = useState({ email: '', senha: '' })
   const [errors, setErrors] = useState({})
@@ -51,8 +56,8 @@ export default function Login() {
         const data = await response.json() 
         login(data.token, data.usuario) 
         toast.success('Login realizado com sucesso!')
-        if (location.state?.from) {
-          navigate(location.state.from, { replace: true })
+        if (redirectTo) {
+          navigate(redirectTo, { replace: true })
         } else if (data.usuario?.role === 'ADMIN') {
           navigate('/admin', { replace: true })
         } else if (data.usuario?.role === 'FUNCIONARIO') {

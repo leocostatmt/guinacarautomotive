@@ -123,6 +123,52 @@ public class NotificacaoService {
         notificacaoRepository.deleteByUsuarioIdAndLidaTrue(usuarioId);
     }
 
+    // ==================== GATILHOS DA OFICINA / CENTRO AUTOMOTIVO ====================
+
+    @Transactional
+    public void notificarClienteOficina(Usuario cliente, String titulo, String mensagem, String linkUrl, String referenciaId) {
+        if (cliente == null || !cliente.isAtivo()) return;
+        // Só gera notificação na central do site para clientes que possuem conta/e-mail ativo
+        if (cliente.getEmail() == null || cliente.getEmail().isBlank()) return;
+        try {
+            criarSeNaoDuplicada(
+                    cliente,
+                    TipoNotificacao.SISTEMA,
+                    titulo,
+                    mensagem,
+                    linkUrl != null ? linkUrl : "/minha-oficina",
+                    null,
+                    referenciaId,
+                    null,
+                    null
+            );
+        } catch (Exception ex) {
+            log.warn("Falha ao notificar cliente da oficina #{}: {}", cliente.getId(), ex.getMessage());
+        }
+    }
+
+    @Transactional
+    public void notificarEquipeOficina(String titulo, String mensagem, String linkUrl, String referenciaId) {
+        try {
+            List<Usuario> equipe = usuarioRepository.findEquipeOficinaAtiva();
+            for (Usuario membro : equipe) {
+                criarSeNaoDuplicada(
+                        membro,
+                        TipoNotificacao.SISTEMA,
+                        titulo,
+                        mensagem,
+                        linkUrl != null ? linkUrl : "/admin/oficina?aba=AGENDAMENTOS",
+                        null,
+                        referenciaId,
+                        null,
+                        null
+                );
+            }
+        } catch (Exception ex) {
+            log.warn("Falha ao notificar equipe da oficina: {}", ex.getMessage());
+        }
+    }
+
     // ==================== GATILHOS AUTOMÁTICOS DE PEDIDOS ====================
 
     @Transactional

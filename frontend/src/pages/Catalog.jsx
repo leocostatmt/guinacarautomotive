@@ -6,6 +6,8 @@ import ProductCardSkeleton from '../components/ProductCardSkeleton'
 import { FaArrowLeft, FaCar, FaTimes } from 'react-icons/fa'
 import { fetchCatalogProducts, fetchPublicVehicles } from '../services/productsApi'
 import { trackSearchQuery } from '../services/userActivityApi'
+import { useAuth } from '../context/AuthContext'
+import { adminFetch } from '../services/adminApi'
 import { categories } from '../data/categories'
 import { brands as staticBrands } from '../data/brands'
 import './Catalog.css'
@@ -27,9 +29,11 @@ export default function Catalog() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [products, setProducts] = useState([])
   const [vehicles, setVehicles] = useState([])
+  const [myGarageCars, setMyGarageCars] = useState([])
   const [loading, setLoading] = useState(true)
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const navigate = useNavigate()
+  const { isLoggedIn } = useAuth()
 
   const term = searchParams.get('busca') || ''
   const categoryFilter = searchParams.get('categoria') || ''
@@ -54,6 +58,16 @@ export default function Catalog() {
       active = false
     }
   }, [])
+
+  useEffect(() => {
+    if (!isLoggedIn) {
+      setMyGarageCars([])
+      return
+    }
+    adminFetch('/api/minha-oficina/veiculos')
+      .then((list) => setMyGarageCars(Array.isArray(list) ? list : []))
+      .catch(() => setMyGarageCars([]))
+  }, [isLoggedIn])
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE)
@@ -182,6 +196,41 @@ export default function Catalog() {
               </button>
             )}
           </div>
+          {myGarageCars.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+              <span className="mono" style={{ fontSize: '0.74rem', color: '#fbbf24' }}>
+                Minha Garagem (1 clique):
+              </span>
+              {myGarageCars.map((car) => {
+                const bSlug = slugifyText(car.montadora)
+                const isCarActive =
+                  brandFilter === bSlug &&
+                  modelFilter.toLowerCase() === String(car.modelo || '').toLowerCase()
+                return (
+                  <button
+                    key={car.id}
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    style={
+                      isCarActive
+                        ? { borderColor: '#f59e0b', background: 'rgba(245,158,11,0.18)', color: '#fef3c7' }
+                        : { fontSize: '0.76rem', padding: '5px 11px' }
+                    }
+                    onClick={() => {
+                      const next = new URLSearchParams(searchParams)
+                      next.set('marca', bSlug)
+                      next.set('modelo', car.modelo)
+                      if (car.anoModelo) next.set('ano', String(car.anoModelo))
+                      else next.delete('ano')
+                      setSearchParams(next)
+                    }}
+                  >
+                    <FaCar /> {car.montadora} {car.modelo} {car.anoModelo || ''}
+                  </button>
+                )
+              })}
+            </div>
+          )}
           <div className="catalog-vehicle-grid">
             <div className="form-field">
               <label htmlFor="marca">Montadora</label>

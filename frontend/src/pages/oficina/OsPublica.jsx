@@ -13,6 +13,7 @@ import {
   FaMapMarkerAlt,
 } from 'react-icons/fa'
 import CarThumbnail from '../../components/CarThumbnail'
+import ServiceStageTimeline from '../../components/oficina/ServiceStageTimeline'
 import { StaggerContainer, StaggerItem, AnimatedLightbox } from '../../components/MotionPrimitives'
 import { API_BASE_URL } from '../../services/api'
 import { formatCurrency } from '../../utils/formatCurrency'
@@ -27,33 +28,6 @@ import {
   fmtDateOnly,
 } from '../../utils/oficinaUtils'
 import './OficinaPages.css'
-
-const TIMELINE_STEPS = [
-  { key: 'ORCAMENTO', label: 'Orçamento' },
-  { key: 'APROVADA', label: 'Aprovado' },
-  { key: 'EM_EXECUCAO', label: 'No Box' },
-  { key: 'PRONTO_RETIRADA', label: 'Pronto' },
-  { key: 'CONCLUIDA', label: 'Entregue' },
-]
-
-function stepRank(status) {
-  switch (status) {
-    case 'ORCAMENTO':
-    case 'AGUARDANDO_APROVACAO':
-      return 0
-    case 'APROVADA':
-      return 1
-    case 'EM_EXECUCAO':
-    case 'AGUARDANDO_PECA':
-      return 2
-    case 'PRONTO_RETIRADA':
-      return 3
-    case 'CONCLUIDA':
-      return 4
-    default:
-      return -1
-  }
-}
 
 export default function OsPublica() {
   const { token } = useParams()
@@ -173,7 +147,6 @@ export default function OsPublica() {
   }
 
   const stMeta = OS_STATUS_META[os.status] || OS_STATUS_META.ORCAMENTO
-  const currentRank = stepRank(os.status)
   const pertencesLabels = PERTENCES_ENTRADA.filter((p) => checklist.pertences.includes(p.key)).map((p) => p.label)
 
   return (
@@ -258,23 +231,19 @@ export default function OsPublica() {
             </div>
           </div>
 
-          {/* Linha do Tempo ao Vivo */}
-          {os.status !== 'CANCELADA' && (
-            <div className="os-pub-timeline">
-              {TIMELINE_STEPS.map((st, idx) => {
-                const done = currentRank > idx || (os.status === 'CONCLUIDA' && idx === 4)
-                const current = currentRank === idx && os.status !== 'CONCLUIDA'
-                return (
-                  <div key={st.key} className={`os-pub-step ${done ? 'is-done' : current ? 'is-current' : ''}`}>
-                    <span className="mono" style={{ fontWeight: 700 }}>
-                      {done ? '✓' : idx + 1}
-                    </span>
-                    <span>{st.label}</span>
-                  </div>
-                )
-              })}
-            </div>
-          )}
+          {/* Linha do Tempo Unificada ao Vivo (mesmas 5 etapas vistas pelo Mecânico e pelo Admin) */}
+          <ServiceStageTimeline
+            mode="client"
+            status={os.status}
+            statusPagamento={os.statusPagamento}
+            timestamps={{
+              criadoEm: os.criadoEm,
+              aprovadoEm: os.aprovadoEm,
+              iniciadoEm: os.iniciadoEm,
+              atualizadoEm: os.concluidoEm || os.iniciadoEm || os.aprovadoEm || os.criadoEm,
+              concluidoEm: os.concluidoEm,
+            }}
+          />
         </StaggerItem>
 
         {/* Bloco de Aprovação Online em 1 Clique (quando for Orçamento / Aguardando Aprovação) */}

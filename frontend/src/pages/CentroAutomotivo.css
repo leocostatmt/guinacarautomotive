@@ -1,0 +1,521 @@
+/* ==========================================================================
+   PORTAL DO CLIENTE — CENTRO AUTOMOTIVO & MINHA GARAGEM (UX LIMPA & FLUIDA)
+   ========================================================================== */
+
+.ca-page {
+  padding-bottom: 84px;
+}
+
+.ca-hero {
+  position: relative;
+  padding: 52px 0 36px;
+  border-bottom: 1px solid var(--line);
+  background:
+    radial-gradient(circle at 82% 18%, rgba(245, 158, 11, 0.14), transparent 46%),
+    radial-gradient(circle at 12% 80%, rgba(224, 18, 42, 0.08), transparent 45%),
+    var(--bg);
+}
+
+.ca-hero-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 0.75fr;
+  gap: 28px;
+  align-items: center;
+}
+
+.ca-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #fbbf24;
+  margin-bottom: 10px;
+}
+
+.ca-hero h1 {
+  margin: 0 0 12px;
+  font-size: clamp(1.85rem, 3.3vw, 2.65rem);
+  line-height: 1.14;
+  color: var(--white);
+}
+
+.ca-hero p {
+  margin: 0 0 22px;
+  color: var(--gray);
+  font-size: 1.02rem;
+  line-height: 1.6;
+  max-width: 620px;
+}
+
+.ca-hero-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.ca-btn-amber {
+  background: #d97706 !important;
+  border-color: #f59e0b !important;
+  color: #fff !important;
+}
+
+.ca-btn-amber:hover {
+  background: #b45309 !important;
+}
+
+.ca-hero-highlights {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 22px;
+  border-radius: 14px;
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  background: rgba(20, 20, 24, 0.88);
+}
+
+.ca-highlight-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.ca-highlight-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fbbf24;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ca-highlight-row strong {
+  display: block;
+  color: var(--white);
+  font-size: 0.92rem;
+  margin-bottom: 2px;
+}
+
+.ca-highlight-row span {
+  display: block;
+  color: var(--gray);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+/* ---- Abas principais amplas ---- */
+.ca-main-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 28px 0 24px;
+}
+
+.ca-main-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 13px 22px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--gray);
+  font-weight: 700;
+  font-size: 0.94rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.ca-main-tab:hover {
+  color: var(--white);
+  border-color: rgba(245, 158, 11, 0.5);
+}
+
+.ca-main-tab.is-active {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: #f59e0b;
+  color: #fef3c7;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.ca-tab-count {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.25);
+  color: #fde68a;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+/* ---- Tabela Pública de Serviços ---- */
+.ca-filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: 12px;
+  margin-bottom: 22px;
+}
+
+.ca-cat-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ca-cat-pill {
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--gray);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.ca-cat-pill:hover {
+  color: var(--white);
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.ca-cat-pill.is-active {
+  background: #d97706;
+  border-color: #f59e0b;
+  color: #fff;
+}
+
+.ca-services-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 18px;
+}
+
+.ca-service-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 22px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.ca-service-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(245, 158, 11, 0.5);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.4);
+}
+
+.ca-service-card.is-selected {
+  border-color: #22c55e;
+  background: linear-gradient(180deg, rgba(34, 197, 94, 0.09), var(--surface));
+}
+
+.ca-service-cat {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #fbbf24;
+  margin-bottom: 6px;
+}
+
+.ca-service-card h3 {
+  margin: 0 0 6px;
+  font-size: 1.06rem;
+  color: var(--white);
+}
+
+.ca-service-card p {
+  margin: 0;
+  font-size: 0.87rem;
+  color: var(--gray);
+  line-height: 1.5;
+}
+
+.ca-service-meta {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: #a1a1aa;
+  margin-top: 10px;
+}
+
+.ca-service-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.ca-service-price span {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--gray);
+  text-transform: uppercase;
+}
+
+.ca-service-price strong {
+  font-family: var(--font-mono);
+  font-size: 1.24rem;
+  color: #4ade80;
+}
+
+/* ---- Barra flutuante de agendamento rápido ---- */
+.ca-floating-bar {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(880px, calc(100% - 32px));
+  z-index: 90;
+  padding: 14px 20px;
+  border-radius: 14px;
+  background: rgba(17, 17, 20, 0.96);
+  border: 1px solid #f59e0b;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+/* ---- Formulário Guiado de Agendamento Online ---- */
+.ca-booking-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  gap: 24px;
+  align-items: start;
+}
+
+.ca-step-box {
+  padding: 22px 24px;
+  border-radius: 14px;
+  margin-bottom: 20px;
+}
+
+.ca-step-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.ca-step-num {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: #d97706;
+  color: #fff;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.86rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ca-step-head h3 {
+  margin: 0;
+  font-size: 1.08rem;
+  color: var(--white);
+}
+
+.ca-garage-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.ca-garage-pick-card {
+  text-align: left;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--white);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.2s ease, transform 0.18s ease;
+}
+
+.ca-garage-pick-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(245, 158, 11, 0.5);
+}
+
+.ca-garage-pick-card.is-selected {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.12);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.4);
+}
+
+.ca-slots-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.ca-slot-btn {
+  padding: 12px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--white);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  transition: all 0.18s ease;
+}
+
+.ca-slot-btn:not(:disabled):hover {
+  border-color: #f59e0b;
+}
+
+.ca-slot-btn.is-selected {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: #f59e0b;
+  color: #fef3c7;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.45);
+}
+
+.ca-slot-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.ca-slot-time {
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.ca-slot-vagas {
+  font-size: 0.72rem;
+  color: #86efac;
+}
+
+.ca-slot-btn:disabled .ca-slot-vagas {
+  color: #fca5a5;
+}
+
+/* ---- Minha Oficina & Garagem (Área Logada do Cliente) ---- */
+.mo-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 22px;
+}
+
+.mo-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 18px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--gray);
+  font-weight: 700;
+  font-size: 0.88rem;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.mo-tab:hover {
+  color: var(--white);
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.mo-tab.is-active {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: #f59e0b;
+  color: #fef3c7;
+}
+
+.mo-os-card {
+  padding: 22px 24px;
+  border-radius: 14px;
+  margin-bottom: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.mo-os-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.mo-os-car-row {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 18px;
+  align-items: center;
+}
+
+.mo-pay-box {
+  padding: 18px 20px;
+  border-radius: 12px;
+  border: 1px solid rgba(34, 197, 94, 0.55);
+  background: linear-gradient(180deg, rgba(34, 197, 94, 0.12), rgba(18, 18, 22, 0.95));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mo-garage-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 18px;
+}
+
+.mo-car-card {
+  padding: 18px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+@media (max-width: 960px) {
+  .ca-hero-grid,
+  .ca-booking-grid {
+    grid-template-columns: 1fr;
+  }
+  .mo-os-car-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .ca-slots-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

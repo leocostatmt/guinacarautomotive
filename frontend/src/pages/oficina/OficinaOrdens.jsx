@@ -28,9 +28,11 @@ import {
   FaClipboardCheck,
   FaCalendarCheck,
   FaBolt,
+  FaLock,
 } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import CarThumbnail from '../../components/CarThumbnail'
+import ServiceStageTimeline from '../../components/oficina/ServiceStageTimeline'
 import { AnimatedSwitchPanel, AnimatedLightbox } from '../../components/MotionPrimitives'
 import { adminFetch, adminUpload } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
@@ -56,6 +58,7 @@ import {
   buildOsWhatsAppUrl,
   formatDocCliente,
   maskDocInput,
+  getServiceStageInfo,
 } from '../../utils/oficinaUtils'
 
 const EMPTY_OS_FORM = {
@@ -919,6 +922,60 @@ export default function OficinaOrdens() {
     }
   }
 
+  // Mudança rápida de etapa pela Linha do Tempo (salva itens pendentes antes e atualiza em 1 clique)
+  const handleChangeOsStage = async (novoStatus, irParaPasso4 = false) => {
+    if (!editingOs || isLocked) return
+    setSaving(true)
+    try {
+      let targetOs = editingOs
+      if (isDirty) {
+        const saved = await saveOsSilentlyOrToast(true)
+        if (!saved) return
+        targetOs = saved
+      }
+      const updated = await adminFetch(`/api/admin/oficina/ordens/${targetOs.id}/status`, {
+        method: 'PATCH',
+        body: { status: novoStatus },
+      })
+      hydrateFormFromOs(updated)
+      loadOrdens()
+      if (novoStatus === 'PRONTO_RETIRADA') {
+        toast.success('Serviço finalizado (Pronto p/ Retirar)! O pagamento já está liberado.')
+        if (irParaPasso4) {
+          setStepDir(1)
+          setStep(4)
+        }
+      } else {
+        toast.success(`Etapa atualizada para: ${OS_STATUS_META[novoStatus]?.label || novoStatus}`)
+      }
+    } catch (err) {
+      toast.error(err.message || 'Não foi possível alterar a etapa da OS')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // Avanço rápido de etapa direto na tabela de listagem
+  const handleQuickAdvanceInTable = async (osRow, novoStatus) => {
+    setSaving(true)
+    try {
+      await adminFetch(`/api/admin/oficina/ordens/${osRow.id}/status`, {
+        method: 'PATCH',
+        body: { status: novoStatus },
+      })
+      toast.success(
+        novoStatus === 'PRONTO_RETIRADA'
+          ? `${osRow.numeroOs} marcada como Pronto p/ Retirar! Pagamento liberado.`
+          : `${osRow.numeroOs} avançou para ${OS_STATUS_META[novoStatus]?.label || novoStatus}`
+      )
+      loadOrdens()
+    } catch (err) {
+      toast.error(err.message || 'Não foi possível avançar a etapa')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   // Cancelar OS
   const handleCancelarOs = async () => {
     if (!editingOs) return
@@ -1101,8 +1158,8 @@ export default function OficinaOrdens() {
               </thead>
               <tbody>
                 {ordens.map((o) => {
-                  const st = OS_STATUS_META[o.status] || OS_STATUS_META.ORCAMENTO
                   const pg = PAGAMENTO_OS_META[o.statusPagamento] || PAGAMENTO_OS_META.PENDENTE
+                  const stageInfo = getServiceStageInfo(o.status, o.statusPagamento)
                   return (
                     <tr key={o.id} style={{ cursor: 'pointer' }} onClick={() => openExistingOs(o.id)}>
                       <td style={{ width: 130 }}>
@@ -1131,8 +1188,12 @@ export default function OficinaOrdens() {
                           {o.quantidadeItens} item(ns) · {o.quantidadeFotos} foto(s)
                         </span>
                       </td>
-                      <td>
-                        <span className={`admin-badge ${st.cls}`}>{st.label}</span>
+                      <td style={{ minWidth: 165 }}>
+                        <ServiceStageTimeline
+                          mode="compact"
+                          status={o.status}
+                          statusPagamento={o.statusPagamento}
+                        />
                         {o.estoqueBaixado && (
                           <span className="admin-subtext mono" style={{ color: '#86efac', marginTop: 4 }}>
                             ✓ Peças reservadas
@@ -1158,16 +1219,38 @@ export default function OficinaOrdens() {
                             className="btn btn-outline btn-sm"
                             onClick={() => openExistingOs(o.id, 3)}
                           >
-                            Editar
+                            Abrir OS
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            style={{ background: '#16a34a', borderColor: '#16a34a' }}
-                            onClick={() => openExistingOs(o.id, 4)}
-                          >
-                            Entregar e Receber
-                          </button>
+                          {stageInfo.canPay ? (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              style={{ background: '#16a34a', borderColor: '#16a34a' }}
+                              onClick={() => openExistingOs(o.id, 4)}
+                            >
+                              Receber e Entregar
+                            </button>
+                          ) : stageInfo.nextAction && !stageInfo.isPaid && !stageInfo.isCanceled ? (
+                            <button
+                              type="button"
+                              className="admin-icon-btn"
+                              style={{
+                                borderColor:
+                                  stageInfo.nextAction.nextStatus === 'PRONTO_RETIRADA'
+                                    ? 'rgba(34,197,94,0.55)'
+                                    : 'rgba(245,158,11,0.55)',
+                                color:
+                                  stageInfo.nextAction.nextStatus === 'PRONTO_RETIRADA'
+                                    ? '#86efac'
+                                    : '#fde68a',
+                              }}
+                              disabled={saving}
+                              onClick={() => handleQuickAdvanceInTable(o, stageInfo.nextAction.nextStatus)}
+                              title={`Avançar etapa para: ${stageInfo.nextAction.label}`}
+                            >
+                              {stageInfo.nextAction.shortLabel} →
+                            </button>
+                          ) : null}
                           <button
                             type="button"
                             className="admin-icon-btn"
@@ -1220,7 +1303,20 @@ export default function OficinaOrdens() {
               </button>
             </div>
 
-            {/* LINHA DO TEMPO VISUAL DOS 4 PASSOS */}
+            {/* LINHA DO TEMPO INTERATIVA DA SITUAÇÃO DO SERVIÇO (1 CLIQUE PARA ADMIN E MECÂNICO) */}
+            {editingOs && (
+              <ServiceStageTimeline
+                mode="interactive"
+                status={editingOs.status}
+                statusPagamento={editingOs.statusPagamento}
+                busy={saving || processingPay}
+                disabled={isLocked}
+                onChangeStatus={(novoSt) => handleChangeOsStage(novoSt, false)}
+                onGoToPayment={() => handleGoToStep(4)}
+              />
+            )}
+
+            {/* ABAS DOS 4 PASSOS DE PREENCHIMENTO DA OS */}
             <div className="ofc-wizard-steps" role="tablist">
               {WIZARD_STEPS.map((st) => {
                 const isActive = step === st.num
@@ -1779,7 +1875,7 @@ export default function OficinaOrdens() {
                       </div>
 
                       <details className="ofc-more admin-form-full" open={Boolean(editingOs)}>
-                        <summary>Mais detalhes (opcional): box, situação, garantia, combustível, avarias e diagnóstico</summary>
+                        <summary>Mais detalhes (opcional): box, garantia, combustível, pertences, avarias e diagnóstico</summary>
                         <div className="admin-form-grid" style={{ marginTop: 14 }}>
                       <div className="form-field">
                         <label>Box / Elevador (Local no Pátio)</label>
@@ -1792,22 +1888,6 @@ export default function OficinaOrdens() {
                           {BOXES_OFICINA.map((b) => (
                             <option key={b} value={b}>{b}</option>
                           ))}
-                        </select>
-                      </div>
-
-                      <div className="form-field">
-                        <label>Situação do Serviço</label>
-                        <select
-                          value={form.status}
-                          disabled={isLocked}
-                          onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}
-                        >
-                          <option value="ORCAMENTO">Orçamento (não baixa peças ainda)</option>
-                          <option value="AGUARDANDO_APROVACAO">Aguardando Aprovação do Cliente</option>
-                          <option value="APROVADA">Aprovada (reserva peças do estoque)</option>
-                          <option value="EM_EXECUCAO">Em Execução no Box (reserva peças)</option>
-                          <option value="AGUARDANDO_PECA">Aguardando Peça</option>
-                          <option value="PRONTO_RETIRADA">Pronto p/ Retirada do Cliente</option>
                         </select>
                       </div>
 
@@ -2421,14 +2501,38 @@ export default function OficinaOrdens() {
                         <FaSave /> {saving ? 'Salvando...' : 'Salvar'}
                       </button>
                     )}
+                    {editingOs &&
+                      !isLocked &&
+                      editingOs.status !== 'PRONTO_RETIRADA' &&
+                      editingOs.status !== 'CONCLUIDA' &&
+                      form.itens.length > 0 && (
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          style={{ background: '#16a34a', borderColor: '#22c55e' }}
+                          disabled={saving}
+                          onClick={() => handleChangeOsStage('PRONTO_RETIRADA', true)}
+                        >
+                          <FaCheckCircle /> Serviço Terminado · Pronto p/ Retirar
+                        </button>
+                      )}
                     <button
                       type="button"
-                      className="btn btn-primary"
-                      style={{ background: '#16a34a', borderColor: '#16a34a' }}
+                      className={
+                        editingOs?.status === 'PRONTO_RETIRADA' ? 'btn btn-primary' : 'btn btn-outline'
+                      }
+                      style={
+                        editingOs?.status === 'PRONTO_RETIRADA'
+                          ? { background: '#16a34a', borderColor: '#16a34a' }
+                          : { borderColor: 'rgba(245,158,11,0.55)', color: '#fde68a' }
+                      }
                       disabled={saving}
                       onClick={() => handleGoToStep(4)}
                     >
-                      Continuar: Entrega e Pagamento <FaArrowRight />
+                      {editingOs?.status === 'PRONTO_RETIRADA'
+                        ? 'Ir para Pagamento e Entrega'
+                        : 'Imprimir / Enviar OS ou Ver Entrega'}{' '}
+                      <FaArrowRight />
                     </button>
                   </div>
                 </div>
@@ -2609,9 +2713,97 @@ export default function OficinaOrdens() {
                     <strong style={{ color: '#fca5a5' }}>Esta Ordem de Serviço foi cancelada.</strong>
                     {editingOs.motivoCancelamento && <p className="admin-subtext" style={{ margin: '4px 0 0' }}>Motivo: {editingOs.motivoCancelamento}</p>}
                   </div>
+                ) : editingOs.status !== 'PRONTO_RETIRADA' ? (
+                  <div className="ofc-pay-locked-card">
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+                      <div
+                        style={{
+                          width: 40,
+                          height: 40,
+                          borderRadius: 10,
+                          background: 'rgba(245,158,11,0.18)',
+                          border: '1px solid rgba(245,158,11,0.45)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          color: '#fbbf24',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <FaLock size={17} />
+                      </div>
+                      <div>
+                        <h4 style={{ margin: '0 0 4px', color: '#fde68a', fontSize: '1.02rem' }}>
+                          Pagamento liberado somente quando o serviço estiver terminado (Pronto p/ Retirar)
+                        </h4>
+                        <p className="admin-subtext" style={{ margin: 0, color: '#e4e4e7', lineHeight: 1.5 }}>
+                          Este veículo está atualmente em{' '}
+                          <strong style={{ color: '#fbbf24' }}>
+                            {OS_STATUS_META[editingOs.status]?.label || editingOs.status}
+                          </strong>
+                          . Você já pode <strong>imprimir o orçamento/OS</strong> ou{' '}
+                          <strong>enviar o link no WhatsApp</strong> abaixo, mas o recebimento só é habilitado
+                          assim que o mecânico concluir o serviço.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                      {(editingOs.itens?.length || 0) === 0 && Number(editingOs.total || 0) <= 0 ? (
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          style={{ background: '#d97706', borderColor: '#f59e0b' }}
+                          onClick={() => handleGoToStep(3)}
+                        >
+                          <FaArrowLeft /> Voltar ao Passo 3 para lançar Peças e Serviços
+                        </button>
+                      ) : (
+                        <>
+                          {(editingOs.status === 'ORCAMENTO' ||
+                            editingOs.status === 'AGUARDANDO_APROVACAO') && (
+                            <button
+                              type="button"
+                              className="btn btn-outline"
+                              style={{ borderColor: 'rgba(245,158,11,0.6)', color: '#fde68a' }}
+                              disabled={saving}
+                              onClick={() => handleChangeOsStage('EM_EXECUCAO', false)}
+                            >
+                              <FaWrench /> Aprovar e Iniciar Serviço no Box
+                            </button>
+                          )}
+                          {editingOs.status === 'APROVADA' && (
+                            <button
+                              type="button"
+                              className="btn btn-outline"
+                              style={{ borderColor: 'rgba(245,158,11,0.6)', color: '#fde68a' }}
+                              disabled={saving}
+                              onClick={() => handleChangeOsStage('EM_EXECUCAO', false)}
+                            >
+                              <FaWrench /> Iniciar Serviço no Box
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            style={{ background: '#16a34a', borderColor: '#22c55e' }}
+                            disabled={saving}
+                            onClick={() => handleChangeOsStage('PRONTO_RETIRADA', false)}
+                          >
+                            <FaCheckCircle />{' '}
+                            {saving
+                              ? 'Atualizando...'
+                              : 'Serviço Terminado — Marcar como Pronto p/ Retirar e Liberar Pagamento'}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
                 ) : (
                   <div style={{ marginBottom: 16 }}>
-                    <h4 style={{ margin: '0 0 10px' }}>Como o cliente vai pagar?</h4>
+                    <h4 style={{ margin: '0 0 10px', color: '#86efac', display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <FaCheckCircle /> Veículo Pronto p/ Retirar — Como o cliente vai pagar?
+                    </h4>
                     <div className="ofc-delivery-pay-grid">
                       {/* Opção A: Receber direto aqui na Oficina */}
                       <form className="ofc-choice-box" style={{ borderColor: 'rgba(34,197,94,0.45)' }} onSubmit={handleConfirmPayInOs}>

@@ -780,7 +780,7 @@ const html = `<!DOCTYPE html>
         <strong>Endereço:</strong> Rua Iguape, 7 — Jardim Maria Helena, Barueri/SP · CEP 06417-010<br/>
         <strong>Endereço do Sistema:</strong> https://guinacarautomotive.vercel.app<br/>
         <strong>Endereço Direto do Caixa (PDV):</strong> https://guinacarautomotive.vercel.app/pdv<br/>
-        <strong>Versão do Manual:</strong> 3.0 (Sistema Unificado: Autopeças + PDV v1.1 + Oficina Mecânica Completa)
+        <strong>Versão do Manual:</strong> 3.1 (Sistema Unificado: Autopeças + PDV v1.1 + Oficina &amp; Portal do Cliente)
       </div>
     </div>
 
@@ -866,6 +866,7 @@ const html = `<!DOCTYPE html>
     <li class="toc-item lvl-2"><span>8.4 Link de Acompanhamento &amp; Aprovação Online pelo Cliente no celular</span><span class="toc-dots"></span><span class="toc-page">${PAGES.s8_4}</span></li>
     <li class="toc-item lvl-2"><span>8.5 Pós-Venda e Revisões Preventivas (chamando clientes no WhatsApp)</span><span class="toc-dots"></span><span class="toc-page">${PAGES.s8_5}</span></li>
     <li class="toc-item lvl-2"><span>8.6 Garagem de Veículos, Catálogo de Serviços, Comissões e Relatórios</span><span class="toc-dots"></span><span class="toc-page">${PAGES.s8_6}</span></li>
+    <li class="toc-item lvl-2"><span>8.7 Portal do Cliente no Site: Agendamento Online e Minha Garagem</span><span class="toc-dots"></span><span class="toc-page">${PAGES.s8_6}</span></li>
 
     <li class="toc-item lvl-1"><span>APÊNDICE A — CARTÃO DE ATALHOS DO CAIXA E DA OFICINA (IMPRIMIR)</span><span class="toc-dots"></span><span class="toc-page">${PAGES.apA}</span></li>
     <li class="toc-item lvl-1"><span>APÊNDICE B — GUIA SOS: RESOLVA IMPREVISTOS EM 10 SEGUNDOS</span><span class="toc-dots"></span><span class="toc-page">${PAGES.apB}</span></li>
@@ -1858,6 +1859,15 @@ const html = `<!DOCTYPE html>
     <p class="source-note">Fonte: Assistente de OS e Inspeção Multipontos GuinaCar Automotive (2026).</p>
   </div>
 
+  <p>
+    Cada Ordem de Serviço conta com uma <strong>Linha do Tempo Unificada de 5 Etapas</strong>
+    (<strong>1. Orçamento → 2. Aprovado → 3. Em Serviço → 4. Pronto p/ Retirar → 5. Pago &amp; Entregue</strong>)
+    no topo da tela: o Dono e o Mecânico mudam a etapa em <strong>1 clique</strong> (sem procurar em menus),
+    e o cliente vê exatamente a mesma régua no celular. <strong>Regra de segurança:</strong> o sistema só
+    libera o pagamento (na Oficina, no Caixa PDV ou pelo site) depois que o serviço for concluído e
+    marcado como <strong>4. Pronto p/ Retirar</strong>!
+  </p>
+
   <h2>8.4 Link de Acompanhamento &amp; Aprovação Online pelo Cliente no celular</h2>
   <p>
     Cada Ordem de Serviço gera automaticamente um <strong>link exclusivo e seguro</strong> para o dono do
@@ -1914,6 +1924,13 @@ const html = `<!DOCTYPE html>
     <li><strong>Catálogo de Serviços:</strong> tabela padrão de mão de obra da oficina (troca de óleo, freios, suspensão, alinhamento, scanner) para lançar serviços com preço padronizado em 1 clique.</li>
     <li><strong>Mecânicos &amp; Comissões:</strong> em <strong>Mecânicos &amp; Equipe</strong>, o Dono marca quem é mecânico e define a <strong>% de comissão sobre a mão de obra</strong>. O sistema calcula automaticamente o valor de comissão de cada mecânico no mês!</li>
     <li><strong>Relatórios &amp; Excel da Oficina:</strong> separa faturamento em <strong>Peças × Mão de Obra</strong>, taxa de conversão de orçamentos, ranking de mecânicos, serviços mais realizados e exportação pronta em <strong>Excel (.xlsx)</strong> e <strong>CSV</strong>.</li>
+  </ul>
+
+  <h2>8.7 Portal do Cliente no Site: Agendamento Online e Minha Garagem</h2>
+  <ul>
+    <li><strong>Tabela de Serviços &amp; Agendamento Online (<code>/centro-automotivo</code>):</strong> qualquer cliente acessa pelo menu do site, confere os preços de mão de obra da oficina e agenda dia e horário disponíveis (segunda a sexta das 08h às 18h e sábados até 13h, com limite automático de vagas por horário).</li>
+    <li><strong>Aba "Agendamentos Online" na Oficina:</strong> todo agendamento feito no site aparece automaticamente na aba <strong>Agendamentos Online</strong> do painel da Oficina e no sino de notificações. O Dono pode confirmar com recado personalizado, falar no WhatsApp ou clicar em <strong>Carro Chegou · Abrir OS</strong> para gerar a OS já preenchida em 1 clique!</li>
+    <li><strong>Minha Garagem &amp; Serviços (<code>/minha-oficina</code>):</strong> área exclusiva do cliente logado para acompanhar a linha do tempo de 5 etapas, aprovar orçamentos, ver o histórico de manutenções, filtrar peças compatíveis com o carro no catálogo em 1 clique e pagar a OS online por PIX ou Cartão somente após ficar <strong>Pronto p/ Retirar</strong>.</li>
   </ul>
 </div>
 

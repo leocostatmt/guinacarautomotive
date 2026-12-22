@@ -35,6 +35,8 @@ import MyOrders from './pages/MyOrders'
 import MyFavorites from './pages/MyFavorites'
 import Notifications from './pages/Notifications'
 import MyHistory from './pages/MyHistory'
+import CentroAutomotivo from './pages/CentroAutomotivo'
+import MinhaOficina from './pages/MinhaOficina'
 import AdminDashboard from './pages/admin/AdminDashboard'
 import AdminOrders from './pages/admin/AdminOrders'
 import AdminProducts from './pages/admin/AdminProducts'
@@ -66,7 +68,11 @@ export default function App() {
   const location = useLocation()
   const { pathname } = location
   const isFullscreenStandalone = pathname.startsWith('/pdv') || pathname.startsWith('/os/')
-  const isOficinaRoute = pathname.startsWith('/admin/oficina') || pathname.startsWith('/os/')
+  const isOficinaRoute =
+    pathname.startsWith('/admin/oficina') ||
+    pathname.startsWith('/os/') ||
+    pathname.startsWith('/centro-automotivo') ||
+    pathname.startsWith('/minha-oficina')
   // Mantém a sidebar ERP estável entre telas /admin/* (transição acontece suavemente no AdminLayout)
   const routeTransitionKey = pathname.startsWith('/admin') ? 'admin-workspace' : pathname
 
@@ -123,7 +129,16 @@ export default function App() {
               <Route path="/politica-de-privacidade" element={<LegalPage type="privacidade" />} />
               <Route path="/termos-de-uso" element={<LegalPage type="termos" />} />
               <Route path="/sobre" element={<LegalPage type="sobre" />} />
+              <Route path="/centro-automotivo" element={<CentroAutomotivo />} />
               <Route path="/os/:token" element={<OsPublica />} />
+              <Route
+                path="/minha-oficina"
+                element={
+                  <PrivateRoute>
+                    <MinhaOficina />
+                  </PrivateRoute>
+                }
+              />
               <Route
                 path="/minha-conta"
                 element={

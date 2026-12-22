@@ -125,6 +125,11 @@ public class DataSeeder implements CommandLineRunner {
             executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS oficina_ordens_servico ADD COLUMN IF NOT EXISTS proxima_revisao_km integer");
             executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS oficina_ordens_servico ADD COLUMN IF NOT EXISTS aprovado_online_por varchar(120)");
 
+            executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS oficina_agendamentos DROP CONSTRAINT IF EXISTS oficina_agendamentos_status_check");
+            executarSqlSeguro(stmt,
+                    "ALTER TABLE IF EXISTS oficina_agendamentos ADD CONSTRAINT oficina_agendamentos_status_check " +
+                            "CHECK (status IN ('PENDENTE', 'CONFIRMADO', 'EM_ATENDIMENTO', 'CONCLUIDO', 'CANCELADO'))");
+
             executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS usuarios DROP CONSTRAINT IF EXISTS usuarios_role_check");
             executarSqlSeguro(stmt,
                     "ALTER TABLE IF EXISTS usuarios ADD CONSTRAINT usuarios_role_check " +

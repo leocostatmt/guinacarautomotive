@@ -99,11 +99,11 @@ const HERO_SLIDES = [
     id: '05',
     shortLabel: 'Especialistas',
     eyebrow: 'Oficina & Atendimento Técnico Dedicado',
-    title: 'Suporte técnico de quem vive o universo automotivo.',
+    title: 'Centro Automotivo completo: agende online e acompanhe ao vivo.',
     subtitle:
-      'Nossa equipe ajuda você a encontrar a peça exata para o ano e modelo do seu veículo com atendimento rápido via WhatsApp.',
-    primaryCta: { label: 'Falar com Especialista', to: '/contato' },
-    secondaryCta: { label: 'Ver Catálogo', to: '/catalogo' },
+      'Consulte nossa tabela transparente de serviços, agende seu horário sem fila e acompanhe seu carro etapa por etapa com fotos e laudo técnico.',
+    primaryCta: { label: 'Agendar Serviço na Oficina', to: '/centro-automotivo?aba=AGENDAR' },
+    secondaryCta: { label: 'Ver Tabela de Preços', to: '/centro-automotivo' },
     image: '/images/hero/hero-gt3-garage.jpg',
     imageAlt: 'Porsche 911 GT3 RS em garagem esportiva profissional',
     badge: 'CONSULTORIA TÉCNICA',
@@ -718,6 +718,78 @@ export default function Home() {
                 </Link>
               </Reveal>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 6.5. CENTRO AUTOMOTIVO GUINACAR — AGENDAMENTO ONLINE & ACOMPANHAMENTO AO VIVO */}
+      <section className="page-section" style={{ borderTop: '1px solid var(--line)' }}>
+        <div className="container">
+          <div
+            className="panel"
+            style={{
+              padding: '32px 34px',
+              borderRadius: 16,
+              borderColor: 'rgba(245, 158, 11, 0.42)',
+              background:
+                'radial-gradient(circle at 88% 20%, rgba(245,158,11,0.16), transparent 45%), var(--surface)',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
+              gap: 24,
+              alignItems: 'center',
+            }}
+          >
+            <div>
+              <span className="eyebrow" style={{ color: '#fbbf24' }}>
+                GuinaCar Centro Automotivo · Oficina Mecânica
+              </span>
+              <h2 className="section-heading" style={{ marginTop: 6, marginBottom: 10 }}>
+                Agende a manutenção do seu carro online e acompanhe cada etapa.
+              </h2>
+              <p className="section-sub" style={{ marginBottom: 20 }}>
+                Consulte os preços de tabela da oficina, escolha dia e horário disponíveis, aprove
+                orçamentos com fotos pelo celular e guarde todo o histórico de revisões na sua garagem digital.
+              </p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+                <Link
+                  to="/centro-automotivo?aba=AGENDAR"
+                  className="btn btn-primary"
+                  style={{ background: '#d97706', borderColor: '#f59e0b' }}
+                >
+                  Agendar Serviço Agora <FaArrowRight />
+                </Link>
+                <Link to="/centro-automotivo" className="btn btn-outline">
+                  Ver Tabela de Serviços &amp; Preços
+                </Link>
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 12 }}>
+              <div style={{ padding: '14px 16px', borderRadius: 12, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
+                <strong style={{ color: '#fde68a', display: 'block', marginBottom: 2 }}>
+                  1. Tabela Transparente &amp; Agendamento sem Fila
+                </strong>
+                <span style={{ color: 'var(--gray)', fontSize: '0.86rem' }}>
+                  Escolha o serviço, o dia e o horário disponível direto pelo site.
+                </span>
+              </div>
+              <div style={{ padding: '14px 16px', borderRadius: 12, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
+                <strong style={{ color: '#fde68a', display: 'block', marginBottom: 2 }}>
+                  2. Linha do Tempo ao Vivo + Fotos + Laudo Semáforo
+                </strong>
+                <span style={{ color: 'var(--gray)', fontSize: '0.86rem' }}>
+                  Saiba exatamente se o carro está em orçamento, no box ou pronto para retirar.
+                </span>
+              </div>
+              <div style={{ padding: '14px 16px', borderRadius: 12, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
+                <strong style={{ color: '#86efac', display: 'block', marginBottom: 2 }}>
+                  3. Histórico Completo &amp; Garantia na Minha Garagem
+                </strong>
+                <span style={{ color: 'var(--gray)', fontSize: '0.86rem' }}>
+                  Consulte todas as peças trocadas, KM de cada revisão e pague somente quando o serviço terminar.
+                </span>
+              </div>
+            </div>
           </div>
         </div>
       </section>

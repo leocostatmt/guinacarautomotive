@@ -15,13 +15,16 @@ import {
   FaColumns,
   FaThLarge,
   FaCalendarCheck,
+  FaCalendarAlt,
   FaChartPie,
   FaSearch,
   FaMapMarkerAlt,
   FaExternalLinkAlt,
+  FaBan,
 } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import CarThumbnail from '../../components/CarThumbnail'
+import ServiceStageTimeline from '../../components/oficina/ServiceStageTimeline'
 import { AnimatedSwitchPanel, StaggerContainer, StaggerItem } from '../../components/MotionPrimitives'
 import { adminFetch } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
@@ -32,41 +35,34 @@ import {
   buildOsWhatsAppUrl,
   buildRecallWhatsAppUrl,
   formatPlaca,
+  getServiceStageInfo,
 } from '../../utils/oficinaUtils'
 import { useAuth } from '../../context/AuthContext'
 
 const KANBAN_COLS = [
   {
     key: 'ORCAMENTO',
-    title: 'Orçamentos',
+    title: '1. Orçamentos',
     cls: 'is-orcamento',
     match: (os) => os.status === 'ORCAMENTO' || os.status === 'AGUARDANDO_APROVACAO',
-    nextStatus: 'EM_EXECUCAO',
-    nextLabel: 'Começar serviço',
   },
   {
     key: 'EXECUCAO',
-    title: 'No serviço',
+    title: '2. Aprovados & Em Serviço',
     cls: 'is-execucao',
     match: (os) => os.status === 'APROVADA' || os.status === 'EM_EXECUCAO' || os.status === 'AGUARDANDO_PECA',
-    nextStatus: 'PRONTO_RETIRADA',
-    nextLabel: 'Está pronto',
   },
   {
     key: 'PRONTO',
-    title: 'Prontos para entregar',
+    title: '3. Prontos p/ Retirar (Pagar)',
     cls: 'is-pronto',
     match: (os) => os.status === 'PRONTO_RETIRADA' && os.statusPagamento !== 'ENVIADO_PDV',
-    nextStatus: null,
-    nextLabel: null,
   },
   {
     key: 'PDV',
-    title: 'No caixa',
+    title: '4. No Caixa PDV',
     cls: 'is-pdv',
     match: (os) => os.statusPagamento === 'ENVIADO_PDV',
-    nextStatus: null,
-    nextLabel: null,
   },
 ]
 
@@ -77,10 +73,19 @@ export default function OficinaDashboard() {
   const isAdmin = user?.role === 'ADMIN'
 
   const abaParam = (searchParams.get('aba') || 'PATIO').toUpperCase()
-  const activeTab = abaParam === 'REVISOES' || (abaParam === 'FINANCEIRO' && isAdmin) ? abaParam : 'PATIO'
+  const activeTab =
+    abaParam === 'AGENDAMENTOS' ||
+    abaParam === 'REVISOES' ||
+    (abaParam === 'FINANCEIRO' && isAdmin)
+      ? abaParam
+      : 'PATIO'
 
   const [data, setData] = useState(null)
   const [revisoes, setRevisoes] = useState([])
+  const [agendData, setAgendData] = useState({ pendentes: 0, confirmadosHoje: 0, totalAtivos: 0, agendamentos: [] })
+  const [agendFilter, setAgendFilter] = useState('ATIVOS')
+  const [loadingAgend, setLoadingAgend] = useState(false)
+  const [busyAgendId, setBusyAgendId] = useState(null)
   const [loading, setLoading] = useState(true)
   const [loadingRev, setLoadingRev] = useState(false)
 
@@ -120,15 +125,85 @@ export default function OficinaDashboard() {
     }
   }, [])
 
+  const loadAgendamentos = useCallback(async (statusFiltro = agendFilter) => {
+    setLoadingAgend(true)
+    try {
+      const res = await adminFetch('/api/admin/oficina/agendamentos', {
+        params: { status: statusFiltro },
+      })
+      setAgendData(res || { pendentes: 0, confirmadosHoje: 0, totalAtivos: 0, agendamentos: [] })
+    } catch (err) {
+      toast.error(err.message || 'Erro ao carregar agendamentos online')
+    } finally {
+      setLoadingAgend(false)
+    }
+  }, [agendFilter])
+
   useEffect(() => {
     loadDashboard()
-  }, [loadDashboard])
+    loadAgendamentos(agendFilter)
+  }, [loadDashboard, loadAgendamentos, agendFilter])
 
   useEffect(() => {
     if (activeTab === 'REVISOES') {
       loadRevisoes()
     }
   }, [activeTab, loadRevisoes])
+
+  const handleConfirmarAgendamento = async (ag) => {
+    const recado = window.prompt(
+      `Confirmar agendamento ${ag.protocolo} (${fmtDateOnly(ag.dataAgendada)} às ${ag.horarioPreferencial})?\n\n` +
+        'Se quiser, escreva uma mensagem para o cliente (opcional):',
+      ag.observacaoOficina || 'Horário reservado no box! Traga o documento do veículo.'
+    )
+    if (recado === null) return
+    setBusyAgendId(ag.id)
+    try {
+      await adminFetch(`/api/admin/oficina/agendamentos/${ag.id}`, {
+        method: 'PATCH',
+        body: { status: 'CONFIRMADO', observacaoOficina: recado },
+      })
+      toast.success(`Agendamento ${ag.protocolo} confirmado e cliente notificado!`)
+      loadAgendamentos(agendFilter)
+    } catch (err) {
+      toast.error(err.message || 'Não foi possível confirmar o agendamento')
+    } finally {
+      setBusyAgendId(null)
+    }
+  }
+
+  const handleCancelarAgendamentoAdmin = async (ag) => {
+    const motivo = window.prompt(`Motivo do cancelamento do agendamento ${ag.protocolo}:`)
+    if (motivo === null) return
+    setBusyAgendId(ag.id)
+    try {
+      await adminFetch(`/api/admin/oficina/agendamentos/${ag.id}`, {
+        method: 'PATCH',
+        body: { status: 'CANCELADO', motivoCancelamento: motivo || 'Cancelado pela oficina' },
+      })
+      toast.success('Agendamento cancelado e cliente notificado.')
+      loadAgendamentos(agendFilter)
+    } catch (err) {
+      toast.error(err.message || 'Erro ao cancelar agendamento')
+    } finally {
+      setBusyAgendId(null)
+    }
+  }
+
+  const handleConverterAgendamentoEmOs = async (ag) => {
+    setBusyAgendId(ag.id)
+    try {
+      const osCriada = await adminFetch(`/api/admin/oficina/agendamentos/${ag.id}/converter-os`, {
+        method: 'POST',
+      })
+      toast.success(`OS ${osCriada.numeroOs} aberta a partir do agendamento!`)
+      navigate(`/admin/oficina/ordens?osId=${osCriada.id}`)
+    } catch (err) {
+      toast.error(err.message || 'Erro ao converter agendamento em Ordem de Serviço')
+    } finally {
+      setBusyAgendId(null)
+    }
+  }
 
   const handleQuickStatus = async (osId, nextStatus) => {
     setBusyOsId(osId)
@@ -189,6 +264,7 @@ export default function OficinaDashboard() {
             className="btn btn-outline"
             onClick={() => {
               loadDashboard()
+              loadAgendamentos(agendFilter)
               if (activeTab === 'REVISOES') loadRevisoes()
             }}
             disabled={loading}
@@ -214,6 +290,22 @@ export default function OficinaDashboard() {
           onClick={() => setActiveTab('PATIO')}
         >
           <FaWrench /> Carros na oficina ({data?.veiculosNoPatio ?? 0})
+        </button>
+        <button
+          type="button"
+          className={`ofc-tab-btn ${activeTab === 'AGENDAMENTOS' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('AGENDAMENTOS')}
+        >
+          <FaCalendarAlt /> Agendamentos Online
+          {(agendData?.pendentes ?? 0) > 0 ? (
+            <span className="admin-badge admin-badge-red" style={{ marginLeft: 4 }}>
+              {agendData.pendentes} novo(s)
+            </span>
+          ) : (agendData?.totalAtivos ?? 0) > 0 ? (
+            <span className="admin-badge admin-badge-amber" style={{ marginLeft: 4 }}>
+              {agendData.totalAtivos}
+            </span>
+          ) : null}
         </button>
         <button
           type="button"
@@ -370,6 +462,7 @@ export default function OficinaDashboard() {
                           </div>
                         ) : (
                           colItems.map((os) => {
+                            const stageInfo = getServiceStageInfo(os.status, os.statusPagamento)
                             return (
                               <div key={os.id} className="ofc-kanban-card">
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -399,6 +492,12 @@ export default function OficinaDashboard() {
                                     size="md"
                                   />
                                 </div>
+
+                                <ServiceStageTimeline
+                                  mode="compact"
+                                  status={os.status}
+                                  statusPagamento={os.statusPagamento}
+                                />
 
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                                   <strong style={{ fontSize: '0.96rem', color: '#fff' }}>
@@ -442,28 +541,47 @@ export default function OficinaDashboard() {
                                   </button>
                                 </div>
 
-                                <div style={{ display: 'grid', gridTemplateColumns: col.nextStatus ? '1fr 1fr' : '1fr', gap: 8 }}>
-                                  {col.nextStatus && (
+                                <div style={{ display: 'grid', gridTemplateColumns: stageInfo.nextAction ? '1fr 1fr' : '1fr', gap: 8 }}>
+                                  {stageInfo.nextAction && (
                                     <button
                                       type="button"
                                       className="admin-icon-btn"
                                       disabled={busyOsId === os.id}
-                                      onClick={() => handleQuickStatus(os.id, col.nextStatus)}
-                                      style={{ borderColor: 'rgba(245,158,11,0.5)', color: '#fde68a' }}
+                                      onClick={() => handleQuickStatus(os.id, stageInfo.nextAction.nextStatus)}
+                                      style={{
+                                        borderColor:
+                                          stageInfo.nextAction.nextStatus === 'PRONTO_RETIRADA'
+                                            ? 'rgba(34,197,94,0.6)'
+                                            : 'rgba(245,158,11,0.5)',
+                                        color:
+                                          stageInfo.nextAction.nextStatus === 'PRONTO_RETIRADA'
+                                            ? '#86efac'
+                                            : '#fde68a',
+                                        justifyContent: 'center',
+                                      }}
                                     >
-                                      {col.nextLabel}
+                                      {stageInfo.nextAction.shortLabel} →
                                     </button>
                                   )}
                                   <button
                                     type="button"
                                     className="btn btn-primary btn-sm"
+                                    style={
+                                      col.key === 'PRONTO'
+                                        ? { background: '#16a34a', borderColor: '#22c55e' }
+                                        : undefined
+                                    }
                                     onClick={() =>
                                       col.key === 'PDV'
                                         ? navigate('/pdv')
                                         : navigate(`/admin/oficina/ordens?osId=${os.id}`)
                                     }
                                   >
-                                    {col.key === 'PDV' ? 'Ir ao Caixa' : 'Abrir OS'}
+                                    {col.key === 'PDV'
+                                      ? 'Ir ao Caixa'
+                                      : col.key === 'PRONTO'
+                                        ? 'Receber / Entregar'
+                                        : 'Abrir OS'}
                                   </button>
                                 </div>
                               </div>
@@ -479,6 +597,7 @@ export default function OficinaDashboard() {
                 <div className="ofc-patio-grid">
                   {patioFiltrado.map((os) => {
                     const stMeta = OS_STATUS_META[os.status] || OS_STATUS_META.ORCAMENTO
+                    const stageInfo = getServiceStageInfo(os.status, os.statusPagamento)
                     return (
                       <div key={os.id} className="ofc-patio-card panel">
                         <div className="ofc-patio-head">
@@ -508,6 +627,12 @@ export default function OficinaDashboard() {
                           />
                         </div>
 
+                        <ServiceStageTimeline
+                          mode="compact"
+                          status={os.status}
+                          statusPagamento={os.statusPagamento}
+                        />
+
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                           <h3 className="ofc-patio-title">
                             <span>
@@ -535,6 +660,26 @@ export default function OficinaDashboard() {
                             {formatCurrency(Number(os.total || 0))}
                           </strong>
                           <div className="ofc-patio-actions">
+                            {stageInfo.nextAction && (
+                              <button
+                                type="button"
+                                className="admin-icon-btn"
+                                disabled={busyOsId === os.id}
+                                style={{
+                                  borderColor:
+                                    stageInfo.nextAction.nextStatus === 'PRONTO_RETIRADA'
+                                      ? 'rgba(34,197,94,0.6)'
+                                      : 'rgba(245,158,11,0.55)',
+                                  color:
+                                    stageInfo.nextAction.nextStatus === 'PRONTO_RETIRADA'
+                                      ? '#86efac'
+                                      : '#fde68a',
+                                }}
+                                onClick={() => handleQuickStatus(os.id, stageInfo.nextAction.nextStatus)}
+                              >
+                                {stageInfo.nextAction.shortLabel} →
+                              </button>
+                            )}
                             <button
                               type="button"
                               className="admin-icon-btn"
@@ -542,14 +687,19 @@ export default function OficinaDashboard() {
                               onClick={() => handleWhatsApp(os.id)}
                               title="Enviar link da OS no WhatsApp"
                             >
-                              <FaWhatsapp /> WhatsApp
+                              <FaWhatsapp />
                             </button>
                             <button
                               type="button"
                               className="btn btn-primary btn-sm"
+                              style={
+                                stageInfo.canPay
+                                  ? { background: '#16a34a', borderColor: '#22c55e' }
+                                  : undefined
+                              }
                               onClick={() => navigate(`/admin/oficina/ordens?osId=${os.id}`)}
                             >
-                              Abrir OS
+                              {stageInfo.canPay ? 'Receber / Entregar' : 'Abrir OS'}
                             </button>
                           </div>
                         </div>
@@ -560,6 +710,190 @@ export default function OficinaDashboard() {
               )}
               </AnimatedSwitchPanel>
             </>
+          )}
+        </div>
+      )}
+
+      {/* ==================== ABA 1.5: AGENDAMENTOS ONLINE DO SITE ==================== */}
+      {activeTab === 'AGENDAMENTOS' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+          <div className="admin-toolbar panel" style={{ justifyContent: 'space-between' }}>
+            <div>
+              <strong style={{ display: 'block', fontSize: '1rem' }}>
+                Agendamentos realizados pelos clientes no site
+              </strong>
+              <span className="admin-subtext">
+                Confirme o horário ou clique em <strong>Carro Chegou · Abrir OS</strong> para gerar a Ordem de Serviço já preenchida.
+              </span>
+            </div>
+
+            <div className="admin-filter-group">
+              {[
+                { key: 'ATIVOS', label: `Pendentes & Confirmados (${agendData.totalAtivos || 0})` },
+                { key: 'PENDENTE', label: `Aguardando (${agendData.pendentes || 0})` },
+                { key: 'CONFIRMADO', label: 'Confirmados' },
+                { key: 'EM_ATENDIMENTO', label: 'Já viraram OS' },
+                { key: 'TODOS', label: 'Todos' },
+              ].map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  className={`admin-icon-btn ${agendFilter === f.key ? 'is-primary' : ''}`}
+                  style={
+                    agendFilter === f.key
+                      ? { background: '#d97706', borderColor: '#f59e0b', color: '#fff' }
+                      : undefined
+                  }
+                  onClick={() => setAgendFilter(f.key)}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {loadingAgend ? (
+            <div className="skeleton" style={{ height: 240 }} />
+          ) : (agendData.agendamentos || []).length === 0 ? (
+            <div className="admin-card panel" style={{ textAlign: 'center', padding: '48px 24px', alignItems: 'center' }}>
+              <FaCalendarAlt style={{ fontSize: '2.2rem', color: '#f59e0b' }} />
+              <h3 style={{ margin: 0 }}>Nenhum agendamento neste filtro</h3>
+              <p className="admin-subtext" style={{ maxWidth: 460 }}>
+                Quando os clientes agendarem serviços pelo site em <code>/centro-automotivo</code>, os pedidos aparecerão aqui em tempo real.
+              </p>
+            </div>
+          ) : (
+            <div className="ofc-patio-grid">
+              {agendData.agendamentos.map((ag) => {
+                const foneDigits = String(ag.clienteTelefone || '').replace(/\D/g, '')
+                const waPhone = foneDigits.length >= 10 ? (foneDigits.startsWith('55') ? foneDigits : `55${foneDigits}`) : ''
+                const waMsg = encodeURIComponent(
+                  `Olá, *${ag.clienteNome}*! Aqui é da *GuinaCar Centro Automotivo* 🔧\n\n` +
+                    `Recebemos seu agendamento *${ag.protocolo}* do *${ag.montadora} ${ag.modelo}* (${formatPlaca(ag.placa)}) para *${fmtDateOnly(ag.dataAgendada)} às ${ag.horarioPreferencial}*.`
+                )
+                const waUrl = waPhone ? `https://wa.me/${waPhone}?text=${waMsg}` : `https://wa.me/?text=${waMsg}`
+
+                return (
+                  <div key={ag.id} className="ofc-patio-card panel">
+                    <div className="ofc-patio-head">
+                      <span className="ofc-patio-os-num">{ag.protocolo}</span>
+                      <span
+                        className={`admin-badge ${
+                          ag.status === 'CONFIRMADO' || ag.status === 'CONCLUIDO'
+                            ? 'admin-badge-green'
+                            : ag.status === 'PENDENTE'
+                              ? 'admin-badge-amber'
+                              : ag.status === 'EM_ATENDIMENTO'
+                                ? 'admin-badge-blue'
+                                : 'admin-badge-red'
+                        }`}
+                      >
+                        {ag.status === 'PENDENTE'
+                          ? 'Aguardando Confirmação'
+                          : ag.status === 'CONFIRMADO'
+                            ? 'Confirmado'
+                            : ag.status === 'EM_ATENDIMENTO'
+                              ? `OS ${ag.numeroOsGerada || ''}`
+                              : ag.status}
+                      </span>
+                    </div>
+
+                    <CarThumbnail
+                      montadora={ag.montadora}
+                      modelo={ag.modelo}
+                      carroceria={ag.carroceria}
+                      cor={ag.cor}
+                      placa={ag.placa}
+                      size="md"
+                    />
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: '0.86rem' }}>
+                      <strong style={{ color: '#fbbf24', fontSize: '0.98rem' }} className="mono">
+                        📅 {fmtDateOnly(ag.dataAgendada)} às {ag.horarioPreferencial} ({ag.periodo === 'MANHA' ? 'Manhã' : 'Tarde'})
+                      </strong>
+                      <strong style={{ color: '#fff', fontSize: '0.96rem' }}>
+                        {ag.montadora} {ag.modelo} {ag.anoModelo || ''} · Placa {formatPlaca(ag.placa)}
+                      </strong>
+                      <span style={{ color: 'var(--gray)' }}>
+                        Cliente: <strong style={{ color: '#fff' }}>{ag.clienteNome}</strong>
+                        {ag.clienteTelefone ? ` · ${ag.clienteTelefone}` : ''}
+                      </span>
+                      <span style={{ color: '#cbd5e1' }}>
+                        <strong>Serviços:</strong> {ag.servicosResumo || 'Avaliação técnica'}
+                        {Number(ag.valorEstimado || 0) > 0 && (
+                          <strong className="mono" style={{ color: '#4ade80', marginLeft: 6 }}>
+                            ({formatCurrency(Number(ag.valorEstimado))})
+                          </strong>
+                        )}
+                      </span>
+                      {ag.descricaoProblema && (
+                        <span style={{ color: 'var(--gray)' }}>
+                          <strong>Relato:</strong> {ag.descricaoProblema}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="ofc-patio-footer" style={{ flexWrap: 'wrap', gap: 8 }}>
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="admin-icon-btn"
+                        style={{ color: '#4ade80' }}
+                      >
+                        <FaWhatsapp /> WhatsApp
+                      </a>
+
+                      <div className="ofc-patio-actions" style={{ marginLeft: 'auto' }}>
+                        {ag.status === 'PENDENTE' && (
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            style={{ borderColor: 'rgba(34,197,94,0.6)', color: '#86efac' }}
+                            disabled={busyAgendId === ag.id}
+                            onClick={() => handleConfirmarAgendamento(ag)}
+                          >
+                            <FaCheckCircle /> Confirmar
+                          </button>
+                        )}
+                        {(ag.status === 'PENDENTE' || ag.status === 'CONFIRMADO') && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              style={{ background: '#d97706', borderColor: '#f59e0b' }}
+                              disabled={busyAgendId === ag.id}
+                              onClick={() => handleConverterAgendamentoEmOs(ag)}
+                            >
+                              <FaWrench /> Carro Chegou · Abrir OS
+                            </button>
+                            <button
+                              type="button"
+                              className="admin-icon-btn"
+                              style={{ color: '#fca5a5' }}
+                              disabled={busyAgendId === ag.id}
+                              onClick={() => handleCancelarAgendamentoAdmin(ag)}
+                              title="Cancelar agendamento"
+                            >
+                              <FaBan />
+                            </button>
+                          </>
+                        )}
+                        {ag.ordemServicoId && (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() => navigate(`/admin/oficina/ordens?osId=${ag.ordemServicoId}`)}
+                          >
+                            Abrir {ag.numeroOsGerada || 'OS'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
           )}
         </div>
       )}

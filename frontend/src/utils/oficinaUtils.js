@@ -28,12 +28,189 @@ export const CARROCERIAS = [
 export const OS_STATUS_META = {
   ORCAMENTO: { label: 'Orçamento', cls: 'admin-badge-gray', color: '#a1a1aa' },
   AGUARDANDO_APROVACAO: { label: 'Aguard. Aprovação', cls: 'admin-badge-amber', color: '#f59e0b' },
-  APROVADA: { label: 'Aprovada', cls: 'admin-badge-blue', color: '#3b82f6' },
-  EM_EXECUCAO: { label: 'Em Execução', cls: 'admin-badge-amber', color: '#fb923c' },
+  APROVADA: { label: 'Aprovado', cls: 'admin-badge-blue', color: '#3b82f6' },
+  EM_EXECUCAO: { label: 'Em Serviço no Box', cls: 'admin-badge-amber', color: '#fb923c' },
   AGUARDANDO_PECA: { label: 'Aguard. Peça', cls: 'admin-badge-red', color: '#f87171' },
-  PRONTO_RETIRADA: { label: 'Pronto p/ Retirada', cls: 'admin-badge-green', color: '#4ade80' },
-  CONCLUIDA: { label: 'Concluída', cls: 'admin-badge-green', color: '#22c55e' },
+  PRONTO_RETIRADA: { label: 'Pronto p/ Retirar', cls: 'admin-badge-green', color: '#4ade80' },
+  CONCLUIDA: { label: 'Pago & Entregue', cls: 'admin-badge-green', color: '#22c55e' },
   CANCELADA: { label: 'Cancelada', cls: 'admin-badge-red', color: '#ef4444' },
+}
+
+/**
+ * Linha do tempo unificada de 5 etapas (visível para Admin, Mecânico e Cliente):
+ * 1. Orçamento -> 2. Aprovado -> 3. Em Serviço -> 4. Pronto p/ Retirar (libera pagamento) -> 5. Pago & Entregue
+ */
+export const SERVICE_TIMELINE_STAGES = [
+  {
+    rank: 0,
+    num: 1,
+    statusKey: 'ORCAMENTO',
+    label: 'Orçamento',
+    hint: 'Diagnóstico e valores',
+  },
+  {
+    rank: 1,
+    num: 2,
+    statusKey: 'APROVADA',
+    label: 'Aprovado',
+    hint: 'Peças reservadas',
+  },
+  {
+    rank: 2,
+    num: 3,
+    statusKey: 'EM_EXECUCAO',
+    label: 'Em Serviço',
+    hint: 'Mecânico no box',
+  },
+  {
+    rank: 3,
+    num: 4,
+    statusKey: 'PRONTO_RETIRADA',
+    label: 'Pronto p/ Retirar',
+    hint: 'Libera o pagamento',
+  },
+  {
+    rank: 4,
+    num: 5,
+    statusKey: 'CONCLUIDA',
+    label: 'Pago & Entregue',
+    hint: 'Concluído após pagar',
+    lockedManual: true,
+  },
+]
+
+export function getServiceStageInfo(status = 'ORCAMENTO', statusPagamento = 'PENDENTE') {
+  const isPaid = statusPagamento === 'PAGO' || status === 'CONCLUIDA'
+  if (status === 'CANCELADA') {
+    return {
+      rank: -1,
+      stageNum: 0,
+      totalStages: 5,
+      canPay: false,
+      isFinishedReady: false,
+      isPaid: false,
+      isCanceled: true,
+      badgeLabel: 'Cancelada',
+      staffHint: 'Esta Ordem de Serviço foi cancelada e eventuais peças já voltaram ao estoque.',
+      clientTitle: 'Ordem de Serviço cancelada',
+      clientHint: 'Esta Ordem de Serviço foi encerrada sem execução. Em caso de dúvidas, fale com nossa oficina.',
+      nextAction: null,
+    }
+  }
+
+  if (isPaid) {
+    return {
+      rank: 4,
+      stageNum: 5,
+      totalStages: 5,
+      canPay: false,
+      isFinishedReady: true,
+      isPaid: true,
+      isCanceled: false,
+      badgeLabel: 'Pago & Entregue',
+      staffHint: 'Serviço finalizado, pagamento registrado e veículo entregue ao cliente.',
+      clientTitle: 'Veículo entregue e serviço concluído!',
+      clientHint: 'Seu pagamento foi confirmado e o serviço está dentro do prazo de garantia GuinaCar.',
+      nextAction: null,
+    }
+  }
+
+  switch (status) {
+    case 'ORCAMENTO':
+      return {
+        rank: 0,
+        stageNum: 1,
+        totalStages: 5,
+        canPay: false,
+        isFinishedReady: false,
+        isPaid: false,
+        isCanceled: false,
+        badgeLabel: '1/5 · Orçamento',
+        staffHint: 'Monte o diagnóstico, peças e serviços. Ainda não baixa peças do estoque nem libera pagamento.',
+        clientTitle: 'Seu veículo está em fase de orçamento',
+        clientHint: 'Confira abaixo os itens e valores levantados pela oficina. Você pode aprovar pelo celular em 1 clique!',
+        nextAction: { nextStatus: 'APROVADA', label: 'Aprovar Orçamento', shortLabel: 'Aprovar' },
+      }
+    case 'AGUARDANDO_APROVACAO':
+      return {
+        rank: 0,
+        stageNum: 1,
+        totalStages: 5,
+        canPay: false,
+        isFinishedReady: false,
+        isPaid: false,
+        isCanceled: false,
+        badgeLabel: '1/5 · Aguard. Aprovação',
+        staffHint: 'Orçamento enviado ao cliente. Assim que ele autorizar, avance para Aprovado.',
+        clientTitle: 'Aguardando a sua aprovação para iniciar o serviço',
+        clientHint: 'Revise o laudo, as fotos e o valor total abaixo e toque no botão verde para autorizar o serviço.',
+        nextAction: { nextStatus: 'APROVADA', label: 'Marcar como Aprovado', shortLabel: 'Aprovar' },
+      }
+    case 'APROVADA':
+      return {
+        rank: 1,
+        stageNum: 2,
+        totalStages: 5,
+        canPay: false,
+        isFinishedReady: false,
+        isPaid: false,
+        isCanceled: false,
+        badgeLabel: '2/5 · Aprovado',
+        staffHint: 'Orçamento autorizado e peças reservadas! Quando o mecânico começar a mexer no carro, avance para Em Serviço.',
+        clientTitle: 'Orçamento aprovado! Preparando início no box',
+        clientHint: 'Suas peças já estão separadas e nosso mecânico iniciará o serviço em seguida.',
+        nextAction: { nextStatus: 'EM_EXECUCAO', label: 'Iniciar Serviço no Box', shortLabel: 'Iniciar no Box' },
+      }
+    case 'AGUARDANDO_PECA':
+      return {
+        rank: 2,
+        stageNum: 3,
+        totalStages: 5,
+        canPay: false,
+        isFinishedReady: false,
+        isPaid: false,
+        isCanceled: false,
+        badgeLabel: '3/5 · Aguard. Peça',
+        staffHint: 'Carro em atendimento aguardando chegada de peça. O pagamento permanece bloqueado até o término do serviço.',
+        clientTitle: 'Em atendimento — aguardando chegada de peça',
+        clientHint: 'Seu veículo está sob nossos cuidados aguardando a entrega de componente específico para concluir a montagem.',
+        nextAction: { nextStatus: 'PRONTO_RETIRADA', label: 'Serviço Terminado (Pronto p/ Retirar)', shortLabel: 'Marcar Pronto' },
+      }
+    case 'EM_EXECUCAO':
+      return {
+        rank: 2,
+        stageNum: 3,
+        totalStages: 5,
+        canPay: false,
+        isFinishedReady: false,
+        isPaid: false,
+        isCanceled: false,
+        badgeLabel: '3/5 · Em Serviço no Box',
+        staffHint: 'Mecânico executando o serviço. Assim que terminar e revisar o carro, clique em Pronto p/ Retirar para liberar o pagamento.',
+        clientTitle: 'Nosso mecânico está trabalhando no seu veículo',
+        clientHint: 'O serviço está em execução no box neste momento. Avisaremos assim que estiver pronto para retirada!',
+        nextAction: { nextStatus: 'PRONTO_RETIRADA', label: 'Serviço Terminado (Pronto p/ Retirar)', shortLabel: 'Marcar Pronto' },
+      }
+    case 'PRONTO_RETIRADA':
+    default:
+      return {
+        rank: 3,
+        stageNum: 4,
+        totalStages: 5,
+        canPay: true,
+        isFinishedReady: true,
+        isPaid: false,
+        isCanceled: false,
+        badgeLabel: statusPagamento === 'ENVIADO_PDV' ? '4/5 · Pronto (No Caixa)' : '4/5 · Pronto p/ Retirar',
+        staffHint:
+          statusPagamento === 'ENVIADO_PDV'
+            ? 'Serviço finalizado! Esta OS já foi enviada para a fila do Caixa PDV aguardando o pagamento do cliente.'
+            : 'Serviço terminado! O pagamento já está liberado (aqui na Oficina ou no Caixa PDV).',
+        clientTitle: 'Tudo pronto! Seu veículo já pode ser retirado',
+        clientHint: 'O serviço foi finalizado e revisado pela equipe GuinaCar. Você já pode vir buscar o veículo e realizar o pagamento na loja.',
+        nextAction: null,
+      }
+  }
 }
 
 export const PAGAMENTO_OS_META = {

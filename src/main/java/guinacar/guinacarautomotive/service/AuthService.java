@@ -64,12 +64,29 @@ public class AuthService {
         if (usuarioRepository.existsByEmailIgnoreCase(emailNormalizado)) {
             throw new RegraNegocioException("Este e-mail já está cadastrado");
         }
-        if (usuarioRepository.existsByCpf(cpfNormalizado)) {
-            throw new RegraNegocioException("Este CPF já está cadastrado");
-        }
         passwordPolicyValidator.validar(request.senha());
 
-        Usuario usuario = new Usuario();
+        // Se o cliente já foi atendido presencialmente na oficina/balcão com este CPF (sem e-mail de login),
+        // vincula e ativa a conta existente para preservar automaticamente todos os veículos e histórico de OS!
+        Usuario usuario = usuarioRepository.findByCpf(cpfNormalizado).orElse(null);
+        if (usuario != null) {
+            if (usuario.getEmail() != null && !usuario.getEmail().isBlank()) {
+                throw new RegraNegocioException("Este CPF já está cadastrado. Faça login ou recupere sua senha.");
+            }
+            if (usuario.getRole() != Role.USER) {
+                throw new RegraNegocioException("Este CPF já está cadastrado");
+            }
+            usuario.setNome(request.nome().trim());
+            usuario.setEmail(emailNormalizado);
+            usuario.setSenha(passwordEncoder.encode(request.senha()));
+            if (!telefoneNormalizado.isEmpty()) {
+                usuario.setTelefone(telefoneNormalizado);
+            }
+            usuario.setAtivo(true);
+            return toUsuarioResponse(usuarioRepository.save(usuario));
+        }
+
+        usuario = new Usuario();
         usuario.setNome(request.nome().trim());
         usuario.setEmail(emailNormalizado);
         usuario.setSenha(passwordEncoder.encode(request.senha()));

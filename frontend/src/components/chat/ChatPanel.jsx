@@ -1,0 +1,502 @@
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { Link } from 'react-router-dom'
+import toast from 'react-hot-toast'
+import {
+  FaPaperPlane,
+  FaCamera,
+  FaTimes,
+  FaRobot,
+  FaClock,
+  FaBolt,
+  FaCheckDouble,
+  FaCheck,
+  FaExternalLinkAlt,
+  FaLock,
+  FaUnlock,
+  FaWrench,
+  FaBoxOpen,
+  FaChevronRight,
+} from 'react-icons/fa'
+import UserAvatar, { resolveAvatarUrl } from '../UserAvatar'
+import { API_BASE_URL } from '../../services/api'
+import './ChatWidget.css'
+
+function formatMsgTime(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+}
+
+const STATUS_META = {
+  ABERTA: { label: 'Em atendimento', cls: 'is-pedido' },
+  AGUARDANDO_EQUIPE: { label: 'Aguardando equipe', cls: 'is-waiting' },
+  RESPONDIDA: { label: 'Respondida', cls: 'is-answered' },
+  ENCERRADA: { label: 'Encerrada', cls: 'is-closed' },
+}
+
+export default function ChatPanel({
+  contextoTipo, // 'PEDIDO' | 'ORDEM_SERVICO' (opcional se conversaId for passado)
+  contextoId,
+  conversaId,
+  perspective = 'CLIENTE', // 'CLIENTE' | 'EQUIPE'
+  onClose,
+  onConversationUpdated,
+}) {
+  const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [sending, setSending] = useState(false)
+  const [uploadingImg, setUploadingImg] = useState(false)
+  const [text, setText] = useState('')
+  const [anexoUrl, setAnexoUrl] = useState('')
+  const [lightboxImg, setLightboxImg] = useState('')
+  const [showOptions, setShowOptions] = useState(true)
+
+  const bodyRef = useRef(null)
+  const fileRef = useRef(null)
+  const prevMsgCountRef = useRef(0)
+
+  const buildBaseUrl = useCallback(() => {
+    if (conversaId) return `${API_BASE_URL}/api/chat/conversas/${conversaId}`
+    return `${API_BASE_URL}/api/chat/contexto/${contextoTipo}/${contextoId}`
+  }, [conversaId, contextoTipo, contextoId])
+
+  const loadChat = useCallback(
+    async (silent = false) => {
+      if (!conversaId && (!contextoTipo || !contextoId)) return
+      if (!silent) setLoading(true)
+      try {
+        const token = localStorage.getItem('token')
+        const res = await fetch(buildBaseUrl(), {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}))
+          if (!silent) toast.error(err.message || 'Não foi possível abrir o chat.')
+          return
+        }
+        const payload = await res.json()
+        setData(payload)
+        onConversationUpdated?.(payload.conversa)
+      } catch {
+        if (!silent) toast.error('Erro de conexão ao carregar mensagens.')
+      } finally {
+        if (!silent) setLoading(false)
+      }
+    },
+    [buildBaseUrl, conversaId, contextoTipo, contextoId, onConversationUpdated]
+  )
+
+  useEffect(() => {
+    prevMsgCountRef.current = 0
+    setShowOptions(true)
+    loadChat(false)
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadChat(true)
+      }
+    }, 5500)
+    return () => clearInterval(timer)
+  }, [loadChat])
+
+  // Auto-scroll suave somente quando chegam novas mensagens
+  useEffect(() => {
+    const count = data?.mensagens?.length || 0
+    if (count > prevMsgCountRef.current && bodyRef.current) {
+      bodyRef.current.scrollTop = bodyRef.current.scrollHeight
+    }
+    prevMsgCountRef.current = count
+  }, [data?.mensagens?.length])
+
+  const sendPayload = async ({ conteudo = '', opcaoId = '', fotoUrl = '' }) => {
+    if (!conteudo.trim() && !opcaoId && !fotoUrl) return
+    setSending(true)
+    try {
+      const token = localStorage.getItem('token')
+      const res = await fetch(`${buildBaseUrl()}/mensagens`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          conteudo: conteudo.trim() || null,
+          opcaoId: opcaoId || null,
+          anexoUrl: fotoUrl || null,
+        }),
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        toast.error(err.message || 'Não foi possível enviar a mensagem.')
+        return
+      }
+      const updated = await res.json()
+      setData(updated)
+      setText('')
+      setAnexoUrl('')
+      onConversationUpdated?.(updated.conversa)
+    } catch {
+      toast.error('Erro ao enviar mensagem.')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    sendPayload({ conteudo: text, fotoUrl: anexoUrl })
+  }
+
+  const handleUploadImage = async (file) => {
+    if (!file) return
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('A imagem deve ter no máximo 5 MB.')
+      return
+    }
+    setUploadingImg(true)
+    try {
+      const token = localStorage.getItem('token')
+      const fd = new FormData()
+      fd.append('file', file)
+      const res = await fetch(`${API_BASE_URL}/api/chat/upload-anexo`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: fd,
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        toast.error(err.message || 'Não foi possível anexar a foto.')
+        return
+      }
+      const json = await res.json()
+      setAnexoUrl(json.url)
+      toast.success('Foto anexada! Escreva uma legenda ou clique em Enviar.')
+    } catch {
+      toast.error('Erro ao enviar imagem.')
+    } finally {
+      setUploadingImg(false)
+      if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
+  const handleToggleClosed = async () => {
+    if (!data?.conversa?.id) return
+    const nextStatus = data.conversa.status === 'ENCERRADA' ? 'ABERTA' : 'ENCERRADA'
+    try {
+      const token = localStorage.getItem('token')
+      const res = await fetch(`${API_BASE_URL}/api/admin/chat/conversas/${data.conversa.id}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status: nextStatus }),
+      })
+      if (res.ok) {
+        toast.success(nextStatus === 'ENCERRADA' ? 'Atendimento encerrado.' : 'Conversa reaberta!')
+        loadChat(true)
+      }
+    } catch {
+      toast.error('Erro ao atualizar status da conversa.')
+    }
+  }
+
+  const conversa = data?.conversa
+  const isOficina = (conversa?.contextoTipo || contextoTipo) === 'ORDEM_SERVICO'
+  const isStaffView = perspective === 'EQUIPE'
+  const statusInfo = STATUS_META[conversa?.status] || STATUS_META.ABERTA
+
+  const contextLink = conversa
+    ? isStaffView
+      ? isOficina
+        ? `/admin/oficina/ordens?osId=${conversa.contextoId}`
+        : `/admin/pedidos`
+      : isOficina
+      ? `/minha-oficina`
+      : `/meus-pedidos?pedido=${conversa.contextoId}`
+    : null
+
+  return (
+    <div className="gc-chat-panel">
+      {/* Cabeçalho */}
+      <div className={`gc-chat-head ${isOficina ? 'is-oficina' : ''}`}>
+        <div className="gc-chat-head-left">
+          {isStaffView ? (
+            <UserAvatar
+              name={conversa?.clienteNome || 'Cliente'}
+              photoUrl={conversa?.clienteFotoUrl}
+              size="sm"
+              accent={isOficina ? 'amber' : 'red'}
+            />
+          ) : (
+            <UserAvatar
+              name={isOficina ? 'OF' : 'GC'}
+              size="sm"
+              accent={isOficina ? 'amber' : 'red'}
+            />
+          )}
+
+          <div className="gc-chat-head-meta">
+            <div className="gc-chat-head-title">
+              <strong>
+                {isStaffView
+                  ? conversa?.clienteNome || 'Carregando...'
+                  : isOficina
+                  ? 'Chat com a Oficina GuinaCar'
+                  : 'Chat com a Loja GuinaCar'}
+              </strong>
+              <span className={`gc-chat-status-pill mono ${isOficina ? 'is-oficina' : 'is-pedido'}`}>
+                {isOficina ? <FaWrench size={10} /> : <FaBoxOpen size={10} />}
+                {conversa?.referenciaCodigo || (isOficina ? 'Oficina' : 'Pedido')}
+              </span>
+              {conversa && (
+                <span className={`gc-chat-status-pill mono ${statusInfo.cls}`}>{statusInfo.label}</span>
+              )}
+            </div>
+            <span className="gc-chat-head-sub">
+              {conversa?.referenciaResumo || 'Atendimento direto dentro do sistema GuinaCar'}
+            </span>
+          </div>
+        </div>
+
+        <div className="gc-chat-head-actions">
+          {contextLink && (
+            <Link
+              to={contextLink}
+              className="gc-chat-icon-btn"
+              title={isOficina ? 'Abrir Ordem de Serviço' : 'Abrir Pedido'}
+            >
+              <FaExternalLinkAlt size={13} />
+            </Link>
+          )}
+          {isStaffView && conversa && (
+            <button
+              type="button"
+              className="gc-chat-icon-btn"
+              onClick={handleToggleClosed}
+              title={conversa.status === 'ENCERRADA' ? 'Reabrir conversa' : 'Encerrar atendimento'}
+            >
+              {conversa.status === 'ENCERRADA' ? <FaUnlock size={13} /> : <FaLock size={13} />}
+            </button>
+          )}
+          {onClose && (
+            <button type="button" className="gc-chat-icon-btn" onClick={onClose} title="Fechar chat">
+              <FaTimes size={15} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Faixa de horário / status */}
+      <div className="gc-chat-info-bar">
+        <span>
+          <FaClock size={12} />
+          {data?.horarioAtendimento || 'Seg a Sex das 08h às 18h · Sáb das 08h às 13h'}
+        </span>
+        {!isStaffView && data?.opcoesAtendimento?.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowOptions((v) => !v)}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: isOficina ? '#fbbf24' : '#fca5a5',
+              fontSize: '0.75rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            {showOptions ? 'Ocultar opções rápidas' : 'Ver opções rápidas'}
+          </button>
+        )}
+      </div>
+
+      {/* Área de mensagens */}
+      <div ref={bodyRef} className={`gc-chat-body ${isOficina ? 'is-oficina' : ''}`}>
+        {loading ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="skeleton" style={{ height: 64, width: '75%', borderRadius: 12 }} />
+            <div className="skeleton" style={{ height: 52, width: '60%', alignSelf: 'flex-end', borderRadius: 12 }} />
+          </div>
+        ) : (
+          <>
+            {(data?.mensagens || []).map((msg) => {
+              const isBot = msg.remetenteTipo === 'BOT'
+              const isMine = isStaffView
+                ? msg.remetenteTipo === 'EQUIPE'
+                : msg.remetenteTipo === 'CLIENTE'
+
+              return (
+                <div
+                  key={msg.id}
+                  className={`gc-chat-msg-row ${isMine ? 'is-mine' : 'is-other'} ${isBot ? 'is-bot' : ''} ${
+                    isOficina ? 'is-oficina' : ''
+                  }`}
+                >
+                  {isBot ? (
+                    <span className="gc-avatar gc-avatar-xs gc-avatar-bot" title={msg.remetenteNome}>
+                      <FaRobot size={13} />
+                    </span>
+                  ) : (
+                    <UserAvatar
+                      name={msg.remetenteNome}
+                      photoUrl={msg.remetenteFotoUrl}
+                      size="xs"
+                      accent={msg.remetenteTipo === 'EQUIPE' ? (isOficina ? 'amber' : 'red') : 'blue'}
+                    />
+                  )}
+
+                  <div className="gc-chat-bubble">
+                    <div className="gc-chat-bubble-sender">
+                      <span>{msg.remetenteNome}</span>
+                      {msg.remetenteCargo && (
+                        <span className="gc-chat-bubble-role">{msg.remetenteCargo}</span>
+                      )}
+                    </div>
+                    <div>{msg.conteudo}</div>
+                    {msg.anexoUrl && (
+                      <img
+                        src={resolveAvatarUrl(msg.anexoUrl)}
+                        alt="Anexo enviado no chat"
+                        className="gc-chat-bubble-img"
+                        onClick={() => setLightboxImg(resolveAvatarUrl(msg.anexoUrl))}
+                      />
+                    )}
+                    <div className="gc-chat-bubble-foot mono">
+                      <span>{formatMsgTime(msg.criadaEm)}</span>
+                      {isMine && (msg.lida ? <FaCheckDouble size={11} /> : <FaCheck size={10} />)}
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+
+            {/* Opções interativas do Primeiro Atendimento (estilo Mercado Livre) */}
+            {!isStaffView && showOptions && data?.autoAtendimentoAtivo && data?.opcoesAtendimento?.length > 0 && (
+              <div className="gc-chat-options-box">
+                <div className="gc-chat-options-title mono">
+                  <FaBolt size={11} style={{ color: isOficina ? '#fbbf24' : '#e0122a' }} />
+                  Como podemos ajudar? Toque em uma opção para resposta rápida:
+                </div>
+                <div className="gc-chat-options-grid">
+                  {data.opcoesAtendimento.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`gc-chat-option-chip ${isOficina ? 'is-oficina' : ''}`}
+                      disabled={sending}
+                      onClick={() => sendPayload({ opcaoId: opt.id })}
+                    >
+                      <span>{opt.titulo}</span>
+                      <FaChevronRight size={10} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Respostas Rápidas da Equipe (1 clique) */}
+      {isStaffView && data?.respostasRapidasEquipe?.length > 0 && (
+        <div className="gc-chat-quick-bar">
+          <span className="gc-chat-quick-label mono">
+            <FaBolt size={11} style={{ color: '#fbbf24' }} /> Rápidas:
+          </span>
+          {data.respostasRapidasEquipe.map((rr) => (
+            <button
+              key={rr.id}
+              type="button"
+              className="gc-chat-quick-chip"
+              onClick={() => setText(rr.texto)}
+              title={rr.texto}
+            >
+              {rr.titulo}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Caixa de digitação + anexo */}
+      <form className="gc-chat-composer" onSubmit={handleSubmit}>
+        {anexoUrl && (
+          <div className="gc-chat-attach-preview">
+            <img src={resolveAvatarUrl(anexoUrl)} alt="Prévia do anexo" />
+            <span style={{ flex: 1 }}>Foto pronta para envio</span>
+            <button
+              type="button"
+              className="gc-chat-icon-btn"
+              onClick={() => setAnexoUrl('')}
+              title="Remover anexo"
+            >
+              <FaTimes size={12} />
+            </button>
+          </div>
+        )}
+
+        <div className="gc-chat-composer-row">
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            style={{ display: 'none' }}
+            onChange={(e) => handleUploadImage(e.target.files?.[0])}
+          />
+          <button
+            type="button"
+            className="gc-chat-icon-btn"
+            style={{ width: 42, height: 42 }}
+            onClick={() => fileRef.current?.click()}
+            disabled={uploadingImg || sending}
+            title="Enviar uma foto no chat"
+          >
+            <FaCamera size={15} />
+          </button>
+
+          <textarea
+            rows={1}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                handleSubmit(e)
+              }
+            }}
+            placeholder={
+              isStaffView
+                ? 'Escreva sua resposta para o cliente... (Enter para enviar)'
+                : 'Digite sua mensagem para a GuinaCar... (Enter para enviar)'
+            }
+            disabled={sending}
+          />
+
+          <button
+            type="submit"
+            className={`gc-chat-send-btn ${isOficina ? 'is-oficina' : ''}`}
+            disabled={sending || uploadingImg || (!text.trim() && !anexoUrl)}
+          >
+            <FaPaperPlane size={13} />
+            <span>{sending ? '...' : 'Enviar'}</span>
+          </button>
+        </div>
+      </form>
+
+      {/* Lightbox simples de imagem do chat */}
+      {lightboxImg && (
+        <div
+          className="gc-chat-modal-backdrop"
+          style={{ justifyContent: 'center', alignItems: 'center', zIndex: 1400 }}
+          onClick={() => setLightboxImg('')}
+        >
+          <img
+            src={lightboxImg}
+            alt="Foto ampliada"
+            style={{ maxWidth: '92vw', maxHeight: '88vh', borderRadius: 12, boxShadow: '0 20px 60px rgba(0,0,0,0.8)' }}
+          />
+        </div>
+      )}
+    </div>
+  )
+}

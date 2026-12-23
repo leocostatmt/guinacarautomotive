@@ -15,6 +15,7 @@ import {
 } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import AdminExportButtons from '../../components/AdminExportButtons'
+import UserAvatar from '../../components/UserAvatar'
 import { useAuth } from '../../context/AuthContext'
 import { adminFetch } from '../../services/adminApi'
 
@@ -376,25 +377,35 @@ export default function AdminUsers({ mode = 'CLIENTES' }) {
                     return (
                       <tr key={u.id}>
                         <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <strong>{u.nome}</strong>
-                            {isPj && (
-                              <span
-                                className="admin-badge admin-badge-amber"
-                                style={{ fontSize: '0.66rem', padding: '2px 7px' }}
-                              >
-                                CNPJ
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <UserAvatar
+                              name={u.nome}
+                              photoUrl={u.fotoPerfilUrl}
+                              size="sm"
+                              accent={u.mecanico ? 'amber' : u.role === 'ADMIN' ? 'red' : 'blue'}
+                            />
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                <strong>{u.nome}</strong>
+                                {isPj && (
+                                  <span
+                                    className="admin-badge admin-badge-amber"
+                                    style={{ fontSize: '0.66rem', padding: '2px 7px' }}
+                                  >
+                                    CNPJ
+                                  </span>
+                                )}
+                              </div>
+                              {isPj && u.razaoSocial && (
+                                <span className="admin-subtext" style={{ color: '#cbd5e1' }}>
+                                  Razão Social: {u.razaoSocial}
+                                </span>
+                              )}
+                              <span className="admin-subtext" style={!u.email ? { opacity: 0.55 } : undefined}>
+                                {u.email || 'Sem e-mail informado'}
                               </span>
-                            )}
+                            </div>
                           </div>
-                          {isPj && u.razaoSocial && (
-                            <span className="admin-subtext" style={{ color: '#cbd5e1' }}>
-                              Razão Social: {u.razaoSocial}
-                            </span>
-                          )}
-                          <span className="admin-subtext" style={!u.email ? { opacity: 0.55 } : undefined}>
-                            {u.email || 'Sem e-mail informado'}
-                          </span>
                         </td>
                         <td>
                           <span className="mono" style={!u.cnpj && !u.cpf ? { opacity: 0.55 } : undefined}>

@@ -28,6 +28,9 @@ const shot07OficinaOs = readImageDataUri('docs/manual-usuario/prints/07-oficina-
 const shot08OficinaAgenda = readImageDataUri('docs/manual-usuario/prints/08-oficina-agendamentos.png', 'image/png')
 const shot09PortalCliente = readImageDataUri('docs/manual-usuario/prints/09-portal-cliente-oficina.png', 'image/png')
 const shot10MinhaOficina = readImageDataUri('docs/manual-usuario/prints/10-minha-oficina-cliente.png', 'image/png')
+const shot11MinhaContaFoto = readImageDataUri('docs/manual-usuario/prints/11-minha-conta-foto-perfil.png', 'image/png')
+const shot12ChatCentral = readImageDataUri('docs/manual-usuario/prints/12-chat-central-mensagens.png', 'image/png')
+const shot13ChatAutoConfig = readImageDataUri('docs/manual-usuario/prints/13-chat-auto-atendimento-config.png', 'image/png')
 
 function renderRealScreen({ title, img, source, pins = [], legend = [] }) {
   const pinsHtml = pins
@@ -906,7 +909,7 @@ const html = `<!DOCTYPE html>
         <strong>Endereço:</strong> Rua Iguape, 7 — Jardim Maria Helena, Barueri/SP · CEP 06417-010<br/>
         <strong>Endereço do Sistema:</strong> https://guinacarautomotive.vercel.app<br/>
         <strong>Endereço Direto do Caixa (PDV):</strong> https://guinacarautomotive.vercel.app/pdv<br/>
-        <strong>Versão do Manual:</strong> 4.0 — Edição Visual Completa com Prints Reais das Telas e Passo a Passo Numerado
+        <strong>Versão do Manual:</strong> 4.1 — Edição Visual Completa com 13 Prints Reais Anotados Passo a Passo (Foto de Perfil + Chat &amp; Auto-Atendimento)
       </div>
     </div>
 
@@ -933,6 +936,9 @@ const html = `<!DOCTYPE html>
     <li class="toc-item" style="font-size:9.8pt;"><span>Figura 10 — Tela real de Agendamentos Online recebidos do site na Oficina</span><span class="toc-dots"></span><span class="toc-page">Cap. 8</span></li>
     <li class="toc-item" style="font-size:9.8pt;"><span>Figura 11 — Tela real do Site do Cliente: Tabela de Serviços e Agendamento Online</span><span class="toc-dots"></span><span class="toc-page">Cap. 8</span></li>
     <li class="toc-item" style="font-size:9.8pt;"><span>Figura 12 — Tela real "Minha Garagem &amp; Serviços": Acompanhamento ao Vivo pelo Cliente</span><span class="toc-dots"></span><span class="toc-page">Cap. 8</span></li>
+    <li class="toc-item" style="font-size:9.8pt;"><span>Figura 13 — Tela real "Minha Conta": Adicionar ou Trocar Foto de Perfil (Todos os Perfis)</span><span class="toc-dots"></span><span class="toc-page">Cap. 6</span></li>
+    <li class="toc-item" style="font-size:9.8pt;"><span>Figura 14 — Tela real da Central de Mensagens &amp; Chat (Loja e Oficina)</span><span class="toc-dots"></span><span class="toc-page">Cap. 6</span></li>
+    <li class="toc-item" style="font-size:9.8pt;"><span>Figura 15 — Tela real do Configurador de Mensagens Automáticas com Prévia ao Vivo</span><span class="toc-dots"></span><span class="toc-page">Cap. 6</span></li>
   </ul>
 
   <div class="callout callout-info" style="margin-top:28px;">
@@ -984,6 +990,8 @@ const html = `<!DOCTYPE html>
     <li class="toc-item lvl-2"><span>6.1 Atendendo pedidos da loja online (separados do balcão)</span><span class="toc-dots"></span><span class="toc-page">${PAGES.s6_1}</span></li>
     <li class="toc-item lvl-2"><span>6.2 Criando promoções, cupons e ofertas do Clube GuinaCar por e-mail</span><span class="toc-dots"></span><span class="toc-page">${PAGES.s6_2}</span></li>
     <li class="toc-item lvl-2"><span>6.3 Cadastrando Clientes e Funcionários com segurança</span><span class="toc-dots"></span><span class="toc-page">${PAGES.s6_3}</span></li>
+    <li class="toc-item lvl-2"><span>6.4 Foto de Perfil para Clientes, Funcionários, Mecânicos e Dono</span><span class="toc-dots"></span><span class="toc-page">${PAGES.s6_3}</span></li>
+    <li class="toc-item lvl-2"><span>6.5 Chat Interno estilo Mercado Livre &amp; Mensagens Automáticas</span><span class="toc-dots"></span><span class="toc-page">${PAGES.s6_3}</span></li>
 
     <li class="toc-item lvl-1"><span>7 PAINEL DE NOTAS FISCAIS (PARA USO FUTURO COM A SEFAZ)</span><span class="toc-dots"></span><span class="toc-page">${PAGES.s7}</span></li>
 
@@ -1781,6 +1789,96 @@ const html = `<!DOCTYPE html>
       { num: '2', label: 'Botão + CLIENTE CNPJ', color: 'amber', desc: 'Clique para cadastrar empresas, transportadoras ou frotas com CNPJ, Razão Social e Inscrição Estadual.' },
       { num: '3', label: 'Selo Dourado CNPJ', color: 'amber', desc: 'Identifica rapidamente os clientes empresa na lista para facilitar cobranças e faturamento de frota.' },
       { num: '4', label: 'Botão Editar', desc: 'Precisa mudar um telefone ou colocar o e-mail depois? Clique em Editar e salve em 2 segundos.' },
+    ],
+  })}
+
+  <h2>6.4 Foto de Perfil para Clientes, Funcionários, Mecânicos e Dono</h2>
+  <p>
+    Qualquer pessoa que usa o sistema (<strong>Cliente, Funcionário, Mecânico ou Dono</strong>) pode colocar
+    sua própria foto de perfil na tela <strong>Minha Conta</strong> (no menu lateral da Central Admin há um
+    atalho direto chamado <strong>Minha Conta &amp; Foto</strong>):
+  </p>
+  <ol class="step-list">
+    <li class="step-item">
+      <span class="step-num">1</span>
+      <div class="step-body">Clique em <strong>Minha Conta</strong> no menu superior (ou em <strong>Minha Conta &amp; Foto</strong> na barra esquerda do painel Admin).</div>
+    </li>
+    <li class="step-item">
+      <span class="step-num">2</span>
+      <div class="step-body">No quadro <strong>Foto de Perfil</strong>, clique no botão vermelho <strong>Adicionar Foto</strong> (ou arraste uma foto JPG, PNG ou WEBP de até 5 MB direto para o quadro).</div>
+    </li>
+    <li class="step-item">
+      <span class="step-num">3</span>
+      <div class="step-body">Pronto! A foto já aparece na hora no topo do site, na barra lateral e nas bolhas de conversa do Chat. Para trocar ou apagar depois, basta clicar em <strong>Trocar foto</strong> ou <strong>Remover</strong>.</div>
+    </li>
+  </ol>
+
+  ${renderRealScreen({
+    title: 'Figura 13 — Tela real "Minha Conta": como adicionar ou trocar a Foto de Perfil',
+    img: shot11MinhaContaFoto,
+    source: 'Fonte: Captura real da tela Minha Conta GuinaCar Automotive (2026).',
+    pins: [
+      { num: '1', top: '62%', left: '36%' },
+      { num: '2', top: '62%', left: '83%' },
+      { num: '3', top: '66%', left: '19%' },
+    ],
+    legend: [
+      { num: '1', label: 'Foto Circular de Perfil', desc: 'Mostra sua foto (ou suas iniciais). Clicar diretamente na bolinha também abre a escolha de foto!' },
+      { num: '2', label: 'Botão ADICIONAR / TROCAR FOTO', desc: 'Clique aqui para escolher uma imagem do computador ou celular (JPG, PNG ou WEBP até 5 MB).' },
+      { num: '3', label: 'Aba MENSAGENS / CHAT', desc: 'A bolinha vermelha mostra quantas mensagens novas o cliente recebeu da Loja ou da Oficina.' },
+    ],
+  })}
+
+  <h2>6.5 Chat Interno estilo Mercado Livre &amp; Mensagens Automáticas</h2>
+  <p>
+    Assim como no Mercado Livre, sempre que um cliente faz um <strong>Pedido na Loja</strong> ou tem um carro
+    em uma <strong>Ordem de Serviço na Oficina</strong>, ele pode abrir um chat direto dentro do sistema
+    (clicando em <strong>Falar com a Loja</strong> em Meus Pedidos ou <strong>Chat com a Oficina</strong> em
+    Minha Garagem) para tirar dúvidas ou enviar fotos — e a equipe responde tudo em um só lugar!
+  </p>
+
+  ${renderRealScreen({
+    title: 'Figura 14 — Tela real da Central de Mensagens & Chat (atendendo Loja e Oficina no mesmo lugar)',
+    img: shot12ChatCentral,
+    source: 'Fonte: Captura real da Central de Mensagens & Chat (/admin/atendimento) GuinaCar Automotive (2026).',
+    pins: [
+      { num: '1', top: '66%', left: '12%' },
+      { num: '2', top: '57%', left: '36%' },
+      { num: '3', top: '64%', left: '36%' },
+      { num: '4', top: '71%', left: '70%' },
+    ],
+    legend: [
+      { num: '1', label: 'Menu ATENDIMENTO & CHAT', desc: 'A bolinha vermelha avisa em tempo real quantas mensagens de clientes estão esperando resposta.' },
+      { num: '2', label: 'Filtros Rápidos', desc: 'Filtre em 1 clique por Todos, Pedidos Loja, Oficina ou apenas Não lidas.' },
+      { num: '3', label: 'Lista de Conversas', desc: 'Mostra a foto do cliente, o número do Pedido (vermelho) ou da OS (dourado) e quantas mensagens novas há.' },
+      { num: '4', label: 'Conversa ao Vivo + Respostas Rápidas', desc: 'Veja o atendimento automático já feito e responda ao cliente (com opção de enviar fotos e usar respostas prontas em 1 clique).' },
+    ],
+  })}
+
+  <p>
+    <strong>Como o Dono configura as Mensagens Automáticas do Primeiro Atendimento:</strong> clique na aba
+    <strong>Mensagens Automáticas (Primeiro Atendimento)</strong> em <strong>Atendimento &amp; Chat</strong>.
+    Você configura separadamente o atendimento de <strong>Pedidos da Loja</strong> e o da <strong>Oficina Mecânica</strong>:
+    edite a mensagem de boas-vindas, o horário de atendimento, os botões clicáveis que o cliente vê (com a
+    resposta automática de cada botão) e as <strong>Respostas Rápidas</strong> da equipe — vendo tudo na
+    <strong>Prévia ao Vivo</strong> ao lado antes de clicar em <strong>Salvar</strong>!
+  </p>
+
+  ${renderRealScreen({
+    title: 'Figura 15 — Tela real do Configurador de Mensagens Automáticas com Prévia ao Vivo (exclusivo Dono)',
+    img: shot13ChatAutoConfig,
+    source: 'Fonte: Captura real do Configurador de Auto-Atendimento GuinaCar Automotive (2026).',
+    pins: [
+      { num: '1', top: '41%', left: '56%' },
+      { num: '2', top: '52%', left: '50%', color: 'amber' },
+      { num: '3', top: '61%', left: '59%' },
+      { num: '4', top: '76%', left: '83%' },
+    ],
+    legend: [
+      { num: '1', label: 'Aba Mensagens Automáticas', desc: 'Tela exclusiva do Dono (Admin) para personalizar todo o primeiro atendimento do chat.' },
+      { num: '2', label: 'Escolher Loja ou Oficina', color: 'amber', desc: 'Configure mensagens e botões diferentes para quem comprou peças e para quem está com o carro na oficina.' },
+      { num: '3', label: 'Ligar / Desligar Auto-Atendimento', desc: 'Marque ou desmarque para ativar ou pausar as mensagens automáticas quando quiser.' },
+      { num: '4', label: 'Prévia ao Vivo do Cliente', desc: 'Mostra exatamente como a mensagem de boas-vindas e os botões clicáveis vão aparecer para o cliente!' },
     ],
   })}
 </div>

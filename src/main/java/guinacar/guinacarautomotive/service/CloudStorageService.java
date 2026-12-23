@@ -79,8 +79,11 @@ public class CloudStorageService {
         return salvarImagem(file, "produtos", extensao, contentType, request);
     }
 
+    private static final java.util.Set<String> PASTAS_PERMITIDAS = java.util.Set.of("produtos", "oficina", "perfis", "chat");
+
     public String salvarImagem(MultipartFile file, String pasta, String extensao, String contentType, HttpServletRequest request) {
-        String pastaSegura = ("oficina".equalsIgnoreCase(pasta)) ? "oficina" : "produtos";
+        String normalizada = pasta != null ? pasta.trim().toLowerCase() : "produtos";
+        String pastaSegura = PASTAS_PERMITIDAS.contains(normalizada) ? normalizada : "produtos";
         String nomeArquivo = UUID.randomUUID() + extensao;
 
         if (isCloudStorageAtivo()) {

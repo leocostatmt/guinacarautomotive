@@ -76,6 +76,9 @@ public class Usuario {
     @Column(name = "comissao_mecanico_pct", precision = 5, scale = 2, columnDefinition = "numeric(5,2) default 0")
     private BigDecimal comissaoMecanicoPct = BigDecimal.ZERO;
 
+    @Column(name = "foto_perfil_url", length = 500)
+    private String fotoPerfilUrl;
+
     @Column(name = "token_recuperacao_senha", length = 255)
     private String tokenRecuperacaoSenha;
 
@@ -243,6 +246,14 @@ public class Usuario {
 
     public void setComissaoMecanicoPct(BigDecimal comissaoMecanicoPct) {
         this.comissaoMecanicoPct = comissaoMecanicoPct;
+    }
+
+    public String getFotoPerfilUrl() {
+        return fotoPerfilUrl;
+    }
+
+    public void setFotoPerfilUrl(String fotoPerfilUrl) {
+        this.fotoPerfilUrl = fotoPerfilUrl;
     }
 
     public String getTokenRecuperacaoSenha() {

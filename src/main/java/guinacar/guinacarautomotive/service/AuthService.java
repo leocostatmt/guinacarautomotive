@@ -170,7 +170,14 @@ public class AuthService {
 
     private UsuarioResponse toUsuarioResponse(Usuario usuario) {
         return new UsuarioResponse(
-                usuario.getId(), usuario.getNome(), usuario.getEmail(),
-                usuario.getCpf(), usuario.getTelefone(), usuario.getRole().name());
+                usuario.getId(),
+                usuario.getNome(),
+                usuario.getEmail(),
+                usuario.getCpf(),
+                usuario.getTelefone(),
+                usuario.getRole().name(),
+                usuario.getFotoPerfilUrl(),
+                usuario.isMecanico(),
+                usuario.getCargo());
     }
 }

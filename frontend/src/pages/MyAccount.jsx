@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
@@ -15,8 +15,11 @@ import {
   FaEdit,
   FaStar,
   FaSearch,
+  FaCamera,
+  FaUpload,
 } from 'react-icons/fa'
 import AccountLayout from '../components/AccountLayout'
+import UserAvatar from '../components/UserAvatar'
 import { useAuth } from '../context/AuthContext'
 import { useFavorites } from '../context/FavoritesContext'
 import { useCart } from '../context/CartContext'
@@ -66,6 +69,13 @@ export default function MyAccount() {
   const [profileForm, setProfileForm] = useState({ nome: '', telefone: '' })
   const [profileErrors, setProfileErrors] = useState({})
   const [savingProfile, setSavingProfile] = useState(false)
+
+  // ---- Foto de Perfil (Avatar) ----
+  const photoInputRef = useRef(null)
+  const [uploadingPhoto, setUploadingPhoto] = useState(false)
+  const [removingPhoto, setRemovingPhoto] = useState(false)
+  const [draggingPhoto, setDraggingPhoto] = useState(false)
+  const [localPhotoPreview, setLocalPhotoPreview] = useState('')
 
   const [passwordForm, setPasswordForm] = useState({
     senhaAtual: '',
@@ -290,6 +300,86 @@ export default function MyAccount() {
     setProfileErrors((prev) => ({ ...prev, [e.target.name]: undefined }))
   }
 
+  const uploadProfilePhotoFile = async (file) => {
+    if (!file) return
+    const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
+    if (!allowed.includes((file.type || '').toLowerCase())) {
+      toast.error('Formato inválido. Escolha uma foto JPG, PNG ou WEBP.')
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('A foto deve ter no máximo 5 MB.')
+      return
+    }
+
+    const previewUrl = URL.createObjectURL(file)
+    setLocalPhotoPreview(previewUrl)
+    setUploadingPhoto(true)
+    try {
+      const token = localStorage.getItem('token')
+      const formData = new FormData()
+      formData.append('file', file)
+      const res = await fetch(`${API_BASE_URL}/api/conta/foto`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+      })
+
+      if (res.status === 401 || res.status === 403) {
+        logout()
+        toast.error('Sua sessão expirou. Faça login novamente.')
+        return
+      }
+
+      if (res.ok) {
+        const updated = await res.json()
+        setUser(updated)
+        toast.success('Foto de perfil atualizada com sucesso!')
+      } else {
+        const errData = await res.json().catch(() => ({}))
+        toast.error(errData.message || 'Não foi possível enviar a foto de perfil.')
+      }
+    } catch {
+      toast.error('Erro ao conectar com o servidor.')
+    } finally {
+      setUploadingPhoto(false)
+      setLocalPhotoPreview('')
+      URL.revokeObjectURL(previewUrl)
+      if (photoInputRef.current) photoInputRef.current.value = ''
+    }
+  }
+
+  const handleRemoveProfilePhoto = async () => {
+    if (!user?.fotoPerfilUrl) return
+    setRemovingPhoto(true)
+    try {
+      const token = localStorage.getItem('token')
+      const res = await fetch(`${API_BASE_URL}/api/conta/foto`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (res.ok) {
+        const updated = await res.json()
+        setUser(updated)
+        toast.success('Foto de perfil removida.')
+      } else {
+        const errData = await res.json().catch(() => ({}))
+        toast.error(errData.message || 'Não foi possível remover a foto.')
+      }
+    } catch {
+      toast.error('Erro ao conectar com o servidor.')
+    } finally {
+      setRemovingPhoto(false)
+    }
+  }
+
+  const roleInfo = (() => {
+    if (user?.role === 'ADMIN') return { label: 'Administrador', cls: 'is-admin', accent: 'red' }
+    if (user?.mecanico) return { label: user?.cargo || 'Mecânico', cls: 'is-mecanico', accent: 'amber' }
+    if (user?.role === 'FUNCIONARIO') return { label: user?.cargo || 'Funcionário', cls: 'is-staff', accent: 'blue' }
+    return { label: 'Cliente Ativo', cls: '', accent: 'red' }
+  })()
+
   const handleProfileSubmit = async (e) => {
     e.preventDefault()
     const nextErrors = {}
@@ -413,9 +503,7 @@ export default function MyAccount() {
           </div>
           <div>
             <span className="account-stat-label">Status da conta</span>
-            <span className="account-stat-value">
-              {user?.role === 'ADMIN' ? 'Administrador' : 'Cliente Ativo'}
-            </span>
+            <span className="account-stat-value">{roleInfo.label}</span>
           </div>
         </div>
 
@@ -438,6 +526,90 @@ export default function MyAccount() {
             <span className="account-stat-value">{itemCount}</span>
           </div>
         </Link>
+      </div>
+
+      {/* Foto de Perfil (Disponível para Clientes, Funcionários, Mecânicos e Administradores) */}
+      <div
+        className={`account-card panel profile-photo-dropzone ${draggingPhoto ? 'is-dragging' : ''}`}
+        onDragOver={(e) => {
+          e.preventDefault()
+          setDraggingPhoto(true)
+        }}
+        onDragLeave={() => setDraggingPhoto(false)}
+        onDrop={(e) => {
+          e.preventDefault()
+          setDraggingPhoto(false)
+          const dropped = e.dataTransfer?.files?.[0]
+          if (dropped) uploadProfilePhotoFile(dropped)
+        }}
+      >
+        <div className="account-card-head">
+          <h2>
+            <FaCamera /> Foto de Perfil
+          </h2>
+          <span className="mono">JPG, PNG ou WEBP · até 5 MB</span>
+        </div>
+
+        <div className="profile-photo-card">
+          <div className="profile-photo-left">
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              style={{ display: 'none' }}
+              onChange={(e) => uploadProfilePhotoFile(e.target.files?.[0])}
+            />
+            <button
+              type="button"
+              className="profile-photo-trigger"
+              onClick={() => photoInputRef.current?.click()}
+              disabled={uploadingPhoto || removingPhoto}
+              title="Clique para escolher ou trocar sua foto de perfil"
+            >
+              <UserAvatar
+                name={user?.nome || 'GuinaCar'}
+                photoUrl={localPhotoPreview || user?.fotoPerfilUrl}
+                size="xl"
+                accent={roleInfo.accent}
+              />
+              <span className="profile-photo-overlay">
+                <FaCamera size={18} />
+                <span>{uploadingPhoto ? 'Enviando...' : 'Trocar'}</span>
+              </span>
+            </button>
+
+            <div className="profile-photo-info">
+              <h3>
+                {user?.nome || 'Usuário GuinaCar'}
+                <span className={`profile-role-pill mono ${roleInfo.cls}`}>{roleInfo.label}</span>
+              </h3>
+              <p>
+                Adicione ou atualize sua foto de perfil clicando na imagem, usando o botão ao lado ou arrastando uma foto aqui. Ela aparecerá no menu da conta e nas conversas do chat.
+              </p>
+            </div>
+          </div>
+
+          <div className="profile-photo-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => photoInputRef.current?.click()}
+              disabled={uploadingPhoto || removingPhoto}
+            >
+              <FaUpload /> {uploadingPhoto ? 'Enviando...' : user?.fotoPerfilUrl ? 'Trocar foto' : 'Adicionar foto'}
+            </button>
+            {user?.fotoPerfilUrl && (
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={handleRemoveProfilePhoto}
+                disabled={uploadingPhoto || removingPhoto}
+              >
+                <FaTrash /> {removingPhoto ? 'Removendo...' : 'Remover'}
+              </button>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Dados Pessoais */}

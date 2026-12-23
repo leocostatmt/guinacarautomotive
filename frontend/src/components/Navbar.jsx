@@ -5,6 +5,7 @@ import { FaShoppingCart, FaBars, FaTimes, FaUser, FaUserPlus, FaSignOutAlt, FaRe
 import Logo from './Logo'
 import SearchBar from './SearchBar'
 import NotificationBell from './NotificationBell'
+import UserAvatar from './UserAvatar'
 import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
 import { useNotifications } from '../context/NotificationsContext'
@@ -89,7 +90,16 @@ export default function Navbar() {
                   aria-label={`Conta de ${primeiroNome}`}
                 >
                   <span className="user-dropdown-name">Olá, {primeiroNome}</span>
-                  <FaRegUserCircle size={20} />
+                  {user?.fotoPerfilUrl ? (
+                    <UserAvatar
+                      name={user?.nome}
+                      photoUrl={user?.fotoPerfilUrl}
+                      size="xs"
+                      accent={user?.mecanico ? 'amber' : 'red'}
+                    />
+                  ) : (
+                    <FaRegUserCircle size={20} />
+                  )}
                 </button>
 
                 {/* Menu que aparece no Hover (desktop) ou Toque (mobile/tablet) */}
@@ -104,6 +114,7 @@ export default function Navbar() {
                     Minha Garagem &amp; Oficina
                   </Link>
                   <Link to="/meus-pedidos">Meus Pedidos</Link>
+                  <Link to="/minhas-mensagens">Mensagens / Chat</Link>
                   <Link to="/notificacoes">
                     Notificações{unreadCount > 0 ? ` (${unreadCount})` : ''}
                   </Link>

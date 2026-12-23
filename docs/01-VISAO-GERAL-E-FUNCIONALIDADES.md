@@ -44,7 +44,8 @@ O sistema possui **3 perfis** aplicados no backend (Spring Security + JWT) e no 
   1. **Entrega:** ViaCEP automático, cotação dinâmica **Melhor Envio** (baseada em peso/dimensões reais da embalagem), frete grátis acima de R\$ 300,00 ou **Retirada na Loja Física (Barueri/SP — grátis)**.
   2. **Pagamento:** **PIX** (5% de desconto, QR Code real + polling a cada 5s), **Cartão de Crédito** (até 12x, tokenização SDK v2 PCI-DSS) ou **Boleto Bancário**.
   3. **Recálculo Exclusivo no Servidor:** preço, promoção, cupom, desconto PIX e frete são sempre recalculados no backend com reserva otimista (`@Version`).
-  4. **Pós-Venda (`/meus-pedidos`):** timeline de 5 etapas, rastreio, cancelamento antes do envio (estorno automático) e **solicitação de troca/devolução** analisada pelo Admin.
+  4. **Pós-Venda (`/meus-pedidos` e `/minhas-mensagens`):** timeline de 5 etapas, rastreio, **Chat estilo Mercado Livre direto com a Loja** (com opções clicáveis de primeiro atendimento e envio de fotos), cancelamento antes do envio (estorno automático) e **solicitação de troca/devolução** analisada pelo Admin.
+- **Foto de Perfil para Todos os Usuários (`/minha-conta`):** clientes, funcionários, mecânicos e administradores podem adicionar, trocar (clique ou arrastar e soltar) ou remover sua foto de perfil (JPG/PNG/WEBP até 5 MB), refletida na barra superior, menus da conta/admin, listagens e bolhas do chat.
 - **Páginas Legais (CDC + LGPD):** `/politica-de-trocas`, `/politica-de-privacidade`, `/termos-de-uso`, `/sobre` e `/contato`.
 
 ---
@@ -75,7 +76,8 @@ O menu lateral expansível ([AdminLayout.jsx](file:///c:/Software%20Projects/gui
 1. **Operação & Vendas:**
    - **Dashboard Executivo (`/admin`):** KPIs de faturamento (separando Online × Balcão), alertas de estoque baixo e pedidos recentes.
    - **Resumo & Gestão PDV (`/admin/pdv-auditoria`):** 6 subabas com filtros corrigidos de data e terminal (`Todos os PDVs` / `PDV 1` / `PDV 2`): *Log de Vendas & Consistência* (7 verificações automáticas diárias), *Resumo do Dia & Relatórios* (totais separados por PDV + vendas expansíveis item a item), *Relatório de Operadores*, *Histórico de Vendas*, *Sessões de Caixa* e *Logs de Auditoria*.
-   - **Pedidos & Envios (`/admin/pedidos`):** exclusivamente vendas **E-commerce** (nunca misturadas com o balcão), com Fila de Envios do Dia, Romaneio, Despacho/Rastreio e Gestão de Devoluções.
+   - **Pedidos & Envios (`/admin/pedidos`):** exclusivamente vendas **E-commerce** (nunca misturadas com o balcão), com Fila de Envios do Dia, Romaneio, Despacho/Rastreio, botão **Chat com Cliente** e Gestão de Devoluções.
+   - **Atendimento & Chat (`/admin/atendimento`):** central unificada de mensagens estilo Mercado Livre (Pedidos da Loja + Ordens de Serviço da Oficina) com contador de não lidas ao vivo, filtros por canal, respostas rápidas em 1 clique e **Configurador de Mensagens Automáticas** (exclusivo `ADMIN`, com prévia ao vivo, boas-vindas, horário, opções clicáveis de primeiro atendimento e acionamento opcional da equipe humana).
 2. **Catálogo & Comercial:**
    - **Produtos (`/admin/produtos`):** cadastro em 4 abas (Dados Gerais + **Markup sobre Custo**, Fotos R2, Specs, Aplicações Veiculares), **Preenchimento Inteligente com Google Gemini IA + Motor Local Autopeças (R\$ 0,00)** e **Importador de XML NF-e de Compra** (com conversão automática de caixa `CX`/`FD`/`PCT` para unidade `UN` e markup global/individual).
    - **Fornecedores (`/admin/fornecedores`):** gestão completa de distribuidoras (CNPJ, IE, representante, WhatsApp, prazo, condição de pagamento) vinculada aos produtos.

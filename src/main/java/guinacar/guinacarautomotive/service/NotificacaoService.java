@@ -169,6 +169,49 @@ public class NotificacaoService {
         }
     }
 
+    @Transactional
+    public void notificarMensagemChatCliente(Usuario cliente, String titulo, String mensagem, String linkUrl, String referenciaId) {
+        if (cliente == null || !cliente.isAtivo()) return;
+        if (cliente.getEmail() == null || cliente.getEmail().isBlank()) return;
+        try {
+            criarSeNaoDuplicada(
+                    cliente,
+                    TipoNotificacao.SISTEMA,
+                    titulo,
+                    mensagem,
+                    linkUrl != null ? linkUrl : "/minhas-mensagens",
+                    null,
+                    referenciaId,
+                    null,
+                    null
+            );
+        } catch (Exception ex) {
+            log.warn("Falha ao notificar mensagem de chat para cliente #{}: {}", cliente.getId(), ex.getMessage());
+        }
+    }
+
+    @Transactional
+    public void notificarMensagemChatEquipe(String titulo, String mensagem, String linkUrl, String referenciaId) {
+        try {
+            List<Usuario> equipe = usuarioRepository.findEquipeOficinaAtiva();
+            for (Usuario membro : equipe) {
+                criarSeNaoDuplicada(
+                        membro,
+                        TipoNotificacao.SISTEMA,
+                        titulo,
+                        mensagem,
+                        linkUrl != null ? linkUrl : "/admin/atendimento",
+                        null,
+                        referenciaId,
+                        null,
+                        null
+                );
+            }
+        } catch (Exception ex) {
+            log.warn("Falha ao notificar equipe sobre mensagem de chat: {}", ex.getMessage());
+        }
+    }
+
     // ==================== GATILHOS AUTOMÁTICOS DE PEDIDOS ====================
 
     @Transactional

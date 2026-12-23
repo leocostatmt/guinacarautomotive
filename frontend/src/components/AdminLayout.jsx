@@ -28,9 +28,13 @@ import {
   FaTools,
   FaClipboardCheck,
   FaCalendarCheck,
+  FaComments,
+  FaUserCircle,
 } from 'react-icons/fa'
 import { useAuth } from '../context/AuthContext'
 import LiveClock from './LiveClock'
+import UserAvatar from './UserAvatar'
+import { API_BASE_URL } from '../services/api'
 import '../pages/admin/AdminPages.css'
 import '../pages/oficina/OficinaPages.css'
 
@@ -140,6 +144,31 @@ const MENU_SECTIONS = [
             to: '/admin/pedidos?tab=TODOS&status=CANCELADO',
             match: { tab: 'TODOS', status: 'CANCELADO' },
             keywords: 'cancelamento',
+          },
+        ],
+      },
+      {
+        id: 'atendimento',
+        basePath: '/admin/atendimento',
+        label: 'Atendimento & Chat',
+        icon: FaComments,
+        roles: ['ADMIN', 'FUNCIONARIO'],
+        badgeKey: 'chat',
+        keywords: 'chat mensagens cliente atendimento automatico bot suporte duvidas',
+        children: [
+          {
+            label: 'Mensagens (Inbox)',
+            to: '/admin/atendimento?tab=INBOX',
+            match: { tab: 'INBOX' },
+            isDefault: true,
+            keywords: 'conversas clientes responder pedidos oficina',
+          },
+          {
+            label: 'Mensagens Automáticas',
+            to: '/admin/atendimento?tab=CONFIG',
+            match: { tab: 'CONFIG' },
+            roles: ['ADMIN'],
+            keywords: 'bot primeiro atendimento opcoes respostas rapidas configurar',
           },
         ],
       },
@@ -475,6 +504,15 @@ const OFICINA_MENU_SECTIONS = [
         keywords: 'agenda agendamento site cliente horario confirmar converter os',
       },
       {
+        id: 'oficina-chat',
+        to: '/admin/atendimento?tab=INBOX&tipo=ORDEM_SERVICO',
+        label: 'Chat com Clientes',
+        icon: FaComments,
+        roles: ['ADMIN', 'FUNCIONARIO'],
+        badgeKey: 'chatOficina',
+        keywords: 'chat mensagens cliente duvidas oficina atendimento',
+      },
+      {
         id: 'oficina-ordens',
         basePath: '/admin/oficina/ordens',
         label: 'Ordens de Serviço',
@@ -677,6 +715,35 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
   const activeSections = isOficinaEnv ? OFICINA_MENU_SECTIONS : MENU_SECTIONS
 
   const [menuQuery, setMenuQuery] = useState('')
+  const [chatBadges, setChatBadges] = useState({ total: 0, oficina: 0 })
+
+  useEffect(() => {
+    let active = true
+    const loadChatCounts = async () => {
+      const token = localStorage.getItem('token')
+      if (!token) return
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/chat/nao-lidas`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (res.ok && active) {
+          const data = await res.json()
+          setChatBadges({
+            total: Number(data?.totalNaoLidas || 0),
+            oficina: Number(data?.naoLidasOficina || 0),
+          })
+        }
+      } catch {
+        // silent
+      }
+    }
+    loadChatCounts()
+    const timer = setInterval(loadChatCounts, 20000)
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [location.pathname])
   const [expandedGroups, setExpandedGroups] = useState(() => {
     const initial = {}
     ;[...MENU_SECTIONS, ...OFICINA_MENU_SECTIONS].forEach((sec) => {
@@ -727,19 +794,22 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
       const items = sec.items
         .filter((it) => it.roles.includes(role))
         .map((it) => {
-          if (!normalizedQuery) return it
+          const visibleChildren = it.children
+            ? it.children.filter((ch) => !ch.roles || ch.roles.includes(role))
+            : null
+          if (!normalizedQuery) return visibleChildren ? { ...it, children: visibleChildren } : it
           const parentMatch =
             normalizeText(it.label).includes(normalizedQuery) ||
             normalizeText(it.keywords).includes(normalizedQuery)
-          if (!it.children) {
+          if (!visibleChildren) {
             return parentMatch ? it : null
           }
-          const matchingChildren = it.children.filter(
+          const matchingChildren = visibleChildren.filter(
             (ch) =>
               normalizeText(ch.label).includes(normalizedQuery) ||
               normalizeText(ch.keywords).includes(normalizedQuery)
           )
-          if (parentMatch) return it
+          if (parentMatch) return { ...it, children: visibleChildren }
           if (matchingChildren.length > 0) {
             return { ...it, children: matchingChildren }
           }
@@ -776,12 +846,34 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
       <div className="admin-shell">
         <aside className={`admin-sidebar panel ${isOficinaEnv ? 'is-oficina-mode' : ''}`}>
           <div className="admin-brand-box">
-            <div className="admin-brand-badge">
-              <FaShieldAlt />
-              <span className="mono">{user?.role === 'ADMIN' ? 'ADMIN · DONO' : 'FUNCIONÁRIO'}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <Link to="/minha-conta" title="Editar minha conta e foto de perfil">
+                <UserAvatar
+                  name={user?.nome || 'Gestor GuinaCar'}
+                  photoUrl={user?.fotoPerfilUrl}
+                  size="md"
+                  accent={user?.mecanico ? 'amber' : 'red'}
+                />
+              </Link>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div className="admin-brand-badge">
+                  <FaShieldAlt />
+                  <span className="mono">
+                    {user?.role === 'ADMIN'
+                      ? 'ADMIN · DONO'
+                      : user?.mecanico
+                      ? 'MECÂNICO'
+                      : 'FUNCIONÁRIO'}
+                  </span>
+                </div>
+                <strong style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {user?.nome || 'Gestor GuinaCar'}
+                </strong>
+                <small style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {user?.email}
+                </small>
+              </div>
             </div>
-            <strong>{user?.nome || 'Gestor GuinaCar'}</strong>
-            <small>{user?.email}</small>
           </div>
 
           {/* Switch de Ambiente: Autopeças ⇄ Centro Automotivo (Oficina) com pílula deslizante spring */}
@@ -857,6 +949,12 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
                   <div className="admin-nav-section-title mono">{sec.title}</div>
                   {sec.items.map((item) => {
                     const Icon = item.icon
+                    const badgeCount =
+                      item.badgeKey === 'chat'
+                        ? chatBadges.total
+                        : item.badgeKey === 'chatOficina'
+                        ? chatBadges.oficina
+                        : 0
                     if (!item.children) {
                       return (
                         <NavLink
@@ -871,6 +969,9 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
                         >
                           <Icon className="admin-nav-ico" />
                           <span className="admin-nav-text">{item.label}</span>
+                          {badgeCount > 0 && (
+                            <span className="admin-nav-unread mono">{badgeCount > 99 ? '99+' : badgeCount}</span>
+                          )}
                         </NavLink>
                       )
                     }
@@ -888,6 +989,9 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
                         >
                           <Icon className="admin-nav-ico" />
                           <span className="admin-nav-text">{item.label}</span>
+                          {badgeCount > 0 && (
+                            <span className="admin-nav-unread mono">{badgeCount > 99 ? '99+' : badgeCount}</span>
+                          )}
                           <span className="admin-nav-chevron">
                             {isOpen ? <FaChevronDown /> : <FaChevronRight />}
                           </span>
@@ -934,6 +1038,10 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
           </nav>
 
           <div className="admin-sidebar-footer">
+            <Link to="/minha-conta" className="admin-nav-link">
+              <FaUserCircle className="admin-nav-ico" />
+              <span className="admin-nav-text">Minha Conta &amp; Foto</span>
+            </Link>
             <Link to="/" className="admin-nav-link">
               <FaStore className="admin-nav-ico" />
               <span className="admin-nav-text">Voltar à Loja</span>

@@ -417,6 +417,7 @@ public class AdminUsuarioService {
                 u.getTipoPessoa(),
                 u.getCnpj(),
                 u.getRazaoSocial(),
-                u.getInscricaoEstadual());
+                u.getInscricaoEstadual(),
+                u.getFotoPerfilUrl());
     }
 }

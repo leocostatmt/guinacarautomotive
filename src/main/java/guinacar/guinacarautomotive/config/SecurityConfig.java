@@ -113,8 +113,10 @@ public class SecurityConfig {
                                 "/api/pdv/relatorio-diario",
                                 "/api/pdv/rotina/consistencia"
                         ).hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/chat/config/**").hasRole("ADMIN")
                         // Rotas operacionais permitidas para ADMIN e FUNCIONARIO
                         .requestMatchers(
+                                "/api/admin/chat/**",
                                 "/api/admin/pedidos/**",
                                 "/api/admin/produtos/**",
                                 "/api/admin/categorias/**",

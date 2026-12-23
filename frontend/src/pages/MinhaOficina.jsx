@@ -18,10 +18,12 @@ import {
   FaHistory,
   FaCalendarCheck,
   FaBan,
+  FaComments,
 } from 'react-icons/fa'
 import AccountLayout from '../components/AccountLayout'
 import CarThumbnail from '../components/CarThumbnail'
 import ServiceStageTimeline from '../components/oficina/ServiceStageTimeline'
+import ChatModal from '../components/chat/ChatModal'
 import { AnimatedLightbox } from '../components/MotionPrimitives'
 import { adminFetch } from '../services/adminApi'
 import { formatCurrency } from '../utils/formatCurrency'
@@ -61,6 +63,7 @@ export default function MinhaOficina() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = (searchParams.get('tab') || '').toUpperCase()
+  const osChatParam = searchParams.get('chat') === '1' && searchParams.get('os') ? Number(searchParams.get('os')) : null
 
   const [data, setData] = useState({
     veiculos: [],
@@ -72,6 +75,7 @@ export default function MinhaOficina() {
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState(null)
   const [lightboxUrl, setLightboxUrl] = useState(null)
+  const [chatOsId, setChatOsId] = useState(osChatParam)
 
   // Modal adicionar veículo na Minha Garagem
   const [carModalOpen, setCarModalOpen] = useState(false)
@@ -326,13 +330,23 @@ export default function MinhaOficina() {
                             Aberta em {fmtDateTime(os.criadoEm)}
                           </span>
                         </div>
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          onClick={() => printOrdemServicoA4(os)}
-                        >
-                          <FaPrint /> Imprimir / Salvar PDF da OS
-                        </button>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            style={{ borderColor: 'rgba(245, 158, 11, 0.55)', color: '#fde68a' }}
+                            onClick={() => setChatOsId(os.id)}
+                          >
+                            <FaComments style={{ color: '#fbbf24' }} /> Chat com a Oficina
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => printOrdemServicoA4(os)}
+                          >
+                            <FaPrint /> Imprimir / Salvar PDF da OS
+                          </button>
+                        </div>
                       </div>
 
                       <div className="mo-os-car-row">
@@ -1048,6 +1062,14 @@ export default function MinhaOficina() {
       )}
 
       <AnimatedLightbox url={lightboxUrl} onClose={() => setLightboxUrl(null)} alt="Foto ampliada da oficina" />
+
+      <ChatModal
+        open={Boolean(chatOsId)}
+        onClose={() => setChatOsId(null)}
+        contextoTipo="ORDEM_SERVICO"
+        contextoId={chatOsId}
+        perspective="CLIENTE"
+      />
     </AccountLayout>
   )
 }

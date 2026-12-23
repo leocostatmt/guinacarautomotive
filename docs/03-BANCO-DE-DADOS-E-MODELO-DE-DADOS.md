@@ -105,6 +105,17 @@ erDiagram
 | **`notas_fiscais_eventos`** | `NotaFiscalEvento` | Timeline imutável de eventos fiscais em tempo real (`nota_fiscal_id`, `pedido_id`, `modelo`, `tipo_evento`, `codigo_sefaz`, `mensagem`, `operador_nome`, `criado_em`). |
 | **`notas_fiscais_inutilizacoes`** | `NotaFiscalInutilizacao` | Registro oficial de faixas numéricas inutilizadas junto à SEFAZ (`modelo`, `serie`, `ano`, `numero_inicial`, `numero_final`, `justificativa`, `status`, `protocolo`, `codigo_sefaz`, **`xml_inutilizacao` (`TEXT`)**, `operador_nome`, `criado_em`). |
 
+### 3.6 Foto de Perfil & Sistema de Chat / Auto-Atendimento
+> A tabela **`usuarios`** também armazena **`foto_perfil_url`** (`VARCHAR(500)`), suportando avatares em Cloudflare R2/S3 (pasta `perfis/`) ou disco local para clientes, funcionários, mecânicos e administradores.
+
+| Tabela | Entidade Java | Finalidade e Colunas Principais |
+| :--- | :--- | :--- |
+| **`chat_conversas`** | `ConversaChat` | Conversa única por `(contexto_tipo, contexto_id)` (`PEDIDO` ou `ORDEM_SERVICO`): `referencia_codigo`, `referencia_resumo`, `cliente_id`, `status` (`ABERTA`/`AGUARDANDO_EQUIPE`/`RESPONDIDA`/`ENCERRADA`), `atendimento_humano_solicitado`, `nao_lidas_cliente`, `nao_lidas_equipe`, `ultima_mensagem_resumo`, `ultima_mensagem_em`. |
+| **`chat_mensagens`** | `MensagemChat` | Mensagens da conversa: `conversa_id`, `remetente_tipo` (`CLIENTE`/`EQUIPE`/`BOT`), `remetente_id`, `remetente_nome`, `remetente_cargo`, `conteudo` (`TEXT`), `anexo_url` (foto validada por magic bytes em `chat/`), `opcao_selecionada_titulo`, `lida`, `criada_em`. |
+| **`chat_auto_atendimento_config`** | `ChatAutoAtendimentoConfig` | Configuração editável pelo `ADMIN` por canal (`PEDIDO` e `ORDEM_SERVICO`): `ativo`, `nome_assistente`, `horario_atendimento`, `mensagem_boas_vindas`, `mensagem_fallback`, `atualizado_em`. |
+| **`chat_auto_atendimento_opcoes`** | `ChatOpcaoAutoAtendimento` | Opções clicáveis de primeiro atendimento exibidas ao cliente: `config_id`, `codigo`, `ordem`, `titulo`, `resposta_automatica`, `chamar_atendente`, `ativo`. |
+| **`chat_respostas_rapidas`** | `ChatRespostaRapida` | Atalhos de resposta em 1 clique para a equipe: `config_id`, `codigo`, `ordem`, `titulo`, `texto`. |
+
 ---
 
 ## 4. Proteções de Integridade & `DataSeeder`

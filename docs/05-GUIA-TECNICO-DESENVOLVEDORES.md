@@ -103,7 +103,8 @@ guinacarautomotive/
 - `GET /api/health` · `GET /api/produtos[/{slug}]` · `GET /api/veiculos/montadoras`
 - `POST /api/frete/cotar` · `POST /api/cupons/validar` · `GET /api/pagamentos/config`
 - `POST /api/auth/{cadastro|login|recuperar-senha|redefinir-senha}` · `GET /api/auth/me`
-- `PUT /api/conta/{perfil|senha}` · `CRUD /api/conta/enderecos` · `GET/PUT/DELETE /api/carrinho` · `GET/POST/DELETE /api/favoritos`
+- `PUT /api/conta/{perfil|senha}` · `POST/DELETE /api/conta/foto` (avatar de perfil JPG/PNG/WEBP ≤ 5 MB validado com magic bytes) · `CRUD /api/conta/enderecos` · `GET/PUT/DELETE /api/carrinho` · `GET/POST/DELETE /api/favoritos`
+- `GET/POST /api/chat/contexto/{PEDIDO|ORDEM_SERVICO}/{id}[/mensagens]` · `GET/POST /api/chat/conversas/{id}[/mensagens]` · `GET /api/chat/{minhas-conversas|nao-lidas}` · `POST /api/chat/upload-anexo`
 - `GET/POST /api/pedidos[/{id}]` · `PATCH /api/pedidos/{id}/cancelar` · `POST /api/pedidos/{id}/devolucao`
 - `GET/PATCH /api/notificacoes/**` · `POST /api/webhooks/{mercadopago|melhorenvio}`
 
@@ -121,6 +122,7 @@ guinacarautomotive/
 - **Fornecedores (`ADMIN`):** `CRUD /api/admin/fornecedores/**`, `GET /api/admin/fornecedores/resumo`
 - **Promoções, Clube GuinaCar & Cupons (`ADMIN`):** `CRUD /api/admin/promocoes/**`, `GET /api/admin/promocoes/clube/resumo`, `GET /api/admin/promocoes/{id}/preview-email`, `POST /api/admin/promocoes/{id}/enviar-email-clube`, `CRUD /api/admin/cupons/**`
 - **Clientes & Funcionários (`ADMIN`):** `CRUD /api/admin/usuarios/**`
+- **Central de Atendimento & Auto-Atendimento (`/api/admin/chat/**`):** `GET /api/admin/chat/conversas` (`ADMIN`/`FUNCIONARIO`), `PATCH /api/admin/chat/conversas/{id}/status` (`ADMIN`/`FUNCIONARIO`), `GET /api/admin/chat/config` (`ADMIN`/`FUNCIONARIO`), `PUT /api/admin/chat/config/{PEDIDO|ORDEM_SERVICO}` (estritamente `ADMIN`).
 - **Monitoramento Fiscal & XML (`/api/admin/notas-fiscais/**`):** catálogo completo de 20 endpoints no **[Doc 08](./08-MODULO-FISCAL-E-MONITORAMENTO-SEFAZ.md#5-endpoints-rest-do-módulo-fiscal-apiadminnotas-fiscais)**.
 
 ---

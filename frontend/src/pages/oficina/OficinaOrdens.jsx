@@ -29,10 +29,12 @@ import {
   FaCalendarCheck,
   FaBolt,
   FaLock,
+  FaComments,
 } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import CarThumbnail from '../../components/CarThumbnail'
 import ServiceStageTimeline from '../../components/oficina/ServiceStageTimeline'
+import ChatModal from '../../components/chat/ChatModal'
 import { AnimatedSwitchPanel, AnimatedLightbox } from '../../components/MotionPrimitives'
 import { adminFetch, adminUpload } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
@@ -137,6 +139,7 @@ export default function OficinaOrdens() {
 
   // Modal Assistente 4 Passos
   const [modalOpen, setModalOpen] = useState(false)
+  const [chatOsId, setChatOsId] = useState(null)
   const [step, setStep] = useState(1) // 1 | 2 | 3 | 4
   const [stepDir, setStepDir] = useState(1)
   const [step2SubTab, setStep2SubTab] = useState('ENTRADA') // 'ENTRADA' | 'SEMAFORO'
@@ -1220,6 +1223,15 @@ export default function OficinaOrdens() {
                             onClick={() => openExistingOs(o.id, 3)}
                           >
                             Abrir OS
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-icon-btn"
+                            style={{ borderColor: 'rgba(245, 158, 11, 0.45)', color: '#fde68a' }}
+                            title="Abrir chat com o cliente sobre esta OS"
+                            onClick={() => setChatOsId(o.id)}
+                          >
+                            <FaComments /> Chat
                           </button>
                           {stageInfo.canPay ? (
                             <button
@@ -2935,6 +2947,14 @@ export default function OficinaOrdens() {
 
       {/* Lightbox Foto Animado */}
       <AnimatedLightbox url={lightboxUrl} onClose={() => setLightboxUrl(null)} alt="Foto ampliada da OS" />
+
+      <ChatModal
+        open={Boolean(chatOsId)}
+        onClose={() => setChatOsId(null)}
+        contextoTipo="ORDEM_SERVICO"
+        contextoId={chatOsId}
+        perspective="EQUIPE"
+      />
     </AdminLayout>
   )
 }

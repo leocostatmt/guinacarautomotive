@@ -1,32 +1,52 @@
+import { useState, useEffect } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { FaUser, FaBoxOpen, FaHeart, FaSignOutAlt, FaBell, FaHistory, FaWrench } from 'react-icons/fa'
+import { FaUser, FaBoxOpen, FaHeart, FaSignOutAlt, FaBell, FaHistory, FaWrench, FaComments } from 'react-icons/fa'
 import Breadcrumb from './Breadcrumb'
+import UserAvatar from './UserAvatar'
 import { useAuth } from '../context/AuthContext'
 import { useFavorites } from '../context/FavoritesContext'
 import { useNotifications } from '../context/NotificationsContext'
+import { API_BASE_URL } from '../services/api'
 import '../pages/AccountPages.css'
 
 export default function AccountLayout({ eyebrow, title, subtitle, breadcrumbLabel, children }) {
   const { user, logout } = useAuth()
   const { favoritesCount } = useFavorites()
   const { unreadCount } = useNotifications()
+  const [chatUnread, setChatUnread] = useState(0)
   const navigate = useNavigate()
+
+  useEffect(() => {
+    let active = true
+    const fetchChatUnread = async () => {
+      const token = localStorage.getItem('token')
+      if (!token) return
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/chat/nao-lidas`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (res.ok && active) {
+          const data = await res.json()
+          setChatUnread(Number(data?.totalNaoLidas || 0))
+        }
+      } catch {
+        // silent
+      }
+    }
+    fetchChatUnread()
+    const timer = setInterval(fetchChatUnread, 25000)
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [])
 
   const handleLogout = () => {
     logout()
     toast.success('Você saiu da conta com sucesso.')
     navigate('/')
   }
-
-  const initials = user?.nome
-    ? user.nome
-        .split(' ')
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((n) => n[0].toUpperCase())
-        .join('')
-    : 'GC'
 
   return (
     <div className="page">
@@ -42,7 +62,12 @@ export default function AccountLayout({ eyebrow, title, subtitle, breadcrumbLabe
         <div className="account-layout">
           <aside className="account-sidebar panel">
             <div className="account-user-card">
-              <div className="account-avatar mono">{initials}</div>
+              <UserAvatar
+                name={user?.nome || 'Cliente GuinaCar'}
+                photoUrl={user?.fotoPerfilUrl}
+                size="md"
+                accent={user?.mecanico ? 'amber' : 'red'}
+              />
               <div className="account-user-meta">
                 <strong>{user?.nome || 'Cliente GuinaCar'}</strong>
                 <span>{user?.email || 'Carregando dados...'}</span>
@@ -72,6 +97,17 @@ export default function AccountLayout({ eyebrow, title, subtitle, breadcrumbLabe
               >
                 <FaBoxOpen />
                 <span>Meus Pedidos</span>
+              </NavLink>
+
+              <NavLink
+                to="/minhas-mensagens"
+                className={({ isActive }) => `account-nav-link ${isActive ? 'is-active' : ''}`}
+              >
+                <FaComments />
+                <span>Mensagens / Chat</span>
+                {chatUnread > 0 && (
+                  <span className="account-nav-badge mono">{chatUnread > 99 ? '99+' : chatUnread}</span>
+                )}
               </NavLink>
 
               <NavLink

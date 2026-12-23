@@ -6,6 +6,9 @@ public record UsuarioResponse(
         String email,
         String cpf,
         String telefone,
-        String role
+        String role,
+        String fotoPerfilUrl,
+        boolean mecanico,
+        String cargo
 ) {
 }

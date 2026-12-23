@@ -35,10 +35,12 @@ import MyOrders from './pages/MyOrders'
 import MyFavorites from './pages/MyFavorites'
 import Notifications from './pages/Notifications'
 import MyHistory from './pages/MyHistory'
+import MyMessages from './pages/MyMessages'
 import CentroAutomotivo from './pages/CentroAutomotivo'
 import MinhaOficina from './pages/MinhaOficina'
 import AdminDashboard from './pages/admin/AdminDashboard'
 import AdminOrders from './pages/admin/AdminOrders'
+import AdminChatCenter from './pages/admin/AdminChatCenter'
 import AdminProducts from './pages/admin/AdminProducts'
 import AdminSuppliers from './pages/admin/AdminSuppliers'
 import AdminPromotions from './pages/admin/AdminPromotions'
@@ -156,6 +158,14 @@ export default function App() {
                 }
               />
               <Route
+                path="/minhas-mensagens"
+                element={
+                  <PrivateRoute>
+                    <MyMessages />
+                  </PrivateRoute>
+                }
+              />
+              <Route
                 path="/meus-favoritos"
                 element={
                   <PrivateRoute>
@@ -194,6 +204,14 @@ export default function App() {
                 element={
                   <AdminRoute allowedRoles={['ADMIN', 'FUNCIONARIO']}>
                     <AdminOrders />
+                  </AdminRoute>
+                }
+              />
+              <Route
+                path="/admin/atendimento"
+                element={
+                  <AdminRoute allowedRoles={['ADMIN', 'FUNCIONARIO']}>
+                    <AdminChatCenter />
                   </AdminRoute>
                 }
               />

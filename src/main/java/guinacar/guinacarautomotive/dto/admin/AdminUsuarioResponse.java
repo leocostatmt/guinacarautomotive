@@ -19,6 +19,7 @@ public record AdminUsuarioResponse(
         String tipoPessoa,
         String cnpj,
         String razaoSocial,
-        String inscricaoEstadual
+        String inscricaoEstadual,
+        String fotoPerfilUrl
 ) {
 }

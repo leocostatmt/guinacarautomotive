@@ -21,8 +21,10 @@ import {
   FaClock,
   FaMapMarkerAlt,
   FaReceipt,
+  FaComments,
 } from 'react-icons/fa'
 import AccountLayout from '../components/AccountLayout'
+import ChatModal from '../components/chat/ChatModal'
 import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
 import { API_BASE_URL } from '../services/api'
@@ -251,8 +253,10 @@ export default function MyOrders() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const highlightedOrderId = searchParams.get('pedido') ? Number(searchParams.get('pedido')) : null
+  const openChatParam = searchParams.get('chat') === '1'
 
   const [orders, setOrders] = useState([])
+  const [chatOrderId, setChatOrderId] = useState(() => (openChatParam && highlightedOrderId ? highlightedOrderId : null))
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('TODOS')
   const [confirmingId, setConfirmingId] = useState(null)
@@ -856,6 +860,15 @@ export default function MyOrders() {
                     <button
                       type="button"
                       className="btn btn-outline"
+                      style={{ borderColor: 'rgba(224, 18, 42, 0.5)', color: '#fff' }}
+                      onClick={() => setChatOrderId(order.id)}
+                    >
+                      <FaComments style={{ color: '#e0122a' }} /> Falar com a Loja
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn btn-outline"
                       onClick={() => handleReorder(order)}
                     >
                       <FaRedo /> Comprar novamente
@@ -994,6 +1007,13 @@ export default function MyOrders() {
           </div>
         </div>
       )}
+      <ChatModal
+        open={Boolean(chatOrderId)}
+        onClose={() => setChatOrderId(null)}
+        contextoTipo="PEDIDO"
+        contextoId={chatOrderId}
+        perspective="CLIENTE"
+      />
     </AccountLayout>
   )
 }

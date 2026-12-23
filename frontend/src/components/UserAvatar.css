@@ -1,0 +1,210 @@
+/* =========================================================
+   USER AVATAR — Foto de Perfil Reutilizável (GuinaCar)
+   ========================================================= */
+.gc-avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  overflow: hidden;
+  flex-shrink: 0;
+  color: #ffffff;
+  font-weight: 700;
+  user-select: none;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(135deg, #e0122a, #991b1b);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.gc-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.gc-avatar.has-photo {
+  background: #141416;
+}
+
+.gc-avatar-xs {
+  width: 26px;
+  height: 26px;
+  font-size: 0.68rem;
+  border-width: 1.5px;
+}
+
+.gc-avatar-sm {
+  width: 34px;
+  height: 34px;
+  font-size: 0.78rem;
+}
+
+.gc-avatar-md {
+  width: 46px;
+  height: 46px;
+  font-size: 0.96rem;
+}
+
+.gc-avatar-lg {
+  width: 68px;
+  height: 68px;
+  font-size: 1.3rem;
+}
+
+.gc-avatar-xl {
+  width: 96px;
+  height: 96px;
+  font-size: 1.8rem;
+  border-width: 3px;
+}
+
+.gc-avatar-red {
+  background: linear-gradient(135deg, #e0122a, #8b0d1b);
+  border-color: rgba(224, 18, 42, 0.45);
+}
+
+.gc-avatar-amber {
+  background: linear-gradient(135deg, #f59e0b, #b45309);
+  border-color: rgba(245, 158, 11, 0.5);
+}
+
+.gc-avatar-blue {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  border-color: rgba(59, 130, 246, 0.45);
+}
+
+.gc-avatar-bot {
+  background: linear-gradient(135deg, #10b981, #047857);
+  border-color: rgba(16, 185, 129, 0.5);
+}
+
+.gc-avatar-neutral {
+  background: linear-gradient(135deg, #3f3f46, #27272a);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+/* ---- Card de Upload de Foto na Minha Conta ---- */
+.profile-photo-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.profile-photo-left {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+}
+
+.profile-photo-trigger {
+  position: relative;
+  border: none;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 999px;
+  display: inline-flex;
+}
+
+.profile-photo-trigger:hover .gc-avatar {
+  transform: scale(1.03);
+  border-color: #e0122a;
+  box-shadow: 0 0 0 4px rgba(224, 18, 42, 0.22);
+}
+
+.profile-photo-overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: rgba(9, 9, 11, 0.62);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.profile-photo-trigger:hover .profile-photo-overlay,
+.profile-photo-trigger:focus-visible .profile-photo-overlay {
+  opacity: 1;
+}
+
+.profile-photo-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.profile-photo-info h3 {
+  margin: 0;
+  font-size: 1.15rem;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.profile-photo-info p {
+  margin: 0;
+  font-size: 0.86rem;
+  color: #a1a1aa;
+  max-width: 460px;
+  line-height: 1.45;
+}
+
+.profile-role-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e4e4e7;
+}
+
+.profile-role-pill.is-admin {
+  border-color: rgba(224, 18, 42, 0.48);
+  background: rgba(224, 18, 42, 0.16);
+  color: #fca5a5;
+}
+
+.profile-role-pill.is-mecanico {
+  border-color: rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+}
+
+.profile-role-pill.is-staff {
+  border-color: rgba(59, 130, 246, 0.45);
+  background: rgba(59, 130, 246, 0.15);
+  color: #93c5fd;
+}
+
+.profile-photo-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.profile-photo-dropzone.is-dragging {
+  border-color: #e0122a !important;
+  box-shadow: 0 0 0 3px rgba(224, 18, 42, 0.25);
+  background: rgba(224, 18, 42, 0.06);
+}

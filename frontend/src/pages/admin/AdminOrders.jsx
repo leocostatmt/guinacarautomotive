@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { FaTruck, FaBoxOpen, FaEye, FaTimes, FaPaperPlane, FaPrint, FaUndo, FaCheckCircle, FaTimesCircle, FaFileInvoice } from 'react-icons/fa'
+import { FaTruck, FaBoxOpen, FaEye, FaTimes, FaPaperPlane, FaPrint, FaUndo, FaCheckCircle, FaTimesCircle, FaFileInvoice, FaComments } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import AdminExportButtons from '../../components/AdminExportButtons'
+import ChatModal from '../../components/chat/ChatModal'
 import { useAuth } from '../../context/AuthContext'
 import { adminFetch } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
@@ -198,6 +199,7 @@ export default function AdminOrders() {
   }
 
   const [detailOrder, setDetailOrder] = useState(null)
+  const [chatOrderId, setChatOrderId] = useState(null)
   const [detailNotas, setDetailNotas] = useState([])
   const [emittingNfe, setEmittingNfe] = useState(false)
   const [dispatchOrder, setDispatchOrder] = useState(null)
@@ -487,6 +489,15 @@ export default function AdminOrders() {
                                 <FaPaperPlane /> Despachar
                               </button>
                             )}
+                            <button
+                              type="button"
+                              className="admin-icon-btn"
+                              style={{ borderColor: 'rgba(224, 18, 42, 0.4)', color: '#fca5a5' }}
+                              onClick={() => setChatOrderId(order.id)}
+                              title="Abrir chat com o cliente sobre este pedido"
+                            >
+                              <FaComments /> Chat
+                            </button>
                             <button
                               type="button"
                               className="admin-icon-btn"
@@ -880,6 +891,13 @@ export default function AdminOrders() {
           </div>
         </div>
       )}
+      <ChatModal
+        open={Boolean(chatOrderId)}
+        onClose={() => setChatOrderId(null)}
+        contextoTipo="PEDIDO"
+        contextoId={chatOrderId}
+        perspective="EQUIPE"
+      />
     </AdminLayout>
   )
 }

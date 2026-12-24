@@ -1,5 +1,12 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import {
+  motion,
+  AnimatePresence,
+  useScroll,
+  useTransform,
+  useReducedMotion,
+} from 'framer-motion'
 import toast from 'react-hot-toast'
 import {
   FaWrench,
@@ -13,6 +20,10 @@ import {
   FaCheck,
   FaArrowRight,
   FaCamera,
+  FaChevronLeft,
+  FaChevronRight,
+  FaPause,
+  FaPlay,
 } from 'react-icons/fa'
 import CarThumbnail from '../components/CarThumbnail'
 import { useAuth } from '../context/AuthContext'
@@ -29,6 +40,69 @@ import './oficina/OficinaPages.css'
 import './CentroAutomotivo.css'
 
 const DRAFT_STORAGE_KEY = 'guinacar_agendamento_draft_v1'
+const OFICINA_HERO_SLIDE_MS = 7000
+
+const OFICINA_HERO_IMAGES = [
+  {
+    id: 'ofc-01',
+    image: '/images/oficina-hero/oficina-hero-01.jpg',
+    alt: 'Clássico vermelho com roda esportiva Porsche na oficina',
+    pos: 'center 58%',
+  },
+  {
+    id: 'ofc-02',
+    image: '/images/oficina-hero/oficina-hero-02.jpg',
+    alt: 'Motor Acura i-VTEC 2.4 DOHC em detalhe mecânico',
+    pos: 'center center',
+  },
+  {
+    id: 'ofc-03',
+    image: '/images/oficina-hero/oficina-hero-03.jpg',
+    alt: 'Traseira esportiva clássica com escapamento inox em estúdio',
+    pos: 'center 55%',
+  },
+  {
+    id: 'ofc-04',
+    image: '/images/oficina-hero/oficina-hero-04.jpg',
+    alt: 'Tampa de válvulas Honda DOHC VTEC vermelha em close',
+    pos: 'center center',
+  },
+  {
+    id: 'ofc-05',
+    image: '/images/oficina-hero/oficina-hero-05.jpg',
+    alt: 'Motor traseiro aberto preparado em oficina especializada',
+    pos: 'center 48%',
+  },
+  {
+    id: 'ofc-06',
+    image: '/images/oficina-hero/oficina-hero-06.jpg',
+    alt: 'Cofre de motor Honda DOHC VTEC com barra estabilizadora',
+    pos: 'center center',
+  },
+  {
+    id: 'ofc-07',
+    image: '/images/oficina-hero/oficina-hero-07.jpg',
+    alt: 'Motor Honda i-VTEC com iluminação escura de precisão',
+    pos: 'center center',
+  },
+]
+
+function shuffleHeroDeck(items, avoidFirstId = null) {
+  const arr = [...items]
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1))
+    const tmp = arr[i]
+    arr[i] = arr[j]
+    arr[j] = tmp
+  }
+  if (avoidFirstId && arr.length > 1 && arr[0].id === avoidFirstId) {
+    const swapIdx = 1 + Math.floor(Math.random() * (arr.length - 1))
+    const tmp = arr[0]
+    arr[0] = arr[swapIdx]
+    arr[swapIdx] = tmp
+  }
+  return arr
+}
 
 function nextBusinessDateIso() {
   const d = new Date()
@@ -41,6 +115,49 @@ export default function CentroAutomotivo() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { isLoggedIn, user } = useAuth()
+  const prefersReduced = useReducedMotion()
+
+  // Carrossel cinematográfico de fundo (ordem embaralhada a cada visita e a cada ciclo completo)
+  const heroRef = useRef(null)
+  const [heroDeck, setHeroDeck] = useState(() => shuffleHeroDeck(OFICINA_HERO_IMAGES))
+  const [heroIndex, setHeroIndex] = useState(0)
+  const [heroPaused, setHeroPaused] = useState(false)
+
+  const { scrollYProgress: heroScrollProgress } = useScroll({
+    target: heroRef,
+    offset: ['start start', 'end start'],
+  })
+  const heroMediaY = useTransform(heroScrollProgress, [0, 1], ['0%', '14%'])
+
+  const goNextHero = useCallback(() => {
+    setHeroIndex((prev) => {
+      if (prev + 1 < heroDeck.length) return prev + 1
+      const lastShownId = heroDeck[prev]?.id
+      setHeroDeck(shuffleHeroDeck(OFICINA_HERO_IMAGES, lastShownId))
+      return 0
+    })
+  }, [heroDeck])
+
+  const goPrevHero = useCallback(() => {
+    setHeroIndex((prev) => (prev - 1 + heroDeck.length) % heroDeck.length)
+  }, [heroDeck.length])
+
+  useEffect(() => {
+    if (heroPaused || prefersReduced) return undefined
+    const timer = setTimeout(goNextHero, OFICINA_HERO_SLIDE_MS)
+    return () => clearTimeout(timer)
+  }, [heroIndex, heroDeck, heroPaused, prefersReduced, goNextHero])
+
+  // Pré-carrega a próxima foto embaralhada para crossfade instantâneo sem piscadas
+  useEffect(() => {
+    const nextItem = heroDeck[(heroIndex + 1) % heroDeck.length]
+    if (nextItem?.image) {
+      const preload = new Image()
+      preload.src = nextItem.image
+    }
+  }, [heroIndex, heroDeck])
+
+  const activeHeroSlide = heroDeck[heroIndex] || OFICINA_HERO_IMAGES[0]
 
   const abaParam = (searchParams.get('aba') || 'TABELA').toUpperCase()
   const activeTab = abaParam === 'AGENDAR' ? 'AGENDAR' : 'TABELA'
@@ -288,62 +405,147 @@ export default function CentroAutomotivo() {
 
   return (
     <div className="page ca-page">
-      {/* HERO LIMPO E DIRETO */}
-      <section className="ca-hero">
-        <div className="container ca-hero-grid">
-          <div>
-            <span className="ca-eyebrow">
-              <FaWrench /> GuinaCar Centro Automotivo · Barueri/SP
-            </span>
-            <h1>Cuidado mecânico completo com transparência total.</h1>
-            <p>
-              Consulte nossa tabela oficial de serviços, agende seu horário online sem esperar em
-              fila e acompanhe cada etapa do seu veículo com fotos, laudo técnico e garantia.
-            </p>
-            <div className="ca-hero-ctas">
-              <button
-                type="button"
-                className="btn btn-primary ca-btn-amber"
-                onClick={() => setActiveTab('AGENDAR')}
-              >
-                <FaCalendarAlt /> Agendar Serviço Online
-              </button>
-              <Link
-                to={isLoggedIn ? '/minha-oficina' : '/login?redirect=%2Fminha-oficina'}
-                className="btn btn-outline"
-              >
-                <FaCar /> Minha Garagem &amp; Serviços ao Vivo
-              </Link>
+      {/* HERO CINEMATOGRÁFICO COM CARROSSEL ALEATÓRIO (MESMO ESTILO DA PÁGINA INICIAL) */}
+      <section ref={heroRef} className="ca-hero" aria-label="Centro Automotivo GuinaCar">
+        <motion.div
+          className="ca-hero-media-clip"
+          style={prefersReduced ? undefined : { y: heroMediaY }}
+          aria-hidden="true"
+        >
+          <AnimatePresence mode="sync">
+            <motion.div
+              key={activeHeroSlide.id}
+              className="ca-hero-slide-bg"
+              initial={{ opacity: 0, scale: prefersReduced ? 1 : 1.07 }}
+              animate={{ opacity: 1, scale: 1.01 }}
+              exit={{ opacity: 0 }}
+              transition={{
+                opacity: { duration: 0.9, ease: 'easeInOut' },
+                scale: { duration: OFICINA_HERO_SLIDE_MS / 1000, ease: 'easeOut' },
+              }}
+            >
+              <img
+                src={activeHeroSlide.image}
+                alt={activeHeroSlide.alt}
+                style={{ objectPosition: activeHeroSlide.pos || 'center center' }}
+              />
+            </motion.div>
+          </AnimatePresence>
+        </motion.div>
+
+        <div className="ca-hero-vignette" aria-hidden="true" />
+
+        <div className="container ca-hero-stage">
+          <div className="ca-hero-grid">
+            <div>
+              <span className="ca-eyebrow">
+                <FaWrench /> GuinaCar Centro Automotivo · Barueri/SP
+              </span>
+              <h1>Cuidado mecânico completo com transparência total.</h1>
+              <p>
+                Consulte nossa tabela oficial de serviços, agende seu horário online sem esperar em
+                fila e acompanhe cada etapa do seu veículo com fotos, laudo técnico e garantia.
+              </p>
+              <div className="ca-hero-ctas">
+                <button
+                  type="button"
+                  className="btn btn-primary ca-btn-amber"
+                  onClick={() => setActiveTab('AGENDAR')}
+                >
+                  <FaCalendarAlt /> Agendar Serviço Online
+                </button>
+                <Link
+                  to={isLoggedIn ? '/minha-oficina' : '/login?redirect=%2Fminha-oficina'}
+                  className="btn btn-outline ca-hero-btn-glass"
+                >
+                  <FaCar /> Minha Garagem &amp; Serviços ao Vivo
+                </Link>
+              </div>
+            </div>
+
+            <div className="ca-hero-highlights">
+              <div className="ca-highlight-row">
+                <div className="ca-highlight-icon">
+                  <FaCheckCircle />
+                </div>
+                <div>
+                  <strong>Tabela de Preços Transparente</strong>
+                  <span>Veja valores base, tempo estimado e garantia antes mesmo de sair de casa.</span>
+                </div>
+              </div>
+              <div className="ca-highlight-row">
+                <div className="ca-highlight-icon">
+                  <FaCamera />
+                </div>
+                <div>
+                  <strong>Acompanhamento ao Vivo em 5 Etapas</strong>
+                  <span>Receba fotos, laudo Semáforo e aprove o orçamento direto pelo celular.</span>
+                </div>
+              </div>
+              <div className="ca-highlight-row">
+                <div className="ca-highlight-icon">
+                  <FaShieldAlt />
+                </div>
+                <div>
+                  <strong>Só Pague Quando Estiver Pronto</strong>
+                  <span>Pagamento liberado somente após o serviço ser finalizado e revisado no box.</span>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div className="ca-hero-highlights">
-            <div className="ca-highlight-row">
-              <div className="ca-highlight-icon">
-                <FaCheckCircle />
-              </div>
-              <div>
-                <strong>Tabela de Preços Transparente</strong>
-                <span>Veja valores base, tempo estimado e garantia antes mesmo de sair de casa.</span>
-              </div>
+          {/* Barra discreta de controle do carrossel cinematográfico */}
+          <div className="ca-hero-controls">
+            <div className="ca-hero-dots" role="tablist" aria-label="Fotos do Centro Automotivo">
+              {heroDeck.map((slide, idx) => {
+                const isActive = idx === heroIndex
+                return (
+                  <button
+                    key={slide.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    aria-label={`Ver imagem ${idx + 1} de ${heroDeck.length}`}
+                    className={`ca-hero-dot ${isActive ? 'is-active' : ''}`}
+                    onClick={() => setHeroIndex(idx)}
+                  >
+                    {isActive && (
+                      <span
+                        key={`${slide.id}-${heroPaused ? 'paused' : 'run'}`}
+                        className={`ca-hero-dot-fill ${heroPaused ? 'is-paused' : ''}`}
+                        style={{ animationDuration: `${OFICINA_HERO_SLIDE_MS}ms` }}
+                      />
+                    )}
+                  </button>
+                )
+              })}
             </div>
-            <div className="ca-highlight-row">
-              <div className="ca-highlight-icon">
-                <FaCamera />
-              </div>
-              <div>
-                <strong>Acompanhamento ao Vivo em 5 Etapas</strong>
-                <span>Receba fotos, laudo Semáforo e aprove o orçamento direto pelo celular.</span>
-              </div>
-            </div>
-            <div className="ca-highlight-row">
-              <div className="ca-highlight-icon">
-                <FaShieldAlt />
-              </div>
-              <div>
-                <strong>Só Pague Quando Estiver Pronto</strong>
-                <span>Pagamento liberado somente após o serviço ser finalizado e revisado no box.</span>
-              </div>
+
+            <div className="ca-hero-nav-btns">
+              <button
+                type="button"
+                className="ca-hero-nav-btn"
+                onClick={goPrevHero}
+                aria-label="Imagem anterior"
+              >
+                <FaChevronLeft size={11} />
+              </button>
+              <button
+                type="button"
+                className="ca-hero-nav-btn"
+                onClick={() => setHeroPaused((p) => !p)}
+                aria-label={heroPaused ? 'Retomar rotação automática' : 'Pausar rotação automática'}
+              >
+                {heroPaused ? <FaPlay size={10} /> : <FaPause size={10} />}
+              </button>
+              <button
+                type="button"
+                className="ca-hero-nav-btn"
+                onClick={goNextHero}
+                aria-label="Próxima imagem"
+              >
+                <FaChevronRight size={11} />
+              </button>
             </div>
           </div>
         </div>

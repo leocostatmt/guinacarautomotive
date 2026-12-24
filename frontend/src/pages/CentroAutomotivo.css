@@ -8,46 +8,78 @@
 
 .ca-hero {
   position: relative;
-  min-height: clamp(430px, 56vh, 560px);
+  min-height: clamp(470px, 60vh, 580px);
   display: flex;
   align-items: stretch;
-  padding: 58px 0 28px;
+  padding: 52px 0 24px;
   border-bottom: 1px solid var(--line);
   overflow: hidden;
   isolation: isolate;
-  background: var(--bg);
+  background: #0b0b0d;
 }
 
 .ca-hero-media-clip {
   position: absolute;
-  top: -8%;
-  left: 0;
-  right: 0;
-  bottom: -4%;
+  inset: 0;
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
   will-change: transform;
 }
 
-.ca-hero-slide-bg {
+.ca-hero-slide-layer {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  will-change: transform, opacity;
-  backface-visibility: hidden;
-  transform-origin: center center;
 }
 
-.ca-hero-slide-bg img {
+/* Camada 1: preenchimento atmosférico suave com as cores reais da imagem */
+.ca-hero-ambient-img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  max-width: none;
+  object-fit: cover;
+  filter: blur(34px) brightness(0.32) saturate(1.25);
+  transform: scale(1.16);
+}
+
+/* Camada 2: foto principal em tamanho nativo (sem esticar para 1920px e sem estourar o zoom) */
+.ca-hero-sharp-wrap {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(780px, 58vw);
+  overflow: hidden;
+  will-change: transform;
+  transform-origin: center center;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.55) 14%,
+    #000 30%,
+    #000 92%,
+    rgba(0, 0, 0, 0.65) 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.55) 14%,
+    #000 30%,
+    #000 92%,
+    rgba(0, 0, 0, 0.65) 100%
+  );
+}
+
+.ca-hero-sharp-img {
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   object-position: center center;
   display: block;
-  filter: saturate(1.06) contrast(1.04);
+  filter: contrast(1.04) saturate(1.06);
 }
 
 .ca-hero-vignette {
@@ -59,19 +91,19 @@
   background:
     linear-gradient(
       95deg,
-      rgba(11, 11, 12, 0.94) 0%,
-      rgba(11, 11, 12, 0.78) 42%,
-      rgba(11, 11, 12, 0.42) 72%,
-      rgba(11, 11, 12, 0.68) 100%
+      rgba(11, 11, 13, 0.96) 0%,
+      rgba(11, 11, 13, 0.86) 36%,
+      rgba(11, 11, 13, 0.25) 58%,
+      rgba(11, 11, 13, 0.08) 85%,
+      rgba(11, 11, 13, 0.4) 100%
     ),
     linear-gradient(
       180deg,
-      rgba(11, 11, 12, 0.52) 0%,
-      rgba(11, 11, 12, 0.1) 24%,
-      rgba(11, 11, 12, 0.14) 68%,
-      rgba(11, 11, 12, 0.94) 100%
-    ),
-    radial-gradient(circle at 80% 18%, rgba(245, 158, 11, 0.14), transparent 52%);
+      rgba(11, 11, 13, 0.42) 0%,
+      rgba(11, 11, 13, 0) 20%,
+      rgba(11, 11, 13, 0.12) 66%,
+      rgba(11, 11, 13, 0.92) 100%
+    );
 }
 
 .ca-hero-stage {
@@ -83,12 +115,39 @@
   gap: 28px;
 }
 
-.ca-hero-grid {
+.ca-hero-copy {
+  max-width: 600px;
+  padding-top: 8px;
+}
+
+.ca-hero-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ca-hero-highlights-strip {
   display: grid;
-  grid-template-columns: 1.25fr 0.75fr;
-  gap: 28px;
-  align-items: center;
-  margin: auto 0;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  background: rgba(14, 14, 18, 0.78);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+}
+
+@media (max-width: 900px) {
+  .ca-hero-sharp-wrap {
+    width: 100%;
+    opacity: 0.42;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .ca-hero-highlights-strip {
+    grid-template-columns: 1fr;
+  }
 }
 
 .ca-hero-btn-glass {

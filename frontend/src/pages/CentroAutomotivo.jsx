@@ -405,7 +405,7 @@ export default function CentroAutomotivo() {
 
   return (
     <div className="page ca-page">
-      {/* HERO CINEMATOGRÁFICO COM CARROSSEL ALEATÓRIO (MESMO ESTILO DA PÁGINA INICIAL) */}
+      {/* HERO CINEMATOGRÁFICO COM CARROSSEL ALEATÓRIO (NITIDEZ NATIVA + FUNDO AMBIENTE) */}
       <section ref={heroRef} className="ca-hero" aria-label="Centro Automotivo GuinaCar">
         <motion.div
           className="ca-hero-media-clip"
@@ -415,20 +415,32 @@ export default function CentroAutomotivo() {
           <AnimatePresence mode="sync">
             <motion.div
               key={activeHeroSlide.id}
-              className="ca-hero-slide-bg"
-              initial={{ opacity: 0, scale: prefersReduced ? 1 : 1.07 }}
-              animate={{ opacity: 1, scale: 1.01 }}
+              className="ca-hero-slide-layer"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{
-                opacity: { duration: 0.9, ease: 'easeInOut' },
-                scale: { duration: OFICINA_HERO_SLIDE_MS / 1000, ease: 'easeOut' },
-              }}
+              transition={{ duration: 0.85, ease: 'easeInOut' }}
             >
+              {/* Camada 1: fundo atmosférico desfocado com as cores reais da foto */}
               <img
                 src={activeHeroSlide.image}
-                alt={activeHeroSlide.alt}
-                style={{ objectPosition: activeHeroSlide.pos || 'center center' }}
+                alt=""
+                className="ca-hero-ambient-img"
               />
+              {/* Camada 2: foto nítida em proporção natural (sem zoom exagerado nem perda de qualidade) */}
+              <motion.div
+                className="ca-hero-sharp-wrap"
+                initial={{ scale: prefersReduced ? 1 : 1.03 }}
+                animate={{ scale: 1 }}
+                transition={{ duration: OFICINA_HERO_SLIDE_MS / 1000, ease: 'easeOut' }}
+              >
+                <img
+                  src={activeHeroSlide.image}
+                  alt={activeHeroSlide.alt}
+                  className="ca-hero-sharp-img"
+                  style={{ objectPosition: activeHeroSlide.pos || 'center center' }}
+                />
+              </motion.div>
             </motion.div>
           </AnimatePresence>
         </motion.div>
@@ -436,41 +448,41 @@ export default function CentroAutomotivo() {
         <div className="ca-hero-vignette" aria-hidden="true" />
 
         <div className="container ca-hero-stage">
-          <div className="ca-hero-grid">
-            <div>
-              <span className="ca-eyebrow">
-                <FaWrench /> GuinaCar Centro Automotivo · Barueri/SP
-              </span>
-              <h1>Cuidado mecânico completo com transparência total.</h1>
-              <p>
-                Consulte nossa tabela oficial de serviços, agende seu horário online sem esperar em
-                fila e acompanhe cada etapa do seu veículo com fotos, laudo técnico e garantia.
-              </p>
-              <div className="ca-hero-ctas">
-                <button
-                  type="button"
-                  className="btn btn-primary ca-btn-amber"
-                  onClick={() => setActiveTab('AGENDAR')}
-                >
-                  <FaCalendarAlt /> Agendar Serviço Online
-                </button>
-                <Link
-                  to={isLoggedIn ? '/minha-oficina' : '/login?redirect=%2Fminha-oficina'}
-                  className="btn btn-outline ca-hero-btn-glass"
-                >
-                  <FaCar /> Minha Garagem &amp; Serviços ao Vivo
-                </Link>
-              </div>
+          <div className="ca-hero-copy">
+            <span className="ca-eyebrow">
+              <FaWrench /> GuinaCar Centro Automotivo · Barueri/SP
+            </span>
+            <h1>Cuidado mecânico completo com transparência total.</h1>
+            <p>
+              Consulte nossa tabela oficial de serviços, agende seu horário online sem esperar em
+              fila e acompanhe cada etapa do seu veículo com fotos, laudo técnico e garantia.
+            </p>
+            <div className="ca-hero-ctas">
+              <button
+                type="button"
+                className="btn btn-primary ca-btn-amber"
+                onClick={() => setActiveTab('AGENDAR')}
+              >
+                <FaCalendarAlt /> Agendar Serviço Online
+              </button>
+              <Link
+                to={isLoggedIn ? '/minha-oficina' : '/login?redirect=%2Fminha-oficina'}
+                className="btn btn-outline ca-hero-btn-glass"
+              >
+                <FaCar /> Minha Garagem &amp; Serviços ao Vivo
+              </Link>
             </div>
+          </div>
 
-            <div className="ca-hero-highlights">
+          <div className="ca-hero-bottom">
+            <div className="ca-hero-highlights-strip">
               <div className="ca-highlight-row">
                 <div className="ca-highlight-icon">
                   <FaCheckCircle />
                 </div>
                 <div>
                   <strong>Tabela de Preços Transparente</strong>
-                  <span>Veja valores base, tempo estimado e garantia antes mesmo de sair de casa.</span>
+                  <span>Valores base, tempo estimado e garantia antes de sair de casa.</span>
                 </div>
               </div>
               <div className="ca-highlight-row">
@@ -479,7 +491,7 @@ export default function CentroAutomotivo() {
                 </div>
                 <div>
                   <strong>Acompanhamento ao Vivo em 5 Etapas</strong>
-                  <span>Receba fotos, laudo Semáforo e aprove o orçamento direto pelo celular.</span>
+                  <span>Fotos, laudo Semáforo e aprovação do orçamento pelo celular.</span>
                 </div>
               </div>
               <div className="ca-highlight-row">
@@ -488,64 +500,64 @@ export default function CentroAutomotivo() {
                 </div>
                 <div>
                   <strong>Só Pague Quando Estiver Pronto</strong>
-                  <span>Pagamento liberado somente após o serviço ser finalizado e revisado no box.</span>
+                  <span>Pagamento liberado somente após o carro ser revisado no box.</span>
                 </div>
               </div>
             </div>
-          </div>
 
-          {/* Barra discreta de controle do carrossel cinematográfico */}
-          <div className="ca-hero-controls">
-            <div className="ca-hero-dots" role="tablist" aria-label="Fotos do Centro Automotivo">
-              {heroDeck.map((slide, idx) => {
-                const isActive = idx === heroIndex
-                return (
-                  <button
-                    key={slide.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    aria-label={`Ver imagem ${idx + 1} de ${heroDeck.length}`}
-                    className={`ca-hero-dot ${isActive ? 'is-active' : ''}`}
-                    onClick={() => setHeroIndex(idx)}
-                  >
-                    {isActive && (
-                      <span
-                        key={`${slide.id}-${heroPaused ? 'paused' : 'run'}`}
-                        className={`ca-hero-dot-fill ${heroPaused ? 'is-paused' : ''}`}
-                        style={{ animationDuration: `${OFICINA_HERO_SLIDE_MS}ms` }}
-                      />
-                    )}
-                  </button>
-                )
-              })}
-            </div>
+            {/* Barra discreta de controle do carrossel cinematográfico */}
+            <div className="ca-hero-controls">
+              <div className="ca-hero-dots" role="tablist" aria-label="Fotos do Centro Automotivo">
+                {heroDeck.map((slide, idx) => {
+                  const isActive = idx === heroIndex
+                  return (
+                    <button
+                      key={slide.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      aria-label={`Ver imagem ${idx + 1} de ${heroDeck.length}`}
+                      className={`ca-hero-dot ${isActive ? 'is-active' : ''}`}
+                      onClick={() => setHeroIndex(idx)}
+                    >
+                      {isActive && (
+                        <span
+                          key={`${slide.id}-${heroPaused ? 'paused' : 'run'}`}
+                          className={`ca-hero-dot-fill ${heroPaused ? 'is-paused' : ''}`}
+                          style={{ animationDuration: `${OFICINA_HERO_SLIDE_MS}ms` }}
+                        />
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
 
-            <div className="ca-hero-nav-btns">
-              <button
-                type="button"
-                className="ca-hero-nav-btn"
-                onClick={goPrevHero}
-                aria-label="Imagem anterior"
-              >
-                <FaChevronLeft size={11} />
-              </button>
-              <button
-                type="button"
-                className="ca-hero-nav-btn"
-                onClick={() => setHeroPaused((p) => !p)}
-                aria-label={heroPaused ? 'Retomar rotação automática' : 'Pausar rotação automática'}
-              >
-                {heroPaused ? <FaPlay size={10} /> : <FaPause size={10} />}
-              </button>
-              <button
-                type="button"
-                className="ca-hero-nav-btn"
-                onClick={goNextHero}
-                aria-label="Próxima imagem"
-              >
-                <FaChevronRight size={11} />
-              </button>
+              <div className="ca-hero-nav-btns">
+                <button
+                  type="button"
+                  className="ca-hero-nav-btn"
+                  onClick={goPrevHero}
+                  aria-label="Imagem anterior"
+                >
+                  <FaChevronLeft size={11} />
+                </button>
+                <button
+                  type="button"
+                  className="ca-hero-nav-btn"
+                  onClick={() => setHeroPaused((p) => !p)}
+                  aria-label={heroPaused ? 'Retomar rotação automática' : 'Pausar rotação automática'}
+                >
+                  {heroPaused ? <FaPlay size={10} /> : <FaPause size={10} />}
+                </button>
+                <button
+                  type="button"
+                  className="ca-hero-nav-btn"
+                  onClick={goNextHero}
+                  aria-label="Próxima imagem"
+                >
+                  <FaChevronRight size={11} />
+                </button>
+              </div>
             </div>
           </div>
         </div>

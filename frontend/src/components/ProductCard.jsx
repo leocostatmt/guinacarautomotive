@@ -7,6 +7,7 @@ import { useCart } from '../context/CartContext'
 import { useFavorites } from '../context/FavoritesContext'
 import { formatCurrency } from '../utils/formatCurrency'
 import { getCategoryBySlug } from '../data/categories'
+import { isReferenceImageUrl } from '../utils/productReferenceImages'
 import './ProductCard.css'
 
 export default function ProductCard({ product }) {
@@ -22,6 +23,7 @@ export default function ProductCard({ product }) {
   const stockCount = typeof product.stock === 'number' ? product.stock : 99
   const isOutOfStock = stockCount <= 0
   const isLowStock = stockCount > 0 && stockCount <= 5
+  const isIllustrative = isReferenceImageUrl(product.image)
 
   const handleAdd = (e) => {
     e.preventDefault()
@@ -68,6 +70,27 @@ export default function ProductCard({ product }) {
             </>
           ) : (
             categoryLabel && <span className="product-card-tag">{categoryLabel}</span>
+          )}
+          {isIllustrative && (
+            <span
+              className="mono"
+              style={{
+                position: 'absolute',
+                left: 8,
+                bottom: 8,
+                padding: '2px 7px',
+                borderRadius: 4,
+                fontSize: '0.62rem',
+                letterSpacing: '0.03em',
+                background: 'rgba(11, 11, 14, 0.78)',
+                border: '1px solid rgba(255, 255, 255, 0.14)',
+                color: '#d4d4d8',
+                backdropFilter: 'blur(4px)',
+              }}
+              title="Imagem ilustrativa de referência do tipo de peça"
+            >
+              Foto ilustrativa
+            </span>
           )}
         </Link>
         <motion.button

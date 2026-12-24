@@ -354,6 +354,32 @@ public class ProdutoService {
         return new MontadoraComModelosDTO.ModeloResumoDTO(salvo.getId(), salvo.getNome());
     }
 
+    @Transactional
+    public Map<String, Object> preencherFotosFaltantes() {
+        List<Produto> todos = produtoRepository.findAll();
+        int atualizados = 0;
+        for (Produto p : todos) {
+            boolean semCapa = p.getImage() == null || p.getImage().isBlank();
+            boolean semGaleria = p.getImages() == null || p.getImages().isEmpty();
+            if (semCapa && semGaleria) {
+                String catSlug = p.getCategory() != null ? p.getCategory().getSlug() : null;
+                String url = CatalogoImagemReferencia.sugerir(p.getName(), p.getNcm(), catSlug).url();
+                p.setImage(url);
+                p.getImages().add(url);
+                produtoRepository.save(p);
+                atualizados++;
+            }
+        }
+        String msg = atualizados > 0
+                ? atualizados + " produto(s) sem foto receberam automaticamente uma imagem de capa de referência!"
+                : "Todos os produtos cadastrados já possuem imagem de capa.";
+        return Map.of(
+                "atualizados", atualizados,
+                "totalAvaliados", todos.size(),
+                "mensagem", msg
+        );
+    }
+
     private void aplicarDados(Produto produto, ProdutoRequest request, String slug, Categoria categoria) {
         produto.setSlug(slug);
         produto.setName(request.name().trim());
@@ -399,6 +425,14 @@ public class ProdutoService {
         String capa = !galeria.isEmpty()
                 ? galeria.get(0)
                 : (request.image() != null && !request.image().isBlank() ? request.image().trim() : null);
+        // Em novos cadastros sem foto manual, atribui automaticamente capa de referência pelo tipo da peça
+        if (capa == null && produto.getId() == null) {
+            capa = CatalogoImagemReferencia.sugerir(
+                    produto.getName(),
+                    produto.getNcm(),
+                    categoria != null ? categoria.getSlug() : null
+            ).url();
+        }
         if (capa != null && galeria.isEmpty()) {
             galeria.add(capa);
         }

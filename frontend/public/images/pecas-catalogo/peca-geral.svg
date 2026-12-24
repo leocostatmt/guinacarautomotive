@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720" width="720" height="720">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="46%" r="62%">
+      <stop offset="0%" stop-color="#262831"/>
+      <stop offset="65%" stop-color="#141418"/>
+      <stop offset="100%" stop-color="#0b0b0e"/>
+    </radialGradient>
+    <linearGradient id="steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f4f4f5"/>
+      <stop offset="45%" stop-color="#9ca3af"/>
+      <stop offset="100%" stop-color="#3f444e"/>
+    </linearGradient>
+    <filter id="sh" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#000" flood-opacity="0.7"/>
+    </filter>
+  </defs>
+  <rect width="720" height="720" fill="url(#bg)"/>
+  <ellipse cx="360" cy="575" rx="230" ry="32" fill="#000" opacity="0.5"/>
+  <!-- Engrenagem traseira -->
+  <g filter="url(#sh)" opacity="0.9">
+    <circle cx="452" cy="392" r="118" fill="none" stroke="url(#steel)" stroke-width="34" stroke-dasharray="28 16"/>
+    <circle cx="452" cy="392" r="88" fill="#1c1e24" stroke="#9ca3af" stroke-width="8"/>
+    <circle cx="452" cy="392" r="36" fill="url(#steel)"/>
+    <circle cx="452" cy="392" r="18" fill="#141418"/>
+  </g>
+  <!-- Pistão de Motor em destaque -->
+  <g filter="url(#sh)" transform="rotate(-14 295 350)">
+    <!-- Cabeça do pistão -->
+    <rect x="196" y="182" width="198" height="158" rx="18" fill="url(#steel)" stroke="#525866" stroke-width="3"/>
+    <!-- Anéis de segmento -->
+    <rect x="196" y="212" width="198" height="8" fill="#1f2128"/>
+    <rect x="196" y="232" width="198" height="8" fill="#1f2128"/>
+    <rect x="196" y="252" width="198" height="10" fill="#e0122a" opacity="0.85"/>
+    <!-- Pino do pistão -->
+    <circle cx="295" cy="298" r="24" fill="#181a20" stroke="#d4d8e0" stroke-width="5"/>
+    <!-- Biela -->
+    <path d="M274 338 L316 338 L326 488 L264 488 Z" fill="url(#steel)" stroke="#525866" stroke-width="3"/>
+    <rect x="288" y="356" width="14" height="114" rx="6" fill="#23262e"/>
+    <circle cx="295" cy="512" r="46" fill="url(#steel)" stroke="#525866" stroke-width="3"/>
+    <circle cx="295" cy="512" r="26" fill="#141418" stroke="#9ca3af" stroke-width="4"/>
+  </g>
+</svg>

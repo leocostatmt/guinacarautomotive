@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720" width="720" height="720">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="46%" r="62%">
+      <stop offset="0%" stop-color="#262830"/>
+      <stop offset="65%" stop-color="#141418"/>
+      <stop offset="100%" stop-color="#0b0b0e"/>
+    </radialGradient>
+    <linearGradient id="alu" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#d4d8e0"/>
+      <stop offset="50%" stop-color="#8b929e"/>
+      <stop offset="100%" stop-color="#4e545e"/>
+    </linearGradient>
+    <linearGradient id="aluDark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3a3e47"/>
+      <stop offset="100%" stop-color="#1b1d22"/>
+    </linearGradient>
+    <linearGradient id="coolant" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fb7185"/>
+      <stop offset="100%" stop-color="#be123c"/>
+    </linearGradient>
+    <filter id="sh" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#000" flood-opacity="0.65"/>
+    </filter>
+  </defs>
+  <rect width="720" height="720" fill="url(#bg)"/>
+  <ellipse cx="360" cy="575" rx="250" ry="34" fill="#000" opacity="0.5"/>
+  <!-- Radiador de alumínio -->
+  <g filter="url(#sh)">
+    <rect x="112" y="195" width="356" height="318" rx="18" fill="url(#aluDark)" stroke="#525866" stroke-width="4"/>
+    <rect x="112" y="195" width="42" height="318" rx="10" fill="url(#alu)"/>
+    <rect x="426" y="195" width="42" height="318" rx="10" fill="url(#alu)"/>
+    <!-- Tampa superior radiador -->
+    <rect x="172" y="168" width="54" height="28" rx="6" fill="url(#alu)"/>
+    <rect x="164" y="160" width="70" height="14" rx="5" fill="#d4d8e0"/>
+    <!-- Bocais laterais -->
+    <rect x="78" y="232" width="38" height="30" rx="8" fill="url(#alu)"/>
+    <rect x="464" y="428" width="38" height="30" rx="8" fill="url(#alu)"/>
+    <!-- Aletas internas do radiador -->
+    <rect x="162" y="214" width="256" height="280" rx="6" fill="#23262e" stroke="#646b78" stroke-width="2"/>
+    <g stroke="#9ca3af" stroke-width="3" opacity="0.55">
+      <line x1="168" y1="234" x2="412" y2="234"/><line x1="168" y1="252" x2="412" y2="252"/>
+      <line x1="168" y1="270" x2="412" y2="270"/><line x1="168" y1="288" x2="412" y2="288"/>
+      <line x1="168" y1="306" x2="412" y2="306"/><line x1="168" y1="324" x2="412" y2="324"/>
+      <line x1="168" y1="342" x2="412" y2="342"/><line x1="168" y1="360" x2="412" y2="360"/>
+      <line x1="168" y1="378" x2="412" y2="378"/><line x1="168" y1="396" x2="412" y2="396"/>
+      <line x1="168" y1="414" x2="412" y2="414"/><line x1="168" y1="432" x2="412" y2="432"/>
+      <line x1="168" y1="450" x2="412" y2="450"/><line x1="168" y1="468" x2="412" y2="468"/>
+    </g>
+    <!-- Ventoinha sutil no centro -->
+    <circle cx="290" cy="354" r="96" fill="none" stroke="#9ca3af" stroke-width="5" opacity="0.4"/>
+    <circle cx="290" cy="354" r="24" fill="url(#alu)"/>
+  </g>
+  <!-- Frasco de Aditivo de Radiador (Rosa Orgânico) -->
+  <g filter="url(#sh)">
+    <path d="M518 292 L582 292 L598 334 L598 518 C598 532 587 542 574 542 L494 542 C481 542 470 532 470 518 L470 334 Z" fill="#2a2d36" stroke="#717888" stroke-width="3"/>
+    <path d="M478 395 L590 395 L590 516 C590 526 582 534 572 534 L496 534 C486 534 478 526 478 516 Z" fill="url(#coolant)" opacity="0.9"/>
+    <rect x="524" y="256" width="46" height="36" rx="6" fill="#d4d8e0"/>
+    <rect x="520" y="248" width="54" height="18" rx="6" fill="#e11d48"/>
+    <path d="M534 432 C534 432 558 462 558 478 C558 492 547 503 534 503 C521 503 510 492 510 478 C510 462 534 432 534 432 Z" fill="#fff" opacity="0.28"/>
+  </g>
+</svg>

@@ -48,7 +48,9 @@ public final class ProdutoAssistenteDTOs {
             Integer larguraCm,
             Integer comprimentoCm,
             List<ProdutoSpecDTO> specs,
-            List<AssistenteCompatibilidadeSugestao> compatibilidades
+            List<AssistenteCompatibilidadeSugestao> compatibilidades,
+            String imagemSugerida,
+            String imagemSugeridaLabel
     ) {}
 
     public record AssistenteStatusResponse(
@@ -92,7 +94,8 @@ public final class ProdutoAssistenteDTOs {
             String unidadeComercial,
             int quantidadeComprada,
             BigDecimal precoCusto,
-            BigDecimal precoVendaSugerido
+            BigDecimal precoVendaSugerido,
+            String imagemSugerida
     ) {}
 
     public record NfePreviewResponse(
@@ -124,12 +127,14 @@ public final class ProdutoAssistenteDTOs {
             int quantidadeEntrada,
             BigDecimal precoCusto,
             BigDecimal precoVenda,
-            boolean atualizarDadosFiscaisECusto
+            boolean atualizarDadosFiscaisECusto,
+            String imagemUrl
     ) {}
 
     public record NfeConfirmarRequest(
             boolean criarFornecedorSeNaoExistir,
             boolean enriquecerNovosComAssistente,
+            Boolean preencherFotoAutomatica,
             NfeFornecedorPreview fornecedor,
             List<NfeConfirmarItemRequest> itens
     ) {}

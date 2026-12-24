@@ -20,6 +20,7 @@ import { trackProductView } from '../services/userActivityApi'
 import { getCategoryBySlug } from '../data/categories'
 import { getBrandBySlug } from '../data/brands'
 import { formatCurrency } from '../utils/formatCurrency'
+import { isReferenceImageUrl } from '../utils/productReferenceImages'
 import './ProductDetail.css'
 
 function formatCepMask(value = '') {
@@ -158,8 +159,27 @@ export default function ProductDetail() {
 
         <div className="product-detail">
           <div className="product-detail-media-col">
-            <div className="product-detail-image panel">
+            <div className="product-detail-image panel" style={{ position: 'relative' }}>
               <img src={selectedImg || product.image} alt={product.name} />
+              {isReferenceImageUrl(selectedImg || product.image) && (
+                <span
+                  className="mono"
+                  style={{
+                    position: 'absolute',
+                    left: 12,
+                    bottom: 12,
+                    padding: '4px 10px',
+                    borderRadius: 6,
+                    fontSize: '0.72rem',
+                    background: 'rgba(11, 11, 14, 0.82)',
+                    border: '1px solid rgba(255, 255, 255, 0.16)',
+                    color: '#e4e4e7',
+                    backdropFilter: 'blur(6px)',
+                  }}
+                >
+                  Imagem meramente ilustrativa (referência do formato da peça)
+                </span>
+              )}
             </div>
             {gallery.length > 1 && (
               <div className="product-detail-thumbs">

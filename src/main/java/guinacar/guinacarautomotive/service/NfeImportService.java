@@ -199,7 +199,8 @@ public class NfeImportService {
                         uCom,
                         qtdComprada,
                         precoCusto,
-                        p.getPrice() != null ? p.getPrice() : precoVendaSugerido
+                        p.getPrice() != null ? p.getPrice() : precoVendaSugerido,
+                        !isBlank(p.getImage()) ? p.getImage() : sugLocal.imagemSugerida()
                 ));
             } else {
                 itens.add(new NfeItemPreview(
@@ -223,7 +224,8 @@ public class NfeImportService {
                         uCom,
                         qtdComprada,
                         precoCusto,
-                        precoVendaSugerido
+                        precoVendaSugerido,
+                        sugLocal.imagemSugerida()
                 ));
             }
         }
@@ -255,6 +257,7 @@ public class NfeImportService {
         int criados = 0;
         int atualizados = 0;
         int ignorados = 0;
+        boolean autoFoto = request.preencherFotoAutomatica() == null || Boolean.TRUE.equals(request.preencherFotoAutomatica());
 
         for (NfeConfirmarItemRequest item : request.itens()) {
             if (item == null || !item.selecionado()) {
@@ -288,6 +291,18 @@ public class NfeImportService {
                 }
                 if (!isBlank(item.localizacaoEstoque())) {
                     p.setLocalizacaoEstoque(truncar(item.localizacaoEstoque().trim(), 80));
+                }
+                if (autoFoto && isBlank(p.getImage()) && (p.getImages() == null || p.getImages().isEmpty())) {
+                    String imgRef = !isBlank(item.imagemUrl())
+                            ? truncar(item.imagemUrl().trim(), 500)
+                            : CatalogoImagemReferencia.sugerir(
+                                    p.getName(),
+                                    p.getNcm(),
+                                    p.getCategory() != null ? p.getCategory().getSlug() : null
+                            ).url();
+                    p.setImage(imgRef);
+                    p.getImages().clear();
+                    p.getImages().add(imgRef);
                 }
                 produtoRepository.save(p);
                 atualizados++;
@@ -362,6 +377,17 @@ public class NfeImportService {
                     }
                 } else {
                     novo.setDescription(nome + " — importado via NF-e de entrada.");
+                }
+
+                if (autoFoto) {
+                    String imgCapa = !isBlank(item.imagemUrl())
+                            ? truncar(item.imagemUrl().trim(), 500)
+                            : (enriq != null && !isBlank(enriq.imagemSugerida())
+                                    ? enriq.imagemSugerida()
+                                    : CatalogoImagemReferencia.sugerir(nome, novo.getNcm(), cat.getSlug()).url());
+                    novo.setImage(imgCapa);
+                    novo.getImages().clear();
+                    novo.getImages().add(imgCapa);
                 }
 
                 produtoRepository.save(novo);

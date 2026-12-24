@@ -12,6 +12,7 @@ import guinacar.guinacarautomotive.dto.produto.ProdutoAssistenteDTOs.NfeImportac
 import guinacar.guinacarautomotive.dto.produto.ProdutoAssistenteDTOs.NfePreviewResponse;
 import guinacar.guinacarautomotive.dto.produto.ProdutoDTO;
 import guinacar.guinacarautomotive.dto.produto.ProdutoRequest;
+import guinacar.guinacarautomotive.service.CatalogoImagemReferencia;
 import guinacar.guinacarautomotive.service.NfeImportService;
 import guinacar.guinacarautomotive.service.ProdutoAssistenteService;
 import guinacar.guinacarautomotive.service.ProdutoService;
@@ -78,6 +79,27 @@ public class AdminProdutoController {
             @RequestBody NfeConfirmarRequest request
     ) {
         return ResponseEntity.ok(nfeImportService.confirmarImportacao(request));
+    }
+
+    // ---- Biblioteca Visual de Fotos Automáticas por Tipo de Peça ----
+
+    @GetMapping("/produtos/fotos-referencia")
+    public ResponseEntity<List<CatalogoImagemReferencia.ItemReferencia>> listarFotosReferencia() {
+        return ResponseEntity.ok(CatalogoImagemReferencia.listarTodas());
+    }
+
+    @GetMapping("/produtos/fotos-referencia/sugerir")
+    public ResponseEntity<CatalogoImagemReferencia.ItemReferencia> sugerirFotoReferencia(
+            @RequestParam(required = false) String termo,
+            @RequestParam(required = false) String ncm,
+            @RequestParam(required = false) String categoria
+    ) {
+        return ResponseEntity.ok(CatalogoImagemReferencia.sugerir(termo, ncm, categoria));
+    }
+
+    @PostMapping("/produtos/preencher-fotos-faltantes")
+    public ResponseEntity<Map<String, Object>> preencherFotosFaltantes() {
+        return ResponseEntity.ok(produtoService.preencherFotosFaltantes());
     }
 
     @GetMapping("/produtos")

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720" width="720" height="720">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="46%" r="62%">
+      <stop offset="0%" stop-color="#252730"/>
+      <stop offset="65%" stop-color="#141418"/>
+      <stop offset="100%" stop-color="#0b0b0e"/>
+    </radialGradient>
+    <linearGradient id="blade" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#27272a"/>
+      <stop offset="50%" stop-color="#52525b"/>
+      <stop offset="100%" stop-color="#18181b"/>
+    </linearGradient>
+    <filter id="sh" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="16" stdDeviation="14" flood-color="#000" flood-opacity="0.7"/>
+    </filter>
+  </defs>
+  <rect width="720" height="720" fill="url(#bg)"/>
+  <ellipse cx="360" cy="560" rx="240" ry="30" fill="#000" opacity="0.45"/>
+  <!-- Par de Palhetas Aerodinâmicas Silicone Flat-Blade -->
+  <g filter="url(#sh)">
+    <!-- Palheta 1 (Maior) -->
+    <g transform="rotate(-34 330 330)">
+      <path d="M90 326 Q330 286 580 326 L576 346 Q330 310 94 346 Z" fill="url(#blade)" stroke="#71717a" stroke-width="2"/>
+      <path d="M94 346 Q330 310 576 346 L576 355 Q330 320 94 355 Z" fill="#09090b"/>
+      <rect x="292" y="294" width="76" height="34" rx="7" fill="#18181b" stroke="#a1a1aa" stroke-width="2.5"/>
+      <rect x="314" y="303" width="32" height="14" rx="3" fill="#e0122a"/>
+    </g>
+    <!-- Palheta 2 (Menor) -->
+    <g transform="translate(55, 86) rotate(-34 330 330)">
+      <path d="M135 326 Q330 292 535 326 L531 345 Q330 314 139 345 Z" fill="url(#blade)" stroke="#71717a" stroke-width="2"/>
+      <path d="M139 345 Q330 314 531 345 L531 353 Q330 323 139 353 Z" fill="#09090b"/>
+      <rect x="296" y="297" width="68" height="32" rx="7" fill="#18181b" stroke="#a1a1aa" stroke-width="2.5"/>
+      <rect x="316" y="306" width="28" height="12" rx="3" fill="#e0122a"/>
+    </g>
+  </g>
+</svg>

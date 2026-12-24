@@ -23,12 +23,19 @@ import {
   FaFileCode,
   FaCheckCircle,
   FaRobot,
+  FaSearch,
+  FaBolt,
 } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import AdminExportButtons from '../../components/AdminExportButtons'
 import { useAuth } from '../../context/AuthContext'
 import { adminFetch, adminUpload, adminUploadFile } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
+import {
+  PRODUCT_REFERENCE_GALLERY,
+  isReferenceImageUrl,
+  buildGoogleImageSearchUrl,
+} from '../../utils/productReferenceImages'
 
 const QUICK_SPECS = [
   'Posição',
@@ -222,7 +229,13 @@ export default function AdminProducts() {
   const [nfeItems, setNfeItems] = useState([])
   const [nfeCriarFornecedor, setNfeCriarFornecedor] = useState(true)
   const [nfeEnriquecerNovos, setNfeEnriquecerNovos] = useState(true)
+  const [nfePreencherFoto, setNfePreencherFoto] = useState(true)
   const [nfeConfirming, setNfeConfirming] = useState(false)
+
+  // Fotos automáticas por tipo de peça (Galeria Pronta + Preenchimento em Massa)
+  const [showRefGallery, setShowRefGallery] = useState(false)
+  const [autoPhotoLoading, setAutoPhotoLoading] = useState(false)
+  const [fillingMissingPhotos, setFillingMissingPhotos] = useState(false)
 
   const loadAuxData = useCallback(async () => {
     try {
@@ -421,21 +434,28 @@ export default function AdminProducts() {
   }
 
   // ---- Fotos e Sequência ----
-  const handleFilesSelected = async (fileList) => {
+  const handleFilesSelected = useCallback(async (fileList) => {
     if (!fileList || fileList.length === 0) return
     setUploading(true)
     try {
       const res = await adminUpload('/api/admin/uploads/produtos', fileList)
       const uploadedUrls = res?.urls || (res?.url ? [res.url] : [])
       if (uploadedUrls.length > 0) {
-        setForm((prev) => ({
-          ...prev,
-          images: [...prev.images, ...uploadedUrls.filter((u) => !prev.images.includes(u))],
-        }))
+        setForm((prev) => {
+          // Se havia apenas foto ilustrativa automática, substitui pela foto real enviada como capa #1
+          const semIlustrativas =
+            prev.images.length > 0 && prev.images.every((u) => isReferenceImageUrl(u))
+              ? []
+              : prev.images
+          return {
+            ...prev,
+            images: [...semIlustrativas, ...uploadedUrls.filter((u) => !semIlustrativas.includes(u))],
+          }
+        })
         toast.success(
           uploadedUrls.length === 1
-            ? 'Foto enviada com sucesso!'
-            : `${uploadedUrls.length} fotos enviadas com sucesso!`
+            ? 'Foto real enviada com sucesso!'
+            : `${uploadedUrls.length} fotos reais enviadas com sucesso!`
         )
       }
     } catch (err) {
@@ -443,6 +463,76 @@ export default function AdminProducts() {
     } finally {
       setUploading(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }, [])
+
+  // Suporte a Ctrl+V (Colar imagem direto da área de transferência no cadastro de produto)
+  useEffect(() => {
+    if (!modalOpen) return undefined
+    const onPaste = (e) => {
+      const items = e.clipboardData?.items
+      if (!items) return
+      const imageFiles = []
+      for (let i = 0; i < items.length; i += 1) {
+        if (items[i].type && items[i].type.startsWith('image/')) {
+          const f = items[i].getAsFile()
+          if (f) imageFiles.push(f)
+        }
+      }
+      if (imageFiles.length > 0) {
+        e.preventDefault()
+        setActiveTab('FOTOS')
+        handleFilesSelected(imageFiles)
+      }
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [modalOpen, handleFilesSelected])
+
+  const handleApplyAutoReferencePhoto = async () => {
+    const termo = form.name.trim() || aiQuery.trim() || form.sku.trim()
+    const selectedCat = categories.find((c) => String(c.id) === String(form.categoryId))
+    setAutoPhotoLoading(true)
+    try {
+      const sug = await adminFetch('/api/admin/produtos/fotos-referencia/sugerir', {
+        params: {
+          termo: termo || undefined,
+          ncm: form.ncm.trim() || undefined,
+          categoria: selectedCat?.slug || undefined,
+        },
+      })
+      if (sug?.url) {
+        setForm((prev) => {
+          const semRefAntiga = prev.images.filter((u) => !isReferenceImageUrl(u))
+          return { ...prev, images: [sug.url, ...semRefAntiga] }
+        })
+        toast.success(`Capa automática aplicada: ${sug.label}!`)
+      }
+    } catch (err) {
+      toast.error(err.message || 'Não foi possível sugerir a foto automática')
+    } finally {
+      setAutoPhotoLoading(false)
+    }
+  }
+
+  const handlePickReferencePhoto = (item) => {
+    setForm((prev) => {
+      const semRefAntiga = prev.images.filter((u) => !isReferenceImageUrl(u))
+      return { ...prev, images: [item.url, ...semRefAntiga] }
+    })
+    toast.success(`Capa de referência definida: ${item.label}`)
+  }
+
+  const handleFillMissingPhotosBulk = async () => {
+    setFillingMissingPhotos(true)
+    try {
+      const res = await adminFetch('/api/admin/produtos/preencher-fotos-faltantes', { method: 'POST' })
+      toast.success(res?.mensagem || 'Fotos faltantes preenchidas!')
+      if (res?.atualizados > 0) loadProducts()
+    } catch (err) {
+      toast.error(err.message || 'Erro ao preencher fotos faltantes')
+    } finally {
+      setFillingMissingPhotos(false)
     }
   }
 
@@ -817,6 +907,12 @@ export default function AdminProducts() {
           }
         }
 
+        const nextImages =
+          sug.imagemSugerida &&
+          (prev.images.length === 0 || prev.images.every((u) => isReferenceImageUrl(u)))
+            ? [sug.imagemSugerida]
+            : prev.images
+
         return {
           ...prev,
           name: prev.name.trim() ? prev.name : sug.name || prev.name,
@@ -833,6 +929,7 @@ export default function AdminProducts() {
           alturaCm: sug.alturaCm != null ? sug.alturaCm : prev.alturaCm,
           larguraCm: sug.larguraCm != null ? sug.larguraCm : prev.larguraCm,
           comprimentoCm: sug.comprimentoCm != null ? sug.comprimentoCm : prev.comprimentoCm,
+          images: nextImages,
           specs: mergedSpecs.length > 0 ? mergedSpecs : [{ label: '', value: '' }],
           compatibilidades: existingComps,
         }
@@ -860,7 +957,8 @@ export default function AdminProducts() {
         const resumoExtra = []
         if (specsAdded > 0) resumoExtra.push(`${specsAdded} spec(s)`)
         if (compatsAdded > 0) resumoExtra.push(`${compatsAdded} aplicação(ões)`)
-        const extraTxt = resumoExtra.length > 0 ? ` (+${resumoExtra.join(' e ')})` : ''
+        if (sug.imagemSugeridaLabel) resumoExtra.push(`capa "${sug.imagemSugeridaLabel}"`)
+        const extraTxt = resumoExtra.length > 0 ? ` (+${resumoExtra.join(', ')})` : ''
         toast.success(`Preenchido com ${origemLabel}${extraTxt}! Revise antes de salvar.`)
       }
     } catch (err) {
@@ -1153,6 +1251,7 @@ export default function AdminProducts() {
       const payload = {
         criarFornecedorSeNaoExistir: nfeCriarFornecedor,
         enriquecerNovosComAssistente: nfeEnriquecerNovos,
+        preencherFotoAutomatica: nfePreencherFoto,
         fornecedor: nfePreview?.fornecedor || null,
         itens: nfeItems.map((it) => ({
           selecionado: Boolean(it.selecionado),
@@ -1174,6 +1273,7 @@ export default function AdminProducts() {
           precoCusto: it.precoCusto != null && it.precoCusto !== '' ? Number(it.precoCusto) : null,
           precoVenda: it.precoVenda != null && it.precoVenda !== '' ? Number(it.precoVenda) : null,
           atualizarDadosFiscaisECusto: Boolean(it.atualizarDadosFiscaisECusto),
+          imagemUrl: it.imagemSugerida || null,
         })),
       }
       const res = await adminFetch('/api/admin/produtos/importar-nfe/confirmar', {
@@ -1227,6 +1327,16 @@ export default function AdminProducts() {
       actions={
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {isAdmin && <AdminExportButtons modulo="produtos" />}
+          <button
+            type="button"
+            className="btn btn-outline"
+            style={{ borderColor: 'rgba(245, 158, 11, 0.5)', color: '#fde68a' }}
+            onClick={handleFillMissingPhotosBulk}
+            disabled={fillingMissingPhotos}
+            title="Colocar automaticamente uma foto de capa ilustrativa em todas as peças do estoque que ainda estão sem foto"
+          >
+            <FaMagic /> {fillingMissingPhotos ? 'Preenchendo...' : 'Preencher Fotos Faltantes'}
+          </button>
           <button
             type="button"
             className="btn btn-outline"
@@ -2044,6 +2154,105 @@ export default function AdminProducts() {
               {/* ABA 2: FOTOS DO PRODUTO COM SELETOR DE SEQUÊNCIA */}
               {activeTab === 'FOTOS' && (
                 <div className="product-tab-section">
+                  {/* Barra Rápida de Foto Automática + Galeria Pronta + Google / Ctrl+V */}
+                  <div
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 10,
+                      border: '1px solid rgba(245, 158, 11, 0.35)',
+                      background: 'rgba(245, 158, 11, 0.06)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <div>
+                        <strong style={{ color: '#fde68a', fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: 7 }}>
+                          <FaBolt /> Foto de Capa Automática (sem precisar baixar imagens!)
+                        </strong>
+                        <span style={{ fontSize: '0.78rem', color: '#d4d4d8' }}>
+                          Detecta o formato da peça pelo nome ou escolha da galeria pronta. Também pode copiar uma imagem no Google e apertar <strong>Ctrl+V</strong> aqui!
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          style={{ background: '#d97706', borderColor: '#f59e0b' }}
+                          onClick={handleApplyAutoReferencePhoto}
+                          disabled={autoPhotoLoading}
+                        >
+                          <FaMagic /> {autoPhotoLoading ? 'Detectando...' : 'Foto Automática (1 clique)'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          onClick={() => setShowRefGallery((v) => !v)}
+                        >
+                          <FaImages /> {showRefGallery ? 'Ocultar Galeria' : 'Galeria Pronta (18 peças)'}
+                        </button>
+                        <a
+                          href={buildGoogleImageSearchUrl(form)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-outline btn-sm"
+                          style={{ borderColor: 'rgba(59, 130, 246, 0.5)', color: '#93c5fd' }}
+                          title="Abre o Google Imagens já pesquisado. Copie a foto com botão direito e aperte Ctrl+V aqui!"
+                        >
+                          <FaSearch /> Buscar no Google
+                        </a>
+                      </div>
+                    </div>
+
+                    {showRefGallery && (
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fill, minmax(112px, 1fr))',
+                          gap: 8,
+                          paddingTop: 10,
+                          borderTop: '1px solid rgba(255, 255, 255, 0.1)',
+                          maxHeight: 290,
+                          overflowY: 'auto',
+                        }}
+                      >
+                        {PRODUCT_REFERENCE_GALLERY.map((item) => {
+                          const isSelected = form.images[0] === item.url
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => handlePickReferencePhoto(item)}
+                              style={{
+                                padding: 6,
+                                borderRadius: 8,
+                                border: isSelected ? '2px solid #f59e0b' : '1px solid #2a2a33',
+                                background: isSelected ? 'rgba(245, 158, 11, 0.14)' : '#121216',
+                                color: '#e4e4e7',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'center',
+                                gap: 5,
+                                textAlign: 'center',
+                              }}
+                            >
+                              <img
+                                src={item.url}
+                                alt={item.label}
+                                style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 6 }}
+                              />
+                              <span style={{ fontSize: '0.68rem', lineHeight: 1.2, fontWeight: 600 }}>
+                                {item.label}
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+
                   <div
                     className={`upload-dropzone ${dragOver ? 'is-dragover' : ''}`}
                     onClick={() => fileInputRef.current?.click()}
@@ -2070,9 +2279,9 @@ export default function AdminProducts() {
                     <strong>
                       {uploading
                         ? 'Enviando imagens...'
-                        : 'Arraste fotos aqui ou clique para selecionar do computador'}
+                        : 'Arraste fotos reais aqui, clique para escolher ou aperte Ctrl+V para colar'}
                     </strong>
-                    <span>Formatos aceitos: JPG, PNG, WEBP ou GIF (até 10 MB por foto)</span>
+                    <span>Formatos aceitos: JPG, PNG, WEBP ou GIF (até 10 MB por foto) · Ao enviar uma foto real, ela substitui a foto ilustrativa</span>
                   </div>
 
                   <div className="upload-url-row">
@@ -2848,6 +3057,15 @@ export default function AdminProducts() {
                       />
                       Enriquecer peças novas (descrição, specs, aplicações e medidas)
                     </label>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: '#fde68a' }}>
+                      <input
+                        type="checkbox"
+                        checked={nfePreencherFoto}
+                        onChange={(e) => setNfePreencherFoto(e.target.checked)}
+                        style={{ accentColor: '#f59e0b' }}
+                      />
+                      Preencher foto de capa automática para peças novas/sem foto
+                    </label>
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -2996,23 +3214,43 @@ export default function AdminProducts() {
                               <span className="admin-badge admin-badge-green">NOVO</span>
                             )}
                           </td>
-                          <td style={{ minWidth: 320 }}>
-                            <input
-                              value={it.name}
-                              onChange={(e) => updateNfeItem(idx, { name: e.target.value })}
-                              disabled={it.acao === 'ATUALIZAR_ESTOQUE'}
-                              style={{
-                                width: '100%',
-                                background: 'var(--bg)',
-                                border: '1px solid var(--line)',
-                                color: '#fff',
-                                borderRadius: 5,
-                                padding: '7px 10px',
-                                fontSize: '0.84rem',
-                                fontWeight: 500,
-                                marginBottom: 8,
-                              }}
-                            />
+                          <td style={{ minWidth: 340 }}>
+                            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                              {it.imagemSugerida && (
+                                <img
+                                  src={it.imagemSugerida}
+                                  alt={it.name}
+                                  title="Capa automática sugerida para esta peça"
+                                  style={{
+                                    width: 44,
+                                    height: 44,
+                                    borderRadius: 6,
+                                    objectFit: 'cover',
+                                    border: '1px solid #2d2d35',
+                                    flexShrink: 0,
+                                    background: '#141418',
+                                  }}
+                                />
+                              )}
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <input
+                                  value={it.name}
+                                  onChange={(e) => updateNfeItem(idx, { name: e.target.value })}
+                                  disabled={it.acao === 'ATUALIZAR_ESTOQUE'}
+                                  style={{
+                                    width: '100%',
+                                    background: 'var(--bg)',
+                                    border: '1px solid var(--line)',
+                                    color: '#fff',
+                                    borderRadius: 5,
+                                    padding: '7px 10px',
+                                    fontSize: '0.84rem',
+                                    fontWeight: 500,
+                                    marginBottom: 8,
+                                  }}
+                                />
+                              </div>
+                            </div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                               <select
                                 value={it.categoryId || ''}

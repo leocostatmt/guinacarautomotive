@@ -200,7 +200,9 @@ public class ProdutoAssistenteService {
                 baseLocal.larguraCm(),
                 baseLocal.comprimentoCm(),
                 baseLocal.specs(),
-                baseLocal.compatibilidades()
+                baseLocal.compatibilidades(),
+                baseLocal.imagemSugerida(),
+                baseLocal.imagemSugeridaLabel()
         );
     }
 
@@ -482,6 +484,12 @@ public class ProdutoAssistenteService {
             compats = fallback.compatibilidades();
         }
 
+        CatalogoImagemReferencia.ItemReferencia imgIa = CatalogoImagemReferencia.sugerir(
+                name + " " + (catResolvida != null ? catResolvida.getName() : ""),
+                ncm,
+                catResolvida != null ? catResolvida.getSlug() : null
+        );
+
         return new AssistenteProdutoResponse(
                 "GEMINI_AI",
                 usouGoogleSearch ? modeloUsado + " + Web" : modeloUsado,
@@ -502,7 +510,9 @@ public class ProdutoAssistenteService {
                 largura,
                 comprimento,
                 specs,
-                compats
+                compats,
+                imgIa.url(),
+                imgIa.label()
         );
     }
 
@@ -690,6 +700,12 @@ public class ProdutoAssistenteService {
 
         String aviso = "Preenchido com o Motor Inteligente Local de Autopeças (R$ 0,00). Confira NCM, CEST, aplicações e preço antes de salvar.";
 
+        CatalogoImagemReferencia.ItemReferencia imgLocal = CatalogoImagemReferencia.sugerir(
+                nomePadronizado + " " + textoAnalise,
+                ncm,
+                categoria != null ? categoria.getSlug() : (regra != null ? regra.categoriaSlug() : null)
+        );
+
         return new AssistenteProdutoResponse(
                 "MOTOR_LOCAL",
                 "Motor Local Autopeças",
@@ -710,7 +726,9 @@ public class ProdutoAssistenteService {
                 regra != null ? regra.larguraCm() : 20,
                 regra != null ? regra.comprimentoCm() : 25,
                 specs,
-                compatibilidades
+                compatibilidades,
+                imgLocal.url(),
+                imgLocal.label()
         );
     }
 

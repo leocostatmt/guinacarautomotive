@@ -183,8 +183,7 @@ public class DataSeeder implements CommandLineRunner {
 
             stmt.execute("ALTER TABLE IF EXISTS pdv_dias_operacionais ADD COLUMN IF NOT EXISTS terminal_codigo varchar(20) NOT NULL DEFAULT 'PDV-01'");
             stmt.execute("UPDATE pdv_dias_operacionais SET terminal_codigo = 'PDV-01' WHERE terminal_codigo IS NULL OR terminal_codigo = ''");
-            stmt.execute("DROP INDEX IF EXISTS idx_pdv_dia_data");
-            stmt.execute("""
+            executarSqlSeguro(stmt, """
                     DO $$
                     DECLARE
                         r record;
@@ -208,6 +207,7 @@ public class DataSeeder implements CommandLineRunner {
                         END IF;
                     END $$;
                     """);
+            executarSqlSeguro(stmt, "DROP INDEX IF EXISTS idx_pdv_dia_data");
             executarSqlSeguro(stmt, "CREATE UNIQUE INDEX IF NOT EXISTS idx_pdv_dia_data_terminal ON pdv_dias_operacionais (data_operacional, terminal_codigo)");
 
             log.info("Constraints de enum e colunas incrementais de schema sincronizadas com sucesso.");

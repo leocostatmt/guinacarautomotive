@@ -41,6 +41,8 @@ public interface OrdemServicoRepository extends JpaRepository<OrdemServico, Long
 
     long countByVeiculoId(Long veiculoId);
 
+    boolean existsByNumeroOs(String numeroOs);
+
     @Query("SELECT COALESCE(MAX(o.id), 0) FROM OrdemServico o")
     long findMaxId();
 

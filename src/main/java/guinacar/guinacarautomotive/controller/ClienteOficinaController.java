@@ -141,7 +141,7 @@ public class ClienteOficinaController {
         return ResponseEntity.ok(clienteOficinaService.listarAgendamentosAdmin(status, data, busca));
     }
 
-    @PatchMapping("/api/admin/oficina/agendamentos/{id}")
+    @RequestMapping(value = "/api/admin/oficina/agendamentos/{id}", method = {RequestMethod.PATCH, RequestMethod.PUT})
     @PreAuthorize("hasAnyRole('ADMIN', 'FUNCIONARIO')")
     public ResponseEntity<AgendamentoOficinaDTO> atualizarAgendamentoAdmin(
             @PathVariable Long id,

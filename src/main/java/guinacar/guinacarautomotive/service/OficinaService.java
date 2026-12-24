@@ -1749,8 +1749,16 @@ public class OficinaService {
     }
 
     private String gerarNumeroOs() {
+        int ano = Year.now().getValue();
         long seq = osRepository.findMaxId() + 1;
-        return String.format("OS-%d-%04d", Year.now().getValue(), seq);
+        String candidato = String.format("OS-%d-%04d", ano, seq);
+        int tentativas = 0;
+        while (osRepository.existsByNumeroOs(candidato) && tentativas < 50) {
+            seq++;
+            tentativas++;
+            candidato = String.format("OS-%d-%04d", ano, seq);
+        }
+        return candidato;
     }
 
     public static CarroceriaVeiculo inferirCarroceriaPorModelo(String modelo) {

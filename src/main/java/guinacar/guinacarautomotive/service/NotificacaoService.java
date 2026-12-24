@@ -22,6 +22,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -125,14 +126,16 @@ public class NotificacaoService {
 
     // ==================== GATILHOS DA OFICINA / CENTRO AUTOMOTIVO ====================
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void notificarClienteOficina(Usuario cliente, String titulo, String mensagem, String linkUrl, String referenciaId) {
-        if (cliente == null || !cliente.isAtivo()) return;
-        // Só gera notificação na central do site para clientes que possuem conta/e-mail ativo
-        if (cliente.getEmail() == null || cliente.getEmail().isBlank()) return;
+        if (cliente == null || cliente.getId() == null) return;
         try {
+            Usuario destino = usuarioRepository.findById(cliente.getId()).orElse(null);
+            if (destino == null || !destino.isAtivo()) return;
+            // Só gera notificação na central do site para clientes que possuem conta/e-mail ativo
+            if (destino.getEmail() == null || destino.getEmail().isBlank()) return;
             criarSeNaoDuplicada(
-                    cliente,
+                    destino,
                     TipoNotificacao.SISTEMA,
                     titulo,
                     mensagem,
@@ -147,7 +150,7 @@ public class NotificacaoService {
         }
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void notificarEquipeOficina(String titulo, String mensagem, String linkUrl, String referenciaId) {
         try {
             List<Usuario> equipe = usuarioRepository.findEquipeOficinaAtiva();

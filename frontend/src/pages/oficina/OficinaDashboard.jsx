@@ -86,6 +86,8 @@ export default function OficinaDashboard() {
   const [agendFilter, setAgendFilter] = useState('ATIVOS')
   const [loadingAgend, setLoadingAgend] = useState(false)
   const [busyAgendId, setBusyAgendId] = useState(null)
+  const [busyAgendAction, setBusyAgendAction] = useState(null) // 'CONFIRMAR' | 'CONVERTER' | 'CANCELAR' | null
+  const [agendModal, setAgendModal] = useState(null) // { mode: 'CONFIRMAR' | 'CANCELAR', ag, texto }
   const [loading, setLoading] = useState(true)
   const [loadingRev, setLoadingRev] = useState(false)
 
@@ -150,51 +152,70 @@ export default function OficinaDashboard() {
     }
   }, [activeTab, loadRevisoes])
 
-  const handleConfirmarAgendamento = async (ag) => {
-    const recado = window.prompt(
-      `Confirmar agendamento ${ag.protocolo} (${fmtDateOnly(ag.dataAgendada)} às ${ag.horarioPreferencial})?\n\n` +
-        'Se quiser, escreva uma mensagem para o cliente (opcional):',
-      ag.observacaoOficina || 'Horário reservado no box! Traga o documento do veículo.'
-    )
-    if (recado === null) return
-    setBusyAgendId(ag.id)
-    try {
-      await adminFetch(`/api/admin/oficina/agendamentos/${ag.id}`, {
-        method: 'PATCH',
-        body: { status: 'CONFIRMADO', observacaoOficina: recado },
-      })
-      toast.success(`Agendamento ${ag.protocolo} confirmado e cliente notificado!`)
-      loadAgendamentos(agendFilter)
-    } catch (err) {
-      toast.error(err.message || 'Não foi possível confirmar o agendamento')
-    } finally {
-      setBusyAgendId(null)
-    }
+  const handleConfirmarAgendamento = (ag) => {
+    setAgendModal({
+      mode: 'CONFIRMAR',
+      ag,
+      texto: ag.observacaoOficina || 'Horário reservado no box! Traga o documento do veículo.',
+    })
   }
 
-  const handleCancelarAgendamentoAdmin = async (ag) => {
-    const motivo = window.prompt(`Motivo do cancelamento do agendamento ${ag.protocolo}:`)
-    if (motivo === null) return
+  const handleCancelarAgendamentoAdmin = (ag) => {
+    setAgendModal({
+      mode: 'CANCELAR',
+      ag,
+      texto: '',
+    })
+  }
+
+  const handleSubmitAgendModal = async (e) => {
+    e.preventDefault()
+    if (!agendModal?.ag) return
+    const { mode, ag, texto } = agendModal
     setBusyAgendId(ag.id)
+    setBusyAgendAction(mode)
     try {
-      await adminFetch(`/api/admin/oficina/agendamentos/${ag.id}`, {
-        method: 'PATCH',
-        body: { status: 'CANCELADO', motivoCancelamento: motivo || 'Cancelado pela oficina' },
-      })
-      toast.success('Agendamento cancelado e cliente notificado.')
+      if (mode === 'CONFIRMAR') {
+        await adminFetch(`/api/admin/oficina/agendamentos/${ag.id}`, {
+          method: 'PUT',
+          body: { status: 'CONFIRMADO', observacaoOficina: texto.trim() },
+          retryOnNetworkError: true,
+        })
+        toast.success(`Agendamento ${ag.protocolo} confirmado e cliente notificado!`)
+      } else {
+        await adminFetch(`/api/admin/oficina/agendamentos/${ag.id}`, {
+          method: 'PUT',
+          body: {
+            status: 'CANCELADO',
+            motivoCancelamento: texto.trim() || 'Cancelado pela oficina',
+          },
+          retryOnNetworkError: true,
+        })
+        toast.success('Agendamento cancelado e cliente notificado.')
+      }
+      setAgendModal(null)
       loadAgendamentos(agendFilter)
     } catch (err) {
-      toast.error(err.message || 'Erro ao cancelar agendamento')
+      toast.error(
+        err.message ||
+          (mode === 'CONFIRMAR'
+            ? 'Não foi possível confirmar o agendamento'
+            : 'Erro ao cancelar agendamento')
+      )
     } finally {
       setBusyAgendId(null)
+      setBusyAgendAction(null)
     }
   }
 
   const handleConverterAgendamentoEmOs = async (ag) => {
     setBusyAgendId(ag.id)
+    setBusyAgendAction('CONVERTER')
     try {
       const osCriada = await adminFetch(`/api/admin/oficina/agendamentos/${ag.id}/converter-os`, {
         method: 'POST',
+        body: {},
+        retryOnNetworkError: true,
       })
       toast.success(`OS ${osCriada.numeroOs} aberta a partir do agendamento!`)
       navigate(`/admin/oficina/ordens?osId=${osCriada.id}`)
@@ -202,6 +223,7 @@ export default function OficinaDashboard() {
       toast.error(err.message || 'Erro ao converter agendamento em Ordem de Serviço')
     } finally {
       setBusyAgendId(null)
+      setBusyAgendAction(null)
     }
   }
 
@@ -853,7 +875,10 @@ export default function OficinaDashboard() {
                             disabled={busyAgendId === ag.id}
                             onClick={() => handleConfirmarAgendamento(ag)}
                           >
-                            <FaCheckCircle /> Confirmar
+                            <FaCheckCircle />{' '}
+                            {busyAgendId === ag.id && busyAgendAction === 'CONFIRMAR'
+                              ? 'Confirmando...'
+                              : 'Confirmar'}
                           </button>
                         )}
                         {(ag.status === 'PENDENTE' || ag.status === 'CONFIRMADO') && (
@@ -865,7 +890,10 @@ export default function OficinaDashboard() {
                               disabled={busyAgendId === ag.id}
                               onClick={() => handleConverterAgendamentoEmOs(ag)}
                             >
-                              <FaWrench /> Carro Chegou · Abrir OS
+                              <FaWrench />{' '}
+                              {busyAgendId === ag.id && busyAgendAction === 'CONVERTER'
+                                ? 'Abrindo OS...'
+                                : 'Carro Chegou · Abrir OS'}
                             </button>
                             <button
                               type="button"
@@ -1142,6 +1170,129 @@ export default function OficinaDashboard() {
         </div>
       )}
       </AnimatedSwitchPanel>
+
+      {agendModal && (
+        <div
+          className="admin-modal-backdrop"
+          onClick={() => {
+            if (!busyAgendId) setAgendModal(null)
+          }}
+        >
+          <div
+            className="admin-modal"
+            style={{ maxWidth: 520 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="admin-modal-head">
+              <h2>
+                {agendModal.mode === 'CONFIRMAR' ? (
+                  <>
+                    <FaCheckCircle style={{ color: '#4ade80' }} /> Confirmar Agendamento
+                  </>
+                ) : (
+                  <>
+                    <FaBan style={{ color: '#f87171' }} /> Cancelar Agendamento
+                  </>
+                )}
+              </h2>
+              <button
+                type="button"
+                className="admin-modal-close"
+                disabled={Boolean(busyAgendId)}
+                onClick={() => setAgendModal(null)}
+                aria-label="Fechar"
+              >
+                ×
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitAgendModal} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: 10,
+                  background: 'rgba(255,255,255,0.03)',
+                  border: '1px solid rgba(255,255,255,0.08)',
+                  fontSize: '0.88rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 4,
+                }}
+              >
+                <strong className="mono" style={{ color: '#fbbf24' }}>
+                  {agendModal.ag.protocolo} · {fmtDateOnly(agendModal.ag.dataAgendada)} às {agendModal.ag.horarioPreferencial}
+                </strong>
+                <span style={{ color: '#fff' }}>
+                  {agendModal.ag.montadora} {agendModal.ag.modelo} {agendModal.ag.anoModelo || ''} · Placa{' '}
+                  <strong>{formatPlaca(agendModal.ag.placa)}</strong>
+                </span>
+                <span style={{ color: 'var(--gray)' }}>
+                  Cliente: <strong style={{ color: '#e2e8f0' }}>{agendModal.ag.clienteNome}</strong>
+                </span>
+              </div>
+
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.88rem' }}>
+                <span style={{ color: '#e2e8f0', fontWeight: 600 }}>
+                  {agendModal.mode === 'CONFIRMAR'
+                    ? 'Mensagem para o cliente (opcional):'
+                    : 'Motivo do cancelamento:'}
+                </span>
+                <textarea
+                  rows={3}
+                  maxLength={500}
+                  value={agendModal.texto}
+                  onChange={(e) => setAgendModal((prev) => ({ ...prev, texto: e.target.value }))}
+                  placeholder={
+                    agendModal.mode === 'CONFIRMAR'
+                      ? 'Ex.: Horário reservado no box! Traga o documento do veículo.'
+                      : 'Ex.: Cliente solicitou reagendamento para outra data.'
+                  }
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    background: '#111216',
+                    border: '1px solid rgba(255,255,255,0.14)',
+                    color: '#fff',
+                    fontFamily: 'inherit',
+                    fontSize: '0.92rem',
+                    resize: 'vertical',
+                  }}
+                />
+              </label>
+
+              <div className="admin-modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  disabled={Boolean(busyAgendId)}
+                  onClick={() => setAgendModal(null)}
+                >
+                  Voltar
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-sm"
+                  disabled={Boolean(busyAgendId)}
+                  style={
+                    agendModal.mode === 'CONFIRMAR'
+                      ? { background: '#16a34a', borderColor: '#22c55e' }
+                      : { background: '#dc2626', borderColor: '#ef4444' }
+                  }
+                >
+                  {busyAgendId
+                    ? agendModal.mode === 'CONFIRMAR'
+                      ? 'Confirmando...'
+                      : 'Cancelando...'
+                    : agendModal.mode === 'CONFIRMAR'
+                      ? 'Confirmar e Notificar Cliente'
+                      : 'Confirmar Cancelamento'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </AdminLayout>
   )
 }

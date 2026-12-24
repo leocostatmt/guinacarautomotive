@@ -200,7 +200,11 @@ public class SecurityConfig {
                 "Content-Type",
                 "Accept",
                 "Origin",
-                "X-Requested-With"
+                "X-Requested-With",
+                "Cache-Control",
+                "Pragma",
+                "If-Modified-Since",
+                "If-None-Match"
         ));
         config.setExposedHeaders(List.of(
                 "Content-Disposition",

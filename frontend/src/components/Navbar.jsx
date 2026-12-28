@@ -70,10 +70,10 @@ export default function Navbar() {
           <div className="navbar-actions">
             <NavLink
               to="/centro-automotivo"
-              className="btn btn-outline btn-sm"
-              style={{ borderColor: 'rgba(245, 158, 11, 0.45)', color: '#fde68a', fontSize: '0.78rem', padding: '7px 12px' }}
+              className="btn btn-outline btn-sm navbar-oficina-btn"
+              title="Centro Automotivo — Oficina & Agendar"
             >
-              <FaWrench /> Oficina &amp; Agendar
+              <FaWrench /> <span className="navbar-oficina-label">Oficina &amp; Agendar</span>
             </NavLink>
 
             {/* DROPDOWN MINHA CONTA (Visível apenas quando autenticado com perfil validado) */}

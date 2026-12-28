@@ -735,15 +735,40 @@
 @media (max-width: 960px) {
   .ca-hero-grid,
   .ca-booking-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .mo-os-car-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .ca-hero {
+    min-height: auto;
+    padding: 32px 0 20px;
+  }
+  .ca-hero-ctas {
+    flex-direction: column;
+  }
+  .ca-hero-ctas .btn {
+    width: 100%;
+  }
+  .mo-os-card {
+    padding: 16px;
+  }
+  .mo-garage-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 560px) {
   .ca-slots-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1920px) {
+  .ca-hero {
+    min-height: clamp(520px, 56vh, 660px);
   }
 }

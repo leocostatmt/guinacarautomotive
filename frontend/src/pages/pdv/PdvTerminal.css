@@ -3,6 +3,7 @@
    ========================================= */
 .pdv-shell {
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--bg, #0b0b0c);
   color: var(--white, #f4f4f3);
   display: flex;
@@ -1715,6 +1716,18 @@
   }
 }
 
+@media (max-width: 1280px) {
+  .pdv-topbar {
+    padding: 9px 14px;
+    gap: 10px;
+  }
+
+  .pdv-top-btn {
+    padding: 7px 10px;
+    font-size: 0.72rem;
+  }
+}
+
 @media (max-width: 1040px) {
   .pdv-main {
     grid-template-columns: minmax(0, 1fr);
@@ -1730,6 +1743,10 @@
 }
 
 @media (max-width: 600px) {
+  .pdv-topbar {
+    padding: 8px 10px;
+  }
+
   .pdv-pay-methods {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1740,5 +1757,11 @@
 
   .pdv-mode-switch {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 1920px) {
+  .pdv-topbar {
+    padding: 14px 28px;
   }
 }

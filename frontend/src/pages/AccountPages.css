@@ -1095,7 +1095,14 @@
 }
 
 /* ---- Responsivo ---- */
-@media (max-width: 900px) {
+@media (max-width: 1120px) {
+  .account-layout {
+    grid-template-columns: 235px minmax(0, 1fr);
+    gap: 20px;
+  }
+}
+
+@media (max-width: 960px) {
   .account-layout {
     grid-template-columns: minmax(0, 1fr);
   }

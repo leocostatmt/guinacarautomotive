@@ -678,11 +678,12 @@ export default function SupportChatWidget() {
 
               {/* ETAPA 4: CHAT AO VIVO (MESMO FLUXO COMPLETO QUE JÁ EXISTE) */}
               {step === 4 && activeConversaId && (
-                <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+                <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
                   <ChatPanel
                     conversaId={activeConversaId}
                     perspective="CLIENTE"
                     onClose={() => setOpen(false)}
+                    hideCloseButton
                     onConversationUpdated={handleConversationUpdated}
                     onStartNew={resetWizard}
                   />

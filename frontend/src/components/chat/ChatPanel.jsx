@@ -43,6 +43,7 @@ export default function ChatPanel({
   conversaId,
   perspective = 'CLIENTE', // 'CLIENTE' | 'EQUIPE'
   onClose,
+  hideCloseButton = false,
   onConversationUpdated,
   onStartNew,
 }) {
@@ -63,6 +64,7 @@ export default function ChatPanel({
   const onConversationUpdatedRef = useRef(onConversationUpdated)
   const lastNotifiedSigRef = useRef('')
   const requestSeqRef = useRef(0)
+  const optionsInitializedRef = useRef(false)
 
   useEffect(() => {
     onConversationUpdatedRef.current = onConversationUpdated
@@ -98,6 +100,13 @@ export default function ChatPanel({
         const payload = await adminFetch(buildBasePath())
         if (seq !== requestSeqRef.current) return
         setData(payload)
+        if (!optionsInitializedRef.current) {
+          const hasHumanMsg = (payload?.mensagens || []).some(
+            (m) => m.remetenteTipo === 'CLIENTE' || m.remetenteTipo === 'EQUIPE'
+          )
+          setShowOptions(!hasHumanMsg)
+          optionsInitializedRef.current = true
+        }
         notifyConversationIfChanged(payload?.conversa)
       } catch (err) {
         if (!silent && seq === requestSeqRef.current) {
@@ -113,7 +122,8 @@ export default function ChatPanel({
   useEffect(() => {
     prevMsgCountRef.current = 0
     lastNotifiedSigRef.current = ''
-    setShowOptions(true)
+    optionsInitializedRef.current = false
+    setShowOptions(false)
     loadChat(false)
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') {
@@ -159,6 +169,9 @@ export default function ChatPanel({
       setData(updated)
       setText('')
       setAnexoUrl('')
+      if (perspective !== 'EQUIPE') {
+        setShowOptions(false)
+      }
       notifyConversationIfChanged(updated?.conversa)
     } catch (err) {
       toast.error(err?.message || 'Não foi possível enviar a mensagem.')
@@ -334,7 +347,7 @@ export default function ChatPanel({
               {isClosed ? <FaUnlock size={13} /> : <FaLock size={13} />}
             </button>
           )}
-          {onClose && (
+          {onClose && !hideCloseButton && (
             <button type="button" className="gc-chat-icon-btn" onClick={onClose} title="Fechar chat">
               <FaTimes size={15} />
             </button>
@@ -555,8 +568,8 @@ export default function ChatPanel({
             }}
             placeholder={
               isStaffView
-                ? 'Escreva sua resposta para o cliente... (Enter para enviar)'
-                : 'Digite sua mensagem para a GuinaCar... (Enter para enviar)'
+                ? 'Escreva sua resposta...'
+                : 'Escreva sua mensagem...'
             }
             disabled={sending}
           />

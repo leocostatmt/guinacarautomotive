@@ -2272,19 +2272,59 @@
 
 @media (max-width: 1100px) {
   .ofc-calendar-split {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .ofc-agenda-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ofc-semaforo-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 680px) {
   .ofc-cfg-hours-wrap {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .ofc-cal-cell {
-    min-height: 62px;
-    padding: 5px 3px;
+    min-height: 58px;
+    padding: 4px 3px;
+  }
+  .ofc-cal-day-num {
+    font-size: 0.78rem;
+  }
+  .ofc-cal-mini-badge {
+    font-size: 0.58rem;
+    padding: 1px 3px;
+  }
+  .ofc-calendar-card,
+  .ofc-day-detail {
+    padding: 12px;
+  }
+  .ofc-day-detail-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ofc-inline-add-3,
+  .ofc-inline-add-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ofc-summary-bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ofc-patio-card {
+    padding: 14px;
+  }
+  .ofc-agenda-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 1920px) {
+  .ofc-patio-grid {
+    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  }
+  .ofc-kanban-board {
+    grid-template-columns: repeat(4, minmax(300px, 1fr));
   }
 }

@@ -24,7 +24,22 @@
 .navbar-actions {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 18px;
+  min-width: 0;
+}
+
+.navbar-oficina-btn {
+  border-color: rgba(245, 158, 11, 0.45) !important;
+  color: #fde68a !important;
+  font-size: 0.78rem !important;
+  padding: 7px 12px !important;
+  min-height: 36px !important;
+}
+
+.navbar-oficina-btn:hover {
+  border-color: #f59e0b !important;
+  background: rgba(245, 158, 11, 0.14) !important;
+  color: #ffffff !important;
 }
 
 .navbar-cart {
@@ -296,26 +311,37 @@
 
 @media (max-width: 640px) {
   .navbar-inner {
-    gap: 12px;
+    gap: 10px;
   }
 
   .navbar-actions {
-    gap: 14px;
+    gap: 10px;
+  }
+
+  .navbar-oficina-btn {
+    padding: 6px 10px !important;
+    font-size: 0.72rem !important;
   }
 
   .user-dropdown-name {
-    max-width: 92px;
-    font-size: 0.78rem;
+    max-width: 82px;
+    font-size: 0.76rem;
   }
 }
 
 @media (max-width: 480px) {
-  .user-dropdown-name {
+  .user-dropdown-name,
+  .navbar-oficina-label {
     display: none;
   }
 
+  .navbar-oficina-btn {
+    padding: 8px 10px !important;
+    min-width: 38px;
+  }
+
   .navbar-actions {
-    gap: 12px;
+    gap: 6px;
   }
 }
 

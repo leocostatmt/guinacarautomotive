@@ -243,6 +243,11 @@ export default function AdminChatCenter() {
     setSearchParams({ tab: nextTab }, { replace: true })
   }
 
+  const handleConversationUpdated = useCallback((updated) => {
+    if (!updated) return
+    setConversas((prev) => prev.map((item) => (item.id === updated.id ? updated : item)))
+  }, [])
+
   const totalUnread = conversas.reduce((acc, c) => acc + Number(c.naoLidasEquipe || 0), 0)
 
   return (
@@ -381,10 +386,7 @@ export default function AdminChatCenter() {
               <ChatPanel
                 conversaId={selectedId}
                 perspective="EQUIPE"
-                onConversationUpdated={(updated) => {
-                  if (!updated) return
-                  setConversas((prev) => prev.map((item) => (item.id === updated.id ? updated : item)))
-                }}
+                onConversationUpdated={handleConversationUpdated}
               />
             ) : (
               <div className="gc-inbox-empty">

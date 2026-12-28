@@ -74,6 +74,11 @@ export default function MyMessages() {
     setSearchParams({ conversa: String(id) }, { replace: true })
   }
 
+  const handleConversationUpdated = useCallback((updated) => {
+    if (!updated) return
+    setConversas((prev) => prev.map((item) => (item.id === updated.id ? updated : item)))
+  }, [])
+
   return (
     <AccountLayout
       eyebrow="Atendimento GuinaCar"
@@ -175,10 +180,7 @@ export default function MyMessages() {
               <ChatPanel
                 conversaId={selectedId}
                 perspective="CLIENTE"
-                onConversationUpdated={(updated) => {
-                  if (!updated) return
-                  setConversas((prev) => prev.map((item) => (item.id === updated.id ? updated : item)))
-                }}
+                onConversationUpdated={handleConversationUpdated}
               />
             ) : (
               <div className="gc-inbox-empty">

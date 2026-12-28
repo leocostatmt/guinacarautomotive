@@ -55,6 +55,29 @@ export default function ChatPanel({
   const bodyRef = useRef(null)
   const fileRef = useRef(null)
   const prevMsgCountRef = useRef(0)
+  const onConversationUpdatedRef = useRef(onConversationUpdated)
+  const lastNotifiedSigRef = useRef('')
+  const requestSeqRef = useRef(0)
+
+  useEffect(() => {
+    onConversationUpdatedRef.current = onConversationUpdated
+  }, [onConversationUpdated])
+
+  const notifyConversationIfChanged = useCallback((conversaObj) => {
+    if (!conversaObj || !onConversationUpdatedRef.current) return
+    const sig = [
+      conversaObj.id,
+      conversaObj.status,
+      conversaObj.ultimaMensagemEm,
+      conversaObj.ultimaMensagemResumo,
+      conversaObj.naoLidasEquipe,
+      conversaObj.naoLidasCliente,
+    ].join('|')
+    if (sig !== lastNotifiedSigRef.current) {
+      lastNotifiedSigRef.current = sig
+      onConversationUpdatedRef.current(conversaObj)
+    }
+  }, [])
 
   const buildBaseUrl = useCallback(() => {
     if (conversaId) return `${API_BASE_URL}/api/chat/conversas/${conversaId}`
@@ -62,41 +85,53 @@ export default function ChatPanel({
   }, [conversaId, contextoTipo, contextoId])
 
   const loadChat = useCallback(
-    async (silent = false) => {
+    async (silent = false, signal = undefined) => {
       if (!conversaId && (!contextoTipo || !contextoId)) return
+      const seq = ++requestSeqRef.current
       if (!silent) setLoading(true)
       try {
         const token = localStorage.getItem('token')
         const res = await fetch(buildBaseUrl(), {
           headers: { Authorization: `Bearer ${token}` },
+          signal,
         })
+        if (seq !== requestSeqRef.current) return
         if (!res.ok) {
           const err = await res.json().catch(() => ({}))
           if (!silent) toast.error(err.message || 'Não foi possível abrir o chat.')
           return
         }
         const payload = await res.json()
+        if (seq !== requestSeqRef.current) return
         setData(payload)
-        onConversationUpdated?.(payload.conversa)
-      } catch {
-        if (!silent) toast.error('Erro de conexão ao carregar mensagens.')
+        notifyConversationIfChanged(payload.conversa)
+      } catch (err) {
+        if (err?.name === 'AbortError') return
+        if (!silent && seq === requestSeqRef.current) {
+          toast.error('Erro de conexão ao carregar mensagens.')
+        }
       } finally {
-        if (!silent) setLoading(false)
+        if (!silent && seq === requestSeqRef.current) setLoading(false)
       }
     },
-    [buildBaseUrl, conversaId, contextoTipo, contextoId, onConversationUpdated]
+    [buildBaseUrl, conversaId, contextoTipo, contextoId, notifyConversationIfChanged]
   )
 
   useEffect(() => {
+    const controller = new AbortController()
     prevMsgCountRef.current = 0
+    lastNotifiedSigRef.current = ''
     setShowOptions(true)
-    loadChat(false)
+    loadChat(false, controller.signal)
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') {
         loadChat(true)
       }
     }, 5500)
-    return () => clearInterval(timer)
+    return () => {
+      controller.abort()
+      clearInterval(timer)
+    }
   }, [loadChat])
 
   // Auto-scroll suave somente quando chegam novas mensagens
@@ -134,7 +169,7 @@ export default function ChatPanel({
       setData(updated)
       setText('')
       setAnexoUrl('')
-      onConversationUpdated?.(updated.conversa)
+      notifyConversationIfChanged(updated.conversa)
     } catch {
       toast.error('Erro ao enviar mensagem.')
     } finally {

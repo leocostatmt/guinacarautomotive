@@ -6,6 +6,7 @@ import guinacar.guinacarautomotive.exception.RecursoNaoEncontradoException;
 import guinacar.guinacarautomotive.exception.RegraNegocioException;
 import guinacar.guinacarautomotive.model.*;
 import guinacar.guinacarautomotive.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +36,28 @@ public class ClienteOficinaService {
     private final UsuarioRepository usuarioRepository;
     private final OficinaService oficinaService;
     private final NotificacaoService notificacaoService;
+    private final OficinaAgendaService agendaService;
+
+    @Autowired
+    public ClienteOficinaService(
+            OficinaAgendamentoRepository agendamentoRepository,
+            OficinaVeiculoRepository veiculoRepository,
+            OficinaServicoCatalogoRepository servicoRepository,
+            OrdemServicoRepository osRepository,
+            UsuarioRepository usuarioRepository,
+            OficinaService oficinaService,
+            NotificacaoService notificacaoService,
+            OficinaAgendaService agendaService
+    ) {
+        this.agendamentoRepository = agendamentoRepository;
+        this.veiculoRepository = veiculoRepository;
+        this.servicoRepository = servicoRepository;
+        this.osRepository = osRepository;
+        this.usuarioRepository = usuarioRepository;
+        this.oficinaService = oficinaService;
+        this.notificacaoService = notificacaoService;
+        this.agendaService = agendaService;
+    }
 
     public ClienteOficinaService(
             OficinaAgendamentoRepository agendamentoRepository,
@@ -45,13 +68,8 @@ public class ClienteOficinaService {
             OficinaService oficinaService,
             NotificacaoService notificacaoService
     ) {
-        this.agendamentoRepository = agendamentoRepository;
-        this.veiculoRepository = veiculoRepository;
-        this.servicoRepository = servicoRepository;
-        this.osRepository = osRepository;
-        this.usuarioRepository = usuarioRepository;
-        this.oficinaService = oficinaService;
-        this.notificacaoService = notificacaoService;
+        this(agendamentoRepository, veiculoRepository, servicoRepository, osRepository,
+                usuarioRepository, oficinaService, notificacaoService, null);
     }
 
     // ==================== 1. PÚBLICO: TABELA DE SERVIÇOS & DISPONIBILIDADE ====================
@@ -63,6 +81,9 @@ public class ClienteOficinaService {
 
     @Transactional(readOnly = true)
     public DisponibilidadeDiaDTO consultarDisponibilidade(LocalDate data) {
+        if (agendaService != null) {
+            return agendaService.consultarDisponibilidadePublica(data);
+        }
         LocalDate dataAlvo = data != null ? data : proximoDiaUtilSugerido();
         LocalDate hoje = LocalDate.now();
         LocalTime agoraHora = LocalTime.now();
@@ -267,7 +288,7 @@ public class ClienteOficinaService {
         if (req.dataAgendada() == null) {
             throw new RegraNegocioException("Escolha a data desejada para o agendamento.");
         }
-        if (isBlank(req.horarioPreferencial()) || !HORARIOS_PADRAO.contains(req.horarioPreferencial().trim())) {
+        if (isBlank(req.horarioPreferencial())) {
             throw new RegraNegocioException("Escolha um dos horários disponíveis da oficina.");
         }
 
@@ -279,7 +300,7 @@ public class ClienteOficinaService {
         SlotHorarioDTO slotEscolhido = dispDia.horarios().stream()
                 .filter(s -> s.horario().equals(horario))
                 .findFirst()
-                .orElseThrow(() -> new RegraNegocioException("Horário inválido para esta data."));
+                .orElseThrow(() -> new RegraNegocioException("Horário inválido ou indisponível para esta data."));
         if (!slotEscolhido.disponivel()) {
             throw new RegraNegocioException(
                     slotEscolhido.motivoIndisponivel() != null
@@ -363,7 +384,7 @@ public class ClienteOficinaService {
         ag.setCarroceriaInformada(veiculo.getCarroceria().name());
         ag.setTelefoneContato(telContato);
         ag.setDataAgendada(req.dataAgendada());
-        ag.setPeriodo(HORARIOS_MANHA.contains(horario) ? "MANHA" : "TARDE");
+        ag.setPeriodo(OficinaAgendaService.resolverPeriodo(horario));
         ag.setHorarioPreferencial(horario);
         ag.setServicosIdsCsv(servicosCsv.isEmpty() ? null : servicosCsv);
         ag.setServicosResumo(trimOrNull(servicosResumo, 1000));
@@ -559,11 +580,11 @@ public class ClienteOficinaService {
         }
         if (!isBlank(req.horarioPreferencial()) && !req.horarioPreferencial().trim().equals(ag.getHorarioPreferencial())) {
             String novoHor = req.horarioPreferencial().trim();
-            if (!HORARIOS_PADRAO.contains(novoHor)) {
+            if (!OficinaAgendaService.HORARIOS_POSSIVEIS.contains(novoHor) && !HORARIOS_PADRAO.contains(novoHor)) {
                 throw new RegraNegocioException("Horário inválido.");
             }
             ag.setHorarioPreferencial(novoHor);
-            ag.setPeriodo(HORARIOS_MANHA.contains(novoHor) ? "MANHA" : "TARDE");
+            ag.setPeriodo(OficinaAgendaService.resolverPeriodo(novoHor));
             reagendou = true;
         }
 
@@ -717,6 +738,14 @@ public class ClienteOficinaService {
         );
 
         return osCriada;
+    }
+
+    @Transactional(readOnly = true)
+    public CalendarioMesAdminDTO obterCalendarioMesAdmin(Integer ano, Integer mes) {
+        if (agendaService == null) {
+            throw new RegraNegocioException("Serviço de agenda não inicializado.");
+        }
+        return agendaService.obterCalendarioMesAdmin(ano, mes, this::toAgendamentoDto);
     }
 
     // ==================== HELPERS INTERNOS ====================

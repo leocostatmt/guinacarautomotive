@@ -25,6 +25,7 @@ import {
 import AdminLayout from '../../components/AdminLayout'
 import CarThumbnail from '../../components/CarThumbnail'
 import ServiceStageTimeline from '../../components/oficina/ServiceStageTimeline'
+import AgendaCalendarioAdmin from '../../components/oficina/AgendaCalendarioAdmin'
 import { AnimatedSwitchPanel, StaggerContainer, StaggerItem } from '../../components/MotionPrimitives'
 import { adminFetch } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
@@ -88,6 +89,7 @@ export default function OficinaDashboard() {
   const [busyAgendId, setBusyAgendId] = useState(null)
   const [busyAgendAction, setBusyAgendAction] = useState(null) // 'CONFIRMAR' | 'CONVERTER' | 'CANCELAR' | null
   const [agendModal, setAgendModal] = useState(null) // { mode: 'CONFIRMAR' | 'CANCELAR', ag, texto }
+  const [agendRefreshVersion, setAgendRefreshVersion] = useState(0)
   const [loading, setLoading] = useState(true)
   const [loadingRev, setLoadingRev] = useState(false)
 
@@ -195,6 +197,7 @@ export default function OficinaDashboard() {
       }
       setAgendModal(null)
       loadAgendamentos(agendFilter)
+      setAgendRefreshVersion((v) => v + 1)
     } catch (err) {
       toast.error(
         err.message ||
@@ -736,194 +739,21 @@ export default function OficinaDashboard() {
         </div>
       )}
 
-      {/* ==================== ABA 1.5: AGENDAMENTOS ONLINE DO SITE ==================== */}
+      {/* ==================== ABA 1.5: AGENDAMENTOS ONLINE (CALENDÁRIO, LISTA & CONFIGURAÇÃO) ==================== */}
       {activeTab === 'AGENDAMENTOS' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
-          <div className="admin-toolbar panel" style={{ justifyContent: 'space-between' }}>
-            <div>
-              <strong style={{ display: 'block', fontSize: '1rem' }}>
-                Agendamentos realizados pelos clientes no site
-              </strong>
-              <span className="admin-subtext">
-                Confirme o horário ou clique em <strong>Carro Chegou · Abrir OS</strong> para gerar a Ordem de Serviço já preenchida.
-              </span>
-            </div>
-
-            <div className="admin-filter-group">
-              {[
-                { key: 'ATIVOS', label: `Pendentes & Confirmados (${agendData.totalAtivos || 0})` },
-                { key: 'PENDENTE', label: `Aguardando (${agendData.pendentes || 0})` },
-                { key: 'CONFIRMADO', label: 'Confirmados' },
-                { key: 'EM_ATENDIMENTO', label: 'Já viraram OS' },
-                { key: 'TODOS', label: 'Todos' },
-              ].map((f) => (
-                <button
-                  key={f.key}
-                  type="button"
-                  className={`admin-icon-btn ${agendFilter === f.key ? 'is-primary' : ''}`}
-                  style={
-                    agendFilter === f.key
-                      ? { background: '#d97706', borderColor: '#f59e0b', color: '#fff' }
-                      : undefined
-                  }
-                  onClick={() => setAgendFilter(f.key)}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {loadingAgend ? (
-            <div className="skeleton" style={{ height: 240 }} />
-          ) : (agendData.agendamentos || []).length === 0 ? (
-            <div className="admin-card panel" style={{ textAlign: 'center', padding: '48px 24px', alignItems: 'center' }}>
-              <FaCalendarAlt style={{ fontSize: '2.2rem', color: '#f59e0b' }} />
-              <h3 style={{ margin: 0 }}>Nenhum agendamento neste filtro</h3>
-              <p className="admin-subtext" style={{ maxWidth: 460 }}>
-                Quando os clientes agendarem serviços pelo site em <code>/centro-automotivo</code>, os pedidos aparecerão aqui em tempo real.
-              </p>
-            </div>
-          ) : (
-            <div className="ofc-patio-grid">
-              {agendData.agendamentos.map((ag) => {
-                const foneDigits = String(ag.clienteTelefone || '').replace(/\D/g, '')
-                const waPhone = foneDigits.length >= 10 ? (foneDigits.startsWith('55') ? foneDigits : `55${foneDigits}`) : ''
-                const waMsg = encodeURIComponent(
-                  `Olá, *${ag.clienteNome}*! Aqui é da *GuinaCar Centro Automotivo* 🔧\n\n` +
-                    `Recebemos seu agendamento *${ag.protocolo}* do *${ag.montadora} ${ag.modelo}* (${formatPlaca(ag.placa)}) para *${fmtDateOnly(ag.dataAgendada)} às ${ag.horarioPreferencial}*.`
-                )
-                const waUrl = waPhone ? `https://wa.me/${waPhone}?text=${waMsg}` : `https://wa.me/?text=${waMsg}`
-
-                return (
-                  <div key={ag.id} className="ofc-patio-card panel">
-                    <div className="ofc-patio-head">
-                      <span className="ofc-patio-os-num">{ag.protocolo}</span>
-                      <span
-                        className={`admin-badge ${
-                          ag.status === 'CONFIRMADO' || ag.status === 'CONCLUIDO'
-                            ? 'admin-badge-green'
-                            : ag.status === 'PENDENTE'
-                              ? 'admin-badge-amber'
-                              : ag.status === 'EM_ATENDIMENTO'
-                                ? 'admin-badge-blue'
-                                : 'admin-badge-red'
-                        }`}
-                      >
-                        {ag.status === 'PENDENTE'
-                          ? 'Aguardando Confirmação'
-                          : ag.status === 'CONFIRMADO'
-                            ? 'Confirmado'
-                            : ag.status === 'EM_ATENDIMENTO'
-                              ? `OS ${ag.numeroOsGerada || ''}`
-                              : ag.status}
-                      </span>
-                    </div>
-
-                    <CarThumbnail
-                      montadora={ag.montadora}
-                      modelo={ag.modelo}
-                      carroceria={ag.carroceria}
-                      cor={ag.cor}
-                      placa={ag.placa}
-                      size="md"
-                    />
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: '0.86rem' }}>
-                      <strong style={{ color: '#fbbf24', fontSize: '0.98rem' }} className="mono">
-                        📅 {fmtDateOnly(ag.dataAgendada)} às {ag.horarioPreferencial} ({ag.periodo === 'MANHA' ? 'Manhã' : 'Tarde'})
-                      </strong>
-                      <strong style={{ color: '#fff', fontSize: '0.96rem' }}>
-                        {ag.montadora} {ag.modelo} {ag.anoModelo || ''} · Placa {formatPlaca(ag.placa)}
-                      </strong>
-                      <span style={{ color: 'var(--gray)' }}>
-                        Cliente: <strong style={{ color: '#fff' }}>{ag.clienteNome}</strong>
-                        {ag.clienteTelefone ? ` · ${ag.clienteTelefone}` : ''}
-                      </span>
-                      <span style={{ color: '#cbd5e1' }}>
-                        <strong>Serviços:</strong> {ag.servicosResumo || 'Avaliação técnica'}
-                        {Number(ag.valorEstimado || 0) > 0 && (
-                          <strong className="mono" style={{ color: '#4ade80', marginLeft: 6 }}>
-                            ({formatCurrency(Number(ag.valorEstimado))})
-                          </strong>
-                        )}
-                      </span>
-                      {ag.descricaoProblema && (
-                        <span style={{ color: 'var(--gray)' }}>
-                          <strong>Relato:</strong> {ag.descricaoProblema}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="ofc-patio-footer" style={{ flexWrap: 'wrap', gap: 8 }}>
-                      <a
-                        href={waUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="admin-icon-btn"
-                        style={{ color: '#4ade80' }}
-                      >
-                        <FaWhatsapp /> WhatsApp
-                      </a>
-
-                      <div className="ofc-patio-actions" style={{ marginLeft: 'auto' }}>
-                        {ag.status === 'PENDENTE' && (
-                          <button
-                            type="button"
-                            className="btn btn-outline btn-sm"
-                            style={{ borderColor: 'rgba(34,197,94,0.6)', color: '#86efac' }}
-                            disabled={busyAgendId === ag.id}
-                            onClick={() => handleConfirmarAgendamento(ag)}
-                          >
-                            <FaCheckCircle />{' '}
-                            {busyAgendId === ag.id && busyAgendAction === 'CONFIRMAR'
-                              ? 'Confirmando...'
-                              : 'Confirmar'}
-                          </button>
-                        )}
-                        {(ag.status === 'PENDENTE' || ag.status === 'CONFIRMADO') && (
-                          <>
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-sm"
-                              style={{ background: '#d97706', borderColor: '#f59e0b' }}
-                              disabled={busyAgendId === ag.id}
-                              onClick={() => handleConverterAgendamentoEmOs(ag)}
-                            >
-                              <FaWrench />{' '}
-                              {busyAgendId === ag.id && busyAgendAction === 'CONVERTER'
-                                ? 'Abrindo OS...'
-                                : 'Carro Chegou · Abrir OS'}
-                            </button>
-                            <button
-                              type="button"
-                              className="admin-icon-btn"
-                              style={{ color: '#fca5a5' }}
-                              disabled={busyAgendId === ag.id}
-                              onClick={() => handleCancelarAgendamentoAdmin(ag)}
-                              title="Cancelar agendamento"
-                            >
-                              <FaBan />
-                            </button>
-                          </>
-                        )}
-                        {ag.ordemServicoId && (
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            onClick={() => navigate(`/admin/oficina/ordens?osId=${ag.ordemServicoId}`)}
-                          >
-                            Abrir {ag.numeroOsGerada || 'OS'}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
+        <AgendaCalendarioAdmin
+          agendData={agendData}
+          agendFilter={agendFilter}
+          setAgendFilter={setAgendFilter}
+          loadingAgend={loadingAgend}
+          busyAgendId={busyAgendId}
+          busyAgendAction={busyAgendAction}
+          onConfirmar={handleConfirmarAgendamento}
+          onConverter={handleConverterAgendamentoEmOs}
+          onCancelar={handleCancelarAgendamentoAdmin}
+          onOpenOs={(osId) => navigate(`/admin/oficina/ordens?osId=${osId}`)}
+          refreshVersion={agendRefreshVersion}
+        />
       )}
 
       {/* ==================== ABA 2: REVISÕES PREVENTIVAS & PÓS-VENDA (CRM) ==================== */}

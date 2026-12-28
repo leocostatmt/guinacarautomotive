@@ -7,6 +7,7 @@ import guinacar.guinacarautomotive.dto.oficina.OficinaDTOs.ServicoCatalogoDTO;
 import guinacar.guinacarautomotive.dto.oficina.OficinaDTOs.VeiculoDTO;
 import guinacar.guinacarautomotive.security.UserDetailsImpl;
 import guinacar.guinacarautomotive.service.ClienteOficinaService;
+import guinacar.guinacarautomotive.service.OficinaAgendaService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -27,9 +28,14 @@ import java.util.List;
 public class ClienteOficinaController {
 
     private final ClienteOficinaService clienteOficinaService;
+    private final OficinaAgendaService oficinaAgendaService;
 
-    public ClienteOficinaController(ClienteOficinaService clienteOficinaService) {
+    public ClienteOficinaController(
+            ClienteOficinaService clienteOficinaService,
+            OficinaAgendaService oficinaAgendaService
+    ) {
         this.clienteOficinaService = clienteOficinaService;
+        this.oficinaAgendaService = oficinaAgendaService;
     }
 
     // ==================== 1. PÚBLICO: TABELA DE PREÇOS & DISPONIBILIDADE ====================
@@ -47,6 +53,14 @@ public class ClienteOficinaController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate data
     ) {
         return ResponseEntity.ok(clienteOficinaService.consultarDisponibilidade(data));
+    }
+
+    @GetMapping("/api/oficina-cliente/calendario")
+    public ResponseEntity<CalendarioMesPublicoDTO> consultarCalendarioPublico(
+            @RequestParam(required = false) Integer ano,
+            @RequestParam(required = false) Integer mes
+    ) {
+        return ResponseEntity.ok(oficinaAgendaService.consultarCalendarioPublico(ano, mes));
     }
 
     // ==================== 2. ÁREA DO CLIENTE AUTENTICADO (MINHA GARAGEM & SERVIÇOS) ====================
@@ -160,5 +174,61 @@ public class ClienteOficinaController {
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(clienteOficinaService.converterAgendamentoEmOs(id, operador != null ? operador.getId() : null));
+    }
+
+    // ==================== 4. CALENDÁRIO & DISPONIBILIDADE DOS MECÂNICOS (ADMIN / FUNCIONÁRIO) ====================
+
+    @GetMapping("/api/admin/oficina/agendamentos/calendario")
+    @PreAuthorize("hasAnyRole('ADMIN', 'FUNCIONARIO')")
+    public ResponseEntity<CalendarioMesAdminDTO> obterCalendarioAdmin(
+            @RequestParam(required = false) Integer ano,
+            @RequestParam(required = false) Integer mes
+    ) {
+        return ResponseEntity.ok(clienteOficinaService.obterCalendarioMesAdmin(ano, mes));
+    }
+
+    @GetMapping("/api/admin/oficina/agenda/config")
+    @PreAuthorize("hasAnyRole('ADMIN', 'FUNCIONARIO')")
+    public ResponseEntity<AgendaConfigDTO> obterConfiguracaoAgenda() {
+        return ResponseEntity.ok(oficinaAgendaService.obterConfiguracaoAgenda());
+    }
+
+    @PutMapping("/api/admin/oficina/agenda/padrao")
+    @PreAuthorize("hasAnyRole('ADMIN', 'FUNCIONARIO')")
+    public ResponseEntity<AgendaConfigDTO> salvarPadraoAgenda(
+            @RequestBody SalvarAgendaPadraoRequest request
+    ) {
+        return ResponseEntity.ok(oficinaAgendaService.salvarPadraoOficina(request));
+    }
+
+    @PostMapping("/api/admin/oficina/agenda/padrao/restaurar")
+    @PreAuthorize("hasAnyRole('ADMIN', 'FUNCIONARIO')")
+    public ResponseEntity<AgendaConfigDTO> restaurarPadraoAgenda() {
+        return ResponseEntity.ok(oficinaAgendaService.restaurarPadraoGuinacar());
+    }
+
+    @PutMapping("/api/admin/oficina/agenda/profissionais/{usuarioId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'FUNCIONARIO')")
+    public ResponseEntity<AgendaConfigDTO> salvarAgendaProfissional(
+            @PathVariable Long usuarioId,
+            @RequestBody SalvarAgendaProfissionalRequest request
+    ) {
+        return ResponseEntity.ok(oficinaAgendaService.salvarAgendaProfissional(usuarioId, request));
+    }
+
+    @PostMapping("/api/admin/oficina/agenda/bloqueios")
+    @PreAuthorize("hasAnyRole('ADMIN', 'FUNCIONARIO')")
+    public ResponseEntity<FeriadoBloqueioDTO> criarBloqueioAgenda(
+            @RequestBody CriarBloqueioAgendaRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(oficinaAgendaService.criarBloqueioOuFeriado(request));
+    }
+
+    @DeleteMapping("/api/admin/oficina/agenda/bloqueios/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'FUNCIONARIO')")
+    public ResponseEntity<Void> removerBloqueioAgenda(@PathVariable Long id) {
+        oficinaAgendaService.removerBloqueioOuFeriado(id);
+        return ResponseEntity.noContent().build();
     }
 }

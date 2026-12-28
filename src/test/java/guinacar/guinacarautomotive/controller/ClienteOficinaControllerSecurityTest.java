@@ -3,12 +3,14 @@ package guinacar.guinacarautomotive.controller;
 import guinacar.guinacarautomotive.dto.oficina.ClienteOficinaDTOs.AdminAgendamentosResumoDTO;
 import guinacar.guinacarautomotive.dto.oficina.ClienteOficinaDTOs.AdminAtualizarAgendamentoRequest;
 import guinacar.guinacarautomotive.dto.oficina.ClienteOficinaDTOs.AgendamentoOficinaDTO;
+import guinacar.guinacarautomotive.dto.oficina.ClienteOficinaDTOs.CalendarioMesPublicoDTO;
 import guinacar.guinacarautomotive.dto.oficina.OficinaDTOs.OrdemServicoDetalheDTO;
 import guinacar.guinacarautomotive.model.Role;
 import guinacar.guinacarautomotive.model.Usuario;
 import guinacar.guinacarautomotive.repository.OficinaAgendamentoRepository;
 import guinacar.guinacarautomotive.security.UserDetailsImpl;
 import guinacar.guinacarautomotive.service.ClienteOficinaService;
+import guinacar.guinacarautomotive.service.OficinaAgendaService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -56,6 +58,9 @@ class ClienteOficinaControllerSecurityTest {
 
     @MockitoBean
     private ClienteOficinaService clienteOficinaService;
+
+    @MockitoBean
+    private OficinaAgendaService oficinaAgendaService;
 
     private MockMvc mockMvc;
 
@@ -188,6 +193,18 @@ class ClienteOficinaControllerSecurityTest {
                         .with(authentication(authAs(99L, "cliente@teste.com", Role.USER))))
                 .andExpect(status().isForbidden())
                 .andExpect(header().string("Access-Control-Allow-Origin", ORIGIN_PROD));
+
+        // 4. Calendário público de disponibilidade acessível sem login
+        when(oficinaAgendaService.consultarCalendarioPublico(2026, 12))
+                .thenReturn(new CalendarioMesPublicoDTO(2026, 12, List.of()));
+        mockMvc.perform(get("/api/oficina-cliente/calendario")
+                        .param("ano", "2026")
+                        .param("mes", "12")
+                        .header("Origin", ORIGIN_PROD))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", ORIGIN_PROD))
+                .andExpect(jsonPath("$.ano").value(2026))
+                .andExpect(jsonPath("$.mes").value(12));
     }
 
     @Test

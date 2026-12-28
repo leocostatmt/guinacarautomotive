@@ -41,6 +41,11 @@ import './CentroAutomotivo.css'
 
 const DRAFT_STORAGE_KEY = 'guinacar_agendamento_draft_v1'
 const OFICINA_HERO_SLIDE_MS = 7000
+const MESES_PT = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
+]
+const DIAS_CAL_PT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 
 const OFICINA_HERO_IMAGES = [
   {
@@ -197,10 +202,16 @@ export default function CentroAutomotivo() {
   const [telefoneContato, setTelefoneContato] = useState('')
   const [descricaoProblema, setDescricaoProblema] = useState('')
 
-  // Disponibilidade em tempo real
+  // Disponibilidade em tempo real + mini-calendário do mês
   const [disponibilidade, setDisponibilidade] = useState(null)
   const [loadingSlots, setLoadingSlots] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [calMonthState, setCalMonthState] = useState(() => {
+    const [y, m] = nextBusinessDateIso().split('-').map(Number)
+    return { ano: y, mes: m }
+  })
+  const [calPublico, setCalPublico] = useState(null)
+  const [loadingCalPublico, setLoadingCalPublico] = useState(false)
 
   // Carrega tabela pública de serviços + montadoras
   useEffect(() => {
@@ -294,6 +305,53 @@ export default function CentroAutomotivo() {
   useEffect(() => {
     loadDisponibilidade(dataAgendada)
   }, [dataAgendada, loadDisponibilidade])
+
+  // Carrega mini-calendário do mês (mostra dias livres, lotados, domingos e feriados)
+  useEffect(() => {
+    if (activeTab !== 'AGENDAR') return
+    let alive = true
+    setLoadingCalPublico(true)
+    adminFetch('/api/oficina-cliente/calendario', {
+      params: { ano: calMonthState.ano, mes: calMonthState.mes },
+    })
+      .then((res) => {
+        if (alive) setCalPublico(res)
+      })
+      .catch(() => {
+        if (alive) setCalPublico(null)
+      })
+      .finally(() => {
+        if (alive) setLoadingCalPublico(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [activeTab, calMonthState])
+
+  const changeClientCalMonth = (delta) => {
+    setCalMonthState((prev) => {
+      let m = prev.mes + delta
+      let y = prev.ano
+      if (m < 1) {
+        m = 12
+        y -= 1
+      } else if (m > 12) {
+        m = 1
+        y += 1
+      }
+      return { ano: y, mes: m }
+    })
+  }
+
+  const clientCalCells = useMemo(() => {
+    if (!calPublico?.dias?.length) return []
+    const first = calPublico.dias[0]
+    const offset = first.diaSemana === 7 ? 0 : first.diaSemana
+    const cells = []
+    for (let i = 0; i < offset; i++) cells.push({ empty: true, key: `e-${i}` })
+    calPublico.dias.forEach((d) => cells.push({ empty: false, key: d.data, day: d }))
+    return cells
+  }, [calPublico])
 
   const toggleService = (id) => {
     setSelectedServiceIds((prev) =>
@@ -969,20 +1027,129 @@ export default function CentroAutomotivo() {
                   <div>
                     <h3>Escolha o dia e o horário</h3>
                     <span className="admin-subtext">
-                      Segunda a sexta das 08h às 18h · Sábados das 08h às 13h.
+                      Seg a Sex: 08h às 11h e 14h às 17h · Sábados: 08h às 11h e 14h às 16h · Domingos e feriados: fechado.
                     </span>
                   </div>
                 </div>
 
-                <div className="form-field" style={{ maxWidth: 260 }}>
-                  <label>Data do Atendimento *</label>
-                  <input
-                    type="date"
-                    min={new Date().toISOString().slice(0, 10)}
-                    value={dataAgendada}
-                    onChange={(e) => setDataAgendada(e.target.value)}
-                    required
-                  />
+                {/* Mini-calendário visual com dias livres, feriados e domingos */}
+                <div className="ca-mini-calendar">
+                  <div className="ca-mini-cal-head">
+                    <button
+                      type="button"
+                      className="admin-icon-btn"
+                      onClick={() => changeClientCalMonth(-1)}
+                      aria-label="Mês anterior"
+                    >
+                      <FaChevronLeft size={11} />
+                    </button>
+                    <strong style={{ fontSize: '0.94rem', color: '#fff' }}>
+                      {MESES_PT[calMonthState.mes - 1]} {calMonthState.ano}
+                    </strong>
+                    <button
+                      type="button"
+                      className="admin-icon-btn"
+                      onClick={() => changeClientCalMonth(1)}
+                      aria-label="Próximo mês"
+                    >
+                      <FaChevronRight size={11} />
+                    </button>
+                  </div>
+
+                  <div className="ofc-calendar-weekdays" style={{ marginBottom: 6 }}>
+                    {DIAS_CAL_PT.map((w) => (
+                      <span key={w}>{w}</span>
+                    ))}
+                  </div>
+
+                  {loadingCalPublico && !calPublico ? (
+                    <div className="skeleton" style={{ height: 180, borderRadius: 10 }} />
+                  ) : (
+                    <div className="ca-mini-cal-grid">
+                      {clientCalCells.map((cell) => {
+                        if (cell.empty) return <div key={cell.key} />
+                        const d = cell.day
+                        const num = Number(d.data.split('-')[2])
+                        const open = d.diaAtendimento && d.vagasRestantes > 0
+                        const selected = d.data === dataAgendada
+                        const dotCls = !open
+                          ? 'is-closed'
+                          : d.vagasRestantes <= 2
+                            ? 'is-low'
+                            : 'is-open'
+                        return (
+                          <button
+                            key={d.data}
+                            type="button"
+                            disabled={!open}
+                            title={
+                              d.ehFeriado
+                                ? `Feriado: ${d.nomeFeriado} (Fechado)`
+                                : !open
+                                  ? d.motivoFechamento || 'Indisponível'
+                                  : `${d.vagasRestantes} vaga(s) aberta(s)`
+                            }
+                            className={`ca-mini-cal-day ${selected ? 'is-selected' : ''} ${
+                              d.ehFeriado ? 'is-holiday' : ''
+                            }`}
+                            onClick={() => setDataAgendada(d.data)}
+                          >
+                            <span>{num}</span>
+                            <span className={`ca-mini-cal-dot ${dotCls}`} />
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: 10,
+                      marginTop: 10,
+                      paddingTop: 8,
+                      borderTop: '1px solid rgba(255,255,255,0.07)',
+                      fontSize: '0.75rem',
+                      color: '#94a3b8',
+                    }}
+                  >
+                    <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                        <span className="ca-mini-cal-dot is-open" /> Disponível
+                      </span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                        <span className="ca-mini-cal-dot is-low" /> Poucas vagas
+                      </span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                        <span className="ca-mini-cal-dot is-closed" /> Fechado / Feriado
+                      </span>
+                    </div>
+                    <input
+                      type="date"
+                      min={new Date().toISOString().slice(0, 10)}
+                      value={dataAgendada}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        setDataAgendada(val)
+                        if (val && val.length === 10) {
+                          const [y, m] = val.split('-').map(Number)
+                          setCalMonthState({ ano: y, mes: m })
+                        }
+                      }}
+                      aria-label="Selecionar data manualmente"
+                      style={{
+                        background: '#111216',
+                        border: '1px solid rgba(255,255,255,0.14)',
+                        borderRadius: 7,
+                        color: '#fff',
+                        padding: '4px 8px',
+                        fontSize: '0.8rem',
+                      }}
+                    />
+                  </div>
                 </div>
 
                 {loadingSlots ? (
@@ -1002,7 +1169,7 @@ export default function CentroAutomotivo() {
                   </div>
                 ) : (
                   <>
-                    <span className="admin-subtext" style={{ display: 'block', marginBottom: 4 }}>
+                    <span className="admin-subtext" style={{ display: 'block', marginBottom: 8 }}>
                       {disponibilidade?.mensagemDia || 'Selecione o horário de chegada:'}
                     </span>
                     <div className="ca-slots-grid">

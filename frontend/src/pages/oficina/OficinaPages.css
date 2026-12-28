@@ -1624,3 +1624,667 @@
     grid-template-columns: 1fr;
   }
 }
+
+
+/* =========================================
+   CALENDÁRIO DE AGENDAMENTOS & CONFIGURAÇÃO DE HORÁRIOS
+   ========================================= */
+
+.ofc-agenda-topbar {
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ofc-agenda-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  color: #cbd5e1;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.ofc-agenda-mode-btn:hover {
+  border-color: rgba(245, 158, 11, 0.5);
+  color: #fff;
+}
+
+.ofc-agenda-mode-btn.is-active {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.65);
+  color: #fef3c7;
+  box-shadow: 0 4px 16px rgba(245, 158, 11, 0.18);
+}
+
+.ofc-agenda-pill-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #0b0b0c;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.ofc-agenda-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ofc-agenda-kpi {
+  padding: 14px 16px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ofc-agenda-kpi span {
+  font-size: 0.78rem;
+  color: var(--gray);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ofc-agenda-kpi strong {
+  font-size: 1.55rem;
+  color: #fff;
+}
+
+.ofc-agenda-kpi.is-amber strong { color: #fbbf24; }
+.ofc-agenda-kpi.is-green strong { color: #4ade80; }
+.ofc-agenda-kpi.is-blue strong { color: #60a5fa; }
+
+.ofc-calendar-split {
+  display: grid;
+  grid-template-columns: minmax(340px, 1.05fr) minmax(360px, 1.15fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.ofc-calendar-card {
+  padding: 18px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ofc-calendar-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ofc-calendar-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  text-align: center;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ofc-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ofc-cal-cell {
+  min-height: 78px;
+  padding: 7px 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.025);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.ofc-cal-cell.is-empty {
+  background: transparent;
+  border-color: transparent;
+  cursor: default;
+  pointer-events: none;
+}
+
+.ofc-cal-cell:not(.is-empty):hover {
+  transform: translateY(-2px);
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.07);
+}
+
+.ofc-cal-cell.is-closed {
+  background: rgba(15, 23, 42, 0.35);
+  opacity: 0.68;
+}
+
+.ofc-cal-cell.is-holiday {
+  border-color: rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.ofc-cal-cell.has-pending {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.ofc-cal-cell.is-selected {
+  border-color: #f59e0b !important;
+  background: rgba(245, 158, 11, 0.16) !important;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.32);
+  opacity: 1 !important;
+}
+
+.ofc-cal-cell-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.ofc-cal-day-num {
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.ofc-cal-today-tag {
+  font-size: 0.58rem;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #f59e0b;
+  color: #0b0b0c;
+  letter-spacing: 0.04em;
+}
+
+.ofc-cal-cell-badges {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 4px;
+}
+
+.ofc-cal-mini-badge {
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 5px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ofc-cal-mini-badge.is-green { background: rgba(34, 197, 94, 0.16); color: #86efac; }
+.ofc-cal-mini-badge.is-amber { background: rgba(245, 158, 11, 0.22); color: #fde68a; }
+.ofc-cal-mini-badge.is-blue { background: rgba(59, 130, 246, 0.22); color: #93c5fd; }
+.ofc-cal-mini-badge.is-red { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+.ofc-cal-mini-badge.is-muted { background: rgba(148, 163, 184, 0.14); color: #94a3b8; }
+
+.ofc-calendar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 0.78rem;
+  color: #cbd5e1;
+}
+
+.ofc-calendar-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ofc-calendar-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.ofc-calendar-legend i.is-green { background: #22c55e; }
+.ofc-calendar-legend i.is-amber { background: #f59e0b; }
+.ofc-calendar-legend i.is-blue { background: #3b82f6; }
+.ofc-calendar-legend i.is-red { background: #ef4444; }
+
+/* ---- Detalhe de Horários do Dia ---- */
+.ofc-day-detail {
+  padding: 18px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ofc-day-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ofc-day-closed-box {
+  padding: 36px 20px;
+  border-radius: 12px;
+  background: rgba(239, 68, 68, 0.06);
+  border: 1px dashed rgba(239, 68, 68, 0.32);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.ofc-slots-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.ofc-slots-period-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ofc-slots-period-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  color: #e2e8f0;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.ofc-slots-period-title span {
+  margin-left: auto;
+  font-size: 0.76rem;
+  color: #86efac;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.ofc-slots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ofc-slot-row {
+  padding: 12px 14px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.02);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ofc-slot-row.is-open {
+  border-left: 3px solid #22c55e;
+}
+
+.ofc-slot-row.has-booking {
+  border-left: 3px solid #f59e0b;
+  background: rgba(245, 158, 11, 0.05);
+}
+
+.ofc-slot-row.is-full:not(.has-booking) {
+  border-left: 3px solid #ef4444;
+  opacity: 0.72;
+}
+
+.ofc-slot-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ofc-slot-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.ofc-slot-profs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  color: #94a3b8;
+  background: rgba(255, 255, 255, 0.04);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.ofc-slot-empty-msg {
+  font-size: 0.8rem;
+  color: #86efac;
+  opacity: 0.85;
+}
+
+.ofc-slot-bookings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ofc-slot-booking-card {
+  padding: 11px 12px;
+  border-radius: 9px;
+  background: rgba(11, 11, 13, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ofc-slot-booking-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ofc-slot-booking-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+/* ---- Configurador de Horários & Feriados ---- */
+.ofc-cfg-subtabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ofc-cfg-subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: #cbd5e1;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.ofc-cfg-subtab.is-active {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.6);
+  color: #fef3c7;
+}
+
+.ofc-cfg-day-row {
+  padding: 14px 16px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ofc-cfg-day-row.is-closed {
+  opacity: 0.72;
+}
+
+.ofc-cfg-day-left {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ofc-cfg-toggle {
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: rgba(148, 163, 184, 0.12);
+  color: #cbd5e1;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.ofc-cfg-toggle.is-on {
+  border-color: rgba(34, 197, 94, 0.65);
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+}
+
+.ofc-cfg-hours-wrap {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ofc-cfg-period-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ofc-cfg-period-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.ofc-cfg-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ofc-hour-chip {
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #111216;
+  color: #94a3b8;
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.ofc-hour-chip:hover {
+  border-color: rgba(245, 158, 11, 0.55);
+  color: #fff;
+}
+
+.ofc-hour-chip.is-active {
+  background: rgba(34, 197, 94, 0.2);
+  border-color: rgba(34, 197, 94, 0.7);
+  color: #bbf7d0;
+}
+
+.ofc-hour-chip.is-danger-active {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(239, 68, 68, 0.7);
+  color: #fecaca;
+}
+
+.ofc-prof-cfg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.ofc-bloqueio-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--line);
+}
+
+.ofc-national-holidays-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+}
+
+.ofc-national-holiday-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: rgba(239, 68, 68, 0.06);
+  border: 1px solid rgba(239, 68, 68, 0.2);
+  font-size: 0.82rem;
+  color: #e2e8f0;
+}
+
+/* ---- Mini-calendário na tela do cliente (/centro-automotivo) ---- */
+.ca-mini-calendar {
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  margin-bottom: 16px;
+}
+
+.ca-mini-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.ca-mini-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.ca-mini-cal-day {
+  min-height: 44px;
+  padding: 4px 2px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  font-weight: 600;
+  transition: all 0.16s ease;
+}
+
+.ca-mini-cal-day:hover:not(:disabled) {
+  border-color: rgba(245, 158, 11, 0.6);
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.ca-mini-cal-day.is-selected {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.24);
+  color: #fef3c7;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.3);
+}
+
+.ca-mini-cal-day:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+  background: rgba(15, 23, 42, 0.35);
+}
+
+.ca-mini-cal-day.is-holiday:disabled {
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+  opacity: 0.65;
+}
+
+.ca-mini-cal-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.ca-mini-cal-dot.is-open { background: #22c55e; }
+.ca-mini-cal-dot.is-low { background: #f59e0b; }
+.ca-mini-cal-dot.is-closed { background: #ef4444; }
+
+@media (max-width: 1100px) {
+  .ofc-calendar-split {
+    grid-template-columns: 1fr;
+  }
+  .ofc-agenda-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .ofc-cfg-hours-wrap {
+    grid-template-columns: 1fr;
+  }
+  .ofc-cal-cell {
+    min-height: 62px;
+    padding: 5px 3px;
+  }
+}

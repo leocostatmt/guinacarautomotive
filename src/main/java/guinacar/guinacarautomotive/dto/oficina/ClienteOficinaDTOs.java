@@ -135,4 +135,140 @@ public final class ClienteOficinaDTOs {
             List<OrdemServicoDetalheDTO> historicoOrdens,
             List<AgendamentoOficinaDTO> agendamentos
     ) {}
+
+    // ---- Agenda, Calendário e Disponibilidade dos Mecânicos / Funcionários ----
+
+    public record ProfissionalAgendaResumoDTO(
+            Long id,
+            String nome,
+            String cargo,
+            String role,
+            boolean mecanico,
+            String fotoPerfilUrl
+    ) {}
+
+    public record DiaSemanaConfigDTO(
+            int diaSemana,
+            String nomeDia,
+            boolean ativo,
+            List<String> horarios
+    ) {}
+
+    public record DiaSemanaConfigRequest(
+            int diaSemana,
+            boolean ativo,
+            List<String> horarios
+    ) {}
+
+    public record ProfissionalAgendaConfigDTO(
+            Long usuarioId,
+            String nome,
+            String cargo,
+            String role,
+            boolean mecanico,
+            String fotoPerfilUrl,
+            boolean usandoPadrao,
+            List<DiaSemanaConfigDTO> dias
+    ) {}
+
+    public record FeriadoBloqueioDTO(
+            Long id,
+            LocalDate data,
+            boolean recorrenteAnual,
+            String tipo,
+            Long mecanicoId,
+            String mecanicoNome,
+            List<String> horariosBloqueados,
+            String descricao
+    ) {}
+
+    public record FeriadoNacionalDTO(
+            LocalDate data,
+            String nome,
+            boolean movel
+    ) {}
+
+    public record AgendaConfigDTO(
+            List<String> horariosPossiveis,
+            List<DiaSemanaConfigDTO> padraoOficina,
+            List<ProfissionalAgendaConfigDTO> equipe,
+            List<FeriadoBloqueioDTO> bloqueiosCustomizados,
+            List<FeriadoNacionalDTO> feriadosNacionais
+    ) {}
+
+    public record SalvarAgendaPadraoRequest(
+            List<DiaSemanaConfigRequest> dias
+    ) {}
+
+    public record SalvarAgendaProfissionalRequest(
+            boolean usandoPadrao,
+            List<DiaSemanaConfigRequest> dias
+    ) {}
+
+    public record CriarBloqueioAgendaRequest(
+            LocalDate data,
+            Boolean recorrenteAnual,
+            String tipo,
+            Long mecanicoId,
+            List<String> horariosBloqueados,
+            String descricao
+    ) {}
+
+    public record CalendarioSlotAdminDTO(
+            String horario,
+            String periodo,
+            int capacidadeTotal,
+            int vagasOcupadas,
+            int vagasRestantes,
+            boolean disponivel,
+            String motivoIndisponivel,
+            List<ProfissionalAgendaResumoDTO> profissionaisDisponiveis,
+            List<AgendamentoOficinaDTO> agendamentos
+    ) {}
+
+    public record CalendarioDiaAdminDTO(
+            LocalDate data,
+            int diaSemana,
+            boolean diaAtendimento,
+            boolean ehDomingo,
+            boolean ehFeriado,
+            String nomeFeriado,
+            String motivoFechamento,
+            int totalVagas,
+            int vagasOcupadas,
+            int vagasRestantes,
+            int agendamentosPendentes,
+            int agendamentosConfirmados,
+            int agendamentosEmAtendimento,
+            List<CalendarioSlotAdminDTO> horarios
+    ) {}
+
+    public record CalendarioMesAdminDTO(
+            int ano,
+            int mes,
+            int totalAgendamentosMes,
+            int pendentesMes,
+            int confirmadosMes,
+            int emAtendimentoMes,
+            int totalVagasAbertasMes,
+            List<CalendarioDiaAdminDTO> dias
+    ) {}
+
+    public record CalendarioDiaPublicoDTO(
+            LocalDate data,
+            int diaSemana,
+            boolean diaAtendimento,
+            boolean ehDomingo,
+            boolean ehFeriado,
+            String nomeFeriado,
+            String motivoFechamento,
+            int totalVagas,
+            int vagasRestantes
+    ) {}
+
+    public record CalendarioMesPublicoDTO(
+            int ano,
+            int mes,
+            List<CalendarioDiaPublicoDTO> dias
+    ) {}
 }

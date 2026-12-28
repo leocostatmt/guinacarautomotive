@@ -25,6 +25,12 @@ public interface OficinaAgendamentoRepository extends JpaRepository<OficinaAgend
     @EntityGraph(attributePaths = {"cliente", "veiculo"})
     List<OficinaAgendamento> findByDataAgendadaAndStatusNot(LocalDate dataAgendada, StatusAgendamentoOficina statusExcluido);
 
+    @EntityGraph(attributePaths = {"cliente", "veiculo"})
+    List<OficinaAgendamento> findByDataAgendadaBetweenOrderByDataAgendadaAscHorarioPreferencialAscCriadoEmAsc(
+            LocalDate inicio,
+            LocalDate fim
+    );
+
     long countByStatusIn(Collection<StatusAgendamentoOficina> statuses);
 
     boolean existsByPlacaInformadaIgnoreCaseAndDataAgendadaAndStatusIn(

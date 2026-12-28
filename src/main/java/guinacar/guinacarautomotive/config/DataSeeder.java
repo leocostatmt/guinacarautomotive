@@ -130,6 +130,16 @@ public class DataSeeder implements CommandLineRunner {
                     "ALTER TABLE IF EXISTS oficina_agendamentos ADD CONSTRAINT oficina_agendamentos_status_check " +
                             "CHECK (status IN ('PENDENTE', 'CONFIRMADO', 'EM_ATENDIMENTO', 'CONCLUIDO', 'CANCELADO'))");
 
+            executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS chat_conversas DROP CONSTRAINT IF EXISTS chat_conversas_contexto_tipo_check");
+            executarSqlSeguro(stmt,
+                    "ALTER TABLE IF EXISTS chat_conversas ADD CONSTRAINT chat_conversas_contexto_tipo_check " +
+                            "CHECK (contexto_tipo IN ('PEDIDO', 'ORDEM_SERVICO', 'ATENDIMENTO_LOJA', 'ATENDIMENTO_OFICINA'))");
+
+            executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS chat_auto_atendimento_config DROP CONSTRAINT IF EXISTS chat_auto_atendimento_config_contexto_tipo_check");
+            executarSqlSeguro(stmt,
+                    "ALTER TABLE IF EXISTS chat_auto_atendimento_config ADD CONSTRAINT chat_auto_atendimento_config_contexto_tipo_check " +
+                            "CHECK (contexto_tipo IN ('PEDIDO', 'ORDEM_SERVICO', 'ATENDIMENTO_LOJA', 'ATENDIMENTO_OFICINA'))");
+
             executarSqlSeguro(stmt, "ALTER TABLE IF EXISTS usuarios DROP CONSTRAINT IF EXISTS usuarios_role_check");
             executarSqlSeguro(stmt,
                     "ALTER TABLE IF EXISTS usuarios ADD CONSTRAINT usuarios_role_check " +

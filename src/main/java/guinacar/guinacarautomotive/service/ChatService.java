@@ -8,6 +8,7 @@ import guinacar.guinacarautomotive.dto.chat.ChatOpcaoMenuDTO;
 import guinacar.guinacarautomotive.dto.chat.ChatRespostaRapidaDTO;
 import guinacar.guinacarautomotive.dto.chat.ChatResumoNaoLidasResponse;
 import guinacar.guinacarautomotive.dto.chat.EnviarMensagemChatRequest;
+import guinacar.guinacarautomotive.dto.chat.IniciarAtendimentoChatRequest;
 import guinacar.guinacarautomotive.exception.RecursoNaoEncontradoException;
 import guinacar.guinacarautomotive.exception.RegraNegocioException;
 import guinacar.guinacarautomotive.model.ChatAutoAtendimentoConfig;
@@ -118,6 +119,111 @@ public class ChatService {
         return montarDetalhe(conversa, config, isEquipe);
     }
 
+    @Transactional
+    public ChatConversaDetalheResponse iniciarAtendimentoGuiado(
+            IniciarAtendimentoChatRequest request,
+            Long usuarioId
+    ) {
+        if (request == null) {
+            throw new RegraNegocioException("Informe os dados para iniciar o atendimento.");
+        }
+        Usuario autenticado = buscarUsuarioAtivo(usuarioId);
+        boolean isEquipe = isEquipe(autenticado);
+
+        ConversaChat conversa;
+        if (request.contextoId() != null && request.contextoTipo() != null && !request.contextoTipo().isBlank()) {
+            TipoContextoChat tipoCtx = parseContextoTipo(request.contextoTipo());
+            if (!tipoCtx.isAtendimentoGeral()) {
+                conversa = obterOuCriarConversa(tipoCtx, request.contextoId(), autenticado, isEquipe);
+                if (conversa.getStatus() == StatusConversaChat.ENCERRADA) {
+                    reabrirInterno(conversa, autenticado);
+                }
+            } else {
+                conversa = obterOuCriarAtendimentoGeral(tipoCtx, request.assuntoTitulo(), autenticado);
+            }
+        } else {
+            boolean ehOficina = "OFICINA".equalsIgnoreCase(request.canal())
+                    || "ORDEM_SERVICO".equalsIgnoreCase(request.canal())
+                    || "ATENDIMENTO_OFICINA".equalsIgnoreCase(request.canal());
+            TipoContextoChat tipoGeral = ehOficina
+                    ? TipoContextoChat.ATENDIMENTO_OFICINA
+                    : TipoContextoChat.ATENDIMENTO_LOJA;
+            conversa = obterOuCriarAtendimentoGeral(tipoGeral, request.assuntoTitulo(), autenticado);
+        }
+
+        ChatAutoAtendimentoConfig config = obterOuCriarConfigPadrao(conversa.getContextoTipo());
+        String msgTexto = request.mensagemInicial() != null ? request.mensagemInicial().trim() : "";
+        String opcaoId = request.opcaoId() != null ? request.opcaoId().trim() : "";
+        String assunto = request.assuntoTitulo() != null ? request.assuntoTitulo().trim() : "";
+
+        // Se o cliente selecionou um assunto e/ou escreveu mensagem na linha do tempo, já envia imediatamente
+        if (!opcaoId.isEmpty() || !msgTexto.isEmpty()) {
+            String conteudoEnvio = msgTexto;
+            if (!assunto.isEmpty() && !msgTexto.isEmpty() && opcaoId.isEmpty()) {
+                conteudoEnvio = "[" + assunto + "] " + msgTexto;
+            }
+            return processarEnvioMensagem(
+                    conversa,
+                    new EnviarMensagemChatRequest(conteudoEnvio.isEmpty() ? null : conteudoEnvio, opcaoId.isEmpty() ? null : opcaoId, null),
+                    autenticado,
+                    false
+            );
+        }
+
+        marcarComoLidaPara(conversa, isEquipe);
+        return montarDetalhe(conversa, config, isEquipe);
+    }
+
+    @Transactional
+    public ChatConversaDetalheResponse reabrirConversa(Long conversaId, Long usuarioId) {
+        Usuario autenticado = buscarUsuarioAtivo(usuarioId);
+        boolean isEquipe = isEquipe(autenticado);
+
+        ConversaChat conversa = conversaRepository.findById(conversaId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Conversa não encontrada"));
+        if (!isEquipe && !conversa.getCliente().getId().equals(autenticado.getId())) {
+            throw new AccessDeniedException("Você não tem permissão para reabrir esta conversa.");
+        }
+
+        if (conversa.getStatus() == StatusConversaChat.ENCERRADA) {
+            reabrirInterno(conversa, autenticado);
+        }
+
+        ChatAutoAtendimentoConfig config = obterOuCriarConfigPadrao(conversa.getContextoTipo());
+        marcarComoLidaPara(conversa, isEquipe);
+        return montarDetalhe(conversa, config, isEquipe);
+    }
+
+    @Transactional
+    public List<ChatAutoAtendimentoConfigDTO> listarOpcoesPublicas() {
+        ChatAutoAtendimentoConfig loja = obterOuCriarConfigPadrao(TipoContextoChat.PEDIDO);
+        ChatAutoAtendimentoConfig oficina = obterOuCriarConfigPadrao(TipoContextoChat.ORDEM_SERVICO);
+        return List.of(
+                new ChatAutoAtendimentoConfigDTO(
+                        loja.getContextoTipo().name(),
+                        loja.isAtivo(),
+                        loja.getNomeAssistente(),
+                        loja.getHorarioAtendimento(),
+                        loja.getMensagemBoasVindas(),
+                        loja.getMensagemFallback(),
+                        loja.getOpcoes().stream().filter(ChatOpcaoAutoAtendimento::isAtivo).map(this::toOpcaoDto).toList(),
+                        List.of(),
+                        loja.getAtualizadoEm()
+                ),
+                new ChatAutoAtendimentoConfigDTO(
+                        oficina.getContextoTipo().name(),
+                        oficina.isAtivo(),
+                        oficina.getNomeAssistente(),
+                        oficina.getHorarioAtendimento(),
+                        oficina.getMensagemBoasVindas(),
+                        oficina.getMensagemFallback(),
+                        oficina.getOpcoes().stream().filter(ChatOpcaoAutoAtendimento::isAtivo).map(this::toOpcaoDto).toList(),
+                        List.of(),
+                        oficina.getAtualizadoEm()
+                )
+        );
+    }
+
     // ==================== ENVIO DE MENSAGENS ====================
 
     @Transactional
@@ -196,9 +302,7 @@ public class ChatService {
             conversa.setUltimaMensagemEm(LocalDateTime.now());
             conversaRepository.save(conversa);
 
-            String linkCliente = conversa.getContextoTipo() == TipoContextoChat.PEDIDO
-                    ? "/meus-pedidos?pedido=" + conversa.getContextoId() + "&chat=1"
-                    : "/minha-oficina?os=" + conversa.getContextoId() + "&chat=1";
+            String linkCliente = resolverLinkCliente(conversa);
             notificacaoService.notificarMensagemChatCliente(
                     conversa.getCliente(),
                     "Nova mensagem · " + conversa.getReferenciaCodigo(),
@@ -211,6 +315,11 @@ public class ChatService {
         }
 
         // ---- Fluxo do CLIENTE ----
+        if (conversa.getStatus() == StatusConversaChat.ENCERRADA) {
+            throw new RegraNegocioException(
+                    "Este atendimento foi encerrado pela equipe. Clique em \"Reabrir conversa\" ou inicie um novo atendimento.");
+        }
+
         ChatOpcaoAutoAtendimento opcaoSelecionada = null;
         if (!opcaoId.isEmpty() && config.isAtivo()) {
             opcaoSelecionada = config.getOpcoes().stream()
@@ -332,10 +441,7 @@ public class ChatService {
             Boolean somenteNaoLidas,
             String busca
     ) {
-        TipoContextoChat filtroTipo = null;
-        if (contextoTipoRaw != null && !contextoTipoRaw.isBlank() && !"TODOS".equalsIgnoreCase(contextoTipoRaw)) {
-            filtroTipo = parseContextoTipo(contextoTipoRaw);
-        }
+        String filtroGrupo = contextoTipoRaw != null ? contextoTipoRaw.trim().toUpperCase(Locale.ROOT) : "TODOS";
         StatusConversaChat filtroStatus = null;
         if (statusRaw != null && !statusRaw.isBlank() && !"TODOS".equalsIgnoreCase(statusRaw)) {
             try {
@@ -346,11 +452,21 @@ public class ChatService {
         }
         String termo = busca != null ? busca.trim().toLowerCase(Locale.ROOT) : "";
 
-        final TipoContextoChat tipoFinal = filtroTipo;
         final StatusConversaChat statusFinal = filtroStatus;
 
         return conversaRepository.findAllComClienteOrderByPrioridade().stream()
-                .filter(c -> tipoFinal == null || c.getContextoTipo() == tipoFinal)
+                .filter(c -> {
+                    if (filtroGrupo.isEmpty() || "TODOS".equals(filtroGrupo)) return true;
+                    if ("PEDIDO".equals(filtroGrupo) || "LOJA".equals(filtroGrupo)) {
+                        return c.getContextoTipo() == TipoContextoChat.PEDIDO
+                                || c.getContextoTipo() == TipoContextoChat.ATENDIMENTO_LOJA;
+                    }
+                    if ("ORDEM_SERVICO".equals(filtroGrupo) || "OFICINA".equals(filtroGrupo)) {
+                        return c.getContextoTipo() == TipoContextoChat.ORDEM_SERVICO
+                                || c.getContextoTipo() == TipoContextoChat.ATENDIMENTO_OFICINA;
+                    }
+                    return c.getContextoTipo().name().equalsIgnoreCase(filtroGrupo);
+                })
                 .filter(c -> statusFinal == null || c.getStatus() == statusFinal)
                 .filter(c -> !Boolean.TRUE.equals(somenteNaoLidas) || c.getNaoLidasEquipe() > 0)
                 .filter(c -> {
@@ -370,8 +486,10 @@ public class ChatService {
         Usuario u = buscarUsuarioAtivo(usuarioId);
         if (isEquipe(u)) {
             long total = conversaRepository.sumNaoLidasEquipe();
-            long pedidos = conversaRepository.sumNaoLidasEquipePorTipo(TipoContextoChat.PEDIDO);
-            long oficina = conversaRepository.sumNaoLidasEquipePorTipo(TipoContextoChat.ORDEM_SERVICO);
+            long pedidos = conversaRepository.sumNaoLidasEquipePorTipos(
+                    List.of(TipoContextoChat.PEDIDO, TipoContextoChat.ATENDIMENTO_LOJA));
+            long oficina = conversaRepository.sumNaoLidasEquipePorTipos(
+                    List.of(TipoContextoChat.ORDEM_SERVICO, TipoContextoChat.ATENDIMENTO_OFICINA));
             return new ChatResumoNaoLidasResponse(total, pedidos, oficina);
         }
         long clienteTotal = conversaRepository.sumNaoLidasCliente(usuarioId);
@@ -380,6 +498,11 @@ public class ChatService {
 
     @Transactional
     public ChatConversaResumoResponse alterarStatusConversa(Long conversaId, String novoStatusRaw) {
+        return alterarStatusConversa(conversaId, novoStatusRaw, null);
+    }
+
+    @Transactional
+    public ChatConversaResumoResponse alterarStatusConversa(Long conversaId, String novoStatusRaw, Long operadorId) {
         ConversaChat conversa = conversaRepository.findById(conversaId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Conversa não encontrada"));
         StatusConversaChat novoStatus;
@@ -388,10 +511,53 @@ public class ChatService {
         } catch (Exception e) {
             throw new RegraNegocioException("Status de conversa inválido.");
         }
+
+        StatusConversaChat statusAnterior = conversa.getStatus();
+        Usuario operador = operadorId != null ? usuarioRepository.findById(operadorId).orElse(null) : null;
+        String nomeOperador = operador != null ? operador.getNome() : "Equipe GuinaCar";
+        ChatAutoAtendimentoConfig config = obterOuCriarConfigPadrao(conversa.getContextoTipo());
+
         conversa.setStatus(novoStatus);
         if (novoStatus == StatusConversaChat.ENCERRADA) {
             conversa.setAtendimentoHumanoSolicitado(false);
             conversa.setNaoLidasEquipe(0);
+            if (statusAnterior != StatusConversaChat.ENCERRADA) {
+                String textoEncerramento = "✅ Atendimento encerrado por " + nomeOperador
+                        + ". Esperamos ter ajudado! Se precisar de algo mais, clique em \"Reabrir conversa\" ou inicie um novo atendimento.";
+                MensagemChat msgSistema = new MensagemChat();
+                msgSistema.setConversa(conversa);
+                msgSistema.setRemetenteTipo(RemetenteTipoChat.BOT);
+                msgSistema.setRemetenteNome(config.getNomeAssistente());
+                msgSistema.setRemetenteCargo("Encerramento");
+                msgSistema.setConteudo(textoEncerramento);
+                msgSistema.setLida(false);
+                mensagemRepository.save(msgSistema);
+
+                conversa.setNaoLidasCliente(conversa.getNaoLidasCliente() + 1);
+                conversa.setUltimaMensagemResumo("Atendimento encerrado por " + nomeOperador);
+                conversa.setUltimaMensagemEm(LocalDateTime.now());
+
+                notificacaoService.notificarMensagemChatCliente(
+                        conversa.getCliente(),
+                        "Atendimento encerrado · " + conversa.getReferenciaCodigo(),
+                        "Seu atendimento foi finalizado por " + nomeOperador + ".",
+                        resolverLinkCliente(conversa),
+                        "CHAT-CLOSE:" + conversa.getId()
+                );
+            }
+        } else if (statusAnterior == StatusConversaChat.ENCERRADA && novoStatus == StatusConversaChat.ABERTA) {
+            MensagemChat msgReaberta = new MensagemChat();
+            msgReaberta.setConversa(conversa);
+            msgReaberta.setRemetenteTipo(RemetenteTipoChat.BOT);
+            msgReaberta.setRemetenteNome(config.getNomeAssistente());
+            msgReaberta.setRemetenteCargo("Atendimento Reaberto");
+            msgReaberta.setConteudo("🔓 Atendimento reaberto por " + nomeOperador + ". Pode enviar sua mensagem por aqui!");
+            msgReaberta.setLida(false);
+            mensagemRepository.save(msgReaberta);
+
+            conversa.setNaoLidasCliente(conversa.getNaoLidasCliente() + 1);
+            conversa.setUltimaMensagemResumo("Atendimento reaberto por " + nomeOperador);
+            conversa.setUltimaMensagemEm(LocalDateTime.now());
         }
         return toResumoResponse(conversaRepository.save(conversa));
     }
@@ -609,9 +775,60 @@ public class ChatService {
         }
     }
 
+    private ConversaChat obterOuCriarAtendimentoGeral(
+            TipoContextoChat tipoGeral,
+            String assuntoTitulo,
+            Usuario cliente
+    ) {
+        List<ConversaChat> abertas = conversaRepository.findAbertasClientePorTipo(cliente.getId(), tipoGeral);
+        if (!abertas.isEmpty()) {
+            return abertas.get(0);
+        }
+
+        long proxSeq = conversaRepository.findMaxContextoIdByTipo(tipoGeral) + 1;
+        String codigo = (tipoGeral == TipoContextoChat.ATENDIMENTO_OFICINA ? "ATD-OFC-" : "ATD-LOJA-")
+                + String.format("%04d", proxSeq);
+        String resumoPadrao = tipoGeral == TipoContextoChat.ATENDIMENTO_OFICINA
+                ? "Atendimento Direto · Oficina Mecânica"
+                : "Atendimento Direto · Loja de Autopeças";
+        String resumo = (assuntoTitulo != null && !assuntoTitulo.isBlank())
+                ? assuntoTitulo.trim()
+                : resumoPadrao;
+
+        return criarConversaComBoasVindas(tipoGeral, proxSeq, codigo, resumo, cliente);
+    }
+
+    private void reabrirInterno(ConversaChat conversa, Usuario ator) {
+        ChatAutoAtendimentoConfig config = obterOuCriarConfigPadrao(conversa.getContextoTipo());
+        conversa.setStatus(StatusConversaChat.ABERTA);
+        MensagemChat msg = new MensagemChat();
+        msg.setConversa(conversa);
+        msg.setRemetenteTipo(RemetenteTipoChat.BOT);
+        msg.setRemetenteNome(config.getNomeAssistente());
+        msg.setRemetenteCargo("Atendimento Reaberto");
+        msg.setConteudo("🔓 Atendimento reaberto por " + ator.getNome() + ". Como podemos ajudar?");
+        msg.setLida(true);
+        mensagemRepository.save(msg);
+
+        conversa.setUltimaMensagemResumo("Atendimento reaberto por " + ator.getNome());
+        conversa.setUltimaMensagemEm(LocalDateTime.now());
+        conversaRepository.save(conversa);
+    }
+
+    private String resolverLinkCliente(ConversaChat conversa) {
+        if (conversa.getContextoTipo() == TipoContextoChat.PEDIDO) {
+            return "/meus-pedidos?pedido=" + conversa.getContextoId() + "&chat=1";
+        }
+        if (conversa.getContextoTipo() == TipoContextoChat.ORDEM_SERVICO) {
+            return "/minha-oficina?tab=SERVICOS&os=" + conversa.getContextoId() + "&chat=1";
+        }
+        return "/minhas-mensagens?conversa=" + conversa.getId();
+    }
+
     private ChatAutoAtendimentoConfig obterOuCriarConfigPadrao(TipoContextoChat tipo) {
-        return configRepository.findByContextoTipo(tipo)
-                .orElseGet(() -> criarConfigPadrao(tipo));
+        TipoContextoChat canalBase = tipo != null ? tipo.configCanalBase() : TipoContextoChat.PEDIDO;
+        return configRepository.findByContextoTipo(canalBase)
+                .orElseGet(() -> criarConfigPadrao(canalBase));
     }
 
     private ChatAutoAtendimentoConfig criarConfigPadrao(TipoContextoChat tipo) {
@@ -848,10 +1065,13 @@ public class ChatService {
         if ("OS".equals(norm) || "OFICINA".equals(norm)) {
             return TipoContextoChat.ORDEM_SERVICO;
         }
+        if ("LOJA".equals(norm)) {
+            return TipoContextoChat.ATENDIMENTO_LOJA;
+        }
         try {
             return TipoContextoChat.valueOf(norm);
         } catch (IllegalArgumentException e) {
-            throw new RegraNegocioException("Tipo de conversa inválido. Use PEDIDO ou ORDEM_SERVICO.");
+            throw new RegraNegocioException("Tipo de conversa inválido. Use PEDIDO, ORDEM_SERVICO, ATENDIMENTO_LOJA ou ATENDIMENTO_OFICINA.");
         }
     }
 

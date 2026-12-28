@@ -58,6 +58,12 @@ export default function AdminChatCenter() {
   )
   const [onlyUnread, setOnlyUnread] = useState(false)
   const [busca, setBusca] = useState('')
+  const [debouncedBusca, setDebouncedBusca] = useState('')
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedBusca(busca), 240)
+    return () => clearTimeout(t)
+  }, [busca])
 
   // Configurador de Auto-Atendimento (ADMIN)
   const [configs, setConfigs] = useState({})
@@ -87,7 +93,7 @@ export default function AdminChatCenter() {
           params: {
             contextoTipo: filterTipo !== 'TODOS' ? filterTipo : undefined,
             somenteNaoLidas: onlyUnread ? true : undefined,
-            busca: busca.trim() || undefined,
+            busca: debouncedBusca.trim() || undefined,
           },
         })
         const arr = Array.isArray(list) ? list : []
@@ -101,7 +107,7 @@ export default function AdminChatCenter() {
         if (!silent) setLoadingList(false)
       }
     },
-    [filterTipo, onlyUnread, busca]
+    [filterTipo, onlyUnread, debouncedBusca]
   )
 
   useEffect(() => {
@@ -337,7 +343,7 @@ export default function AdminChatCenter() {
                 </div>
               ) : (
                 conversas.map((c) => {
-                  const isOs = c.contextoTipo === 'ORDEM_SERVICO'
+                  const isOs = c.contextoTipo === 'ORDEM_SERVICO' || c.contextoTipo === 'ATENDIMENTO_OFICINA'
                   return (
                     <button
                       key={c.id}

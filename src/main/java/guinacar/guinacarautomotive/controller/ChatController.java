@@ -1,9 +1,11 @@
 package guinacar.guinacarautomotive.controller;
 
+import guinacar.guinacarautomotive.dto.chat.ChatAutoAtendimentoConfigDTO;
 import guinacar.guinacarautomotive.dto.chat.ChatConversaDetalheResponse;
 import guinacar.guinacarautomotive.dto.chat.ChatConversaResumoResponse;
 import guinacar.guinacarautomotive.dto.chat.ChatResumoNaoLidasResponse;
 import guinacar.guinacarautomotive.dto.chat.EnviarMensagemChatRequest;
+import guinacar.guinacarautomotive.dto.chat.IniciarAtendimentoChatRequest;
 import guinacar.guinacarautomotive.security.UserDetailsImpl;
 import guinacar.guinacarautomotive.service.ChatService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -35,6 +37,27 @@ public class ChatController {
 
     public ChatController(ChatService chatService) {
         this.chatService = chatService;
+    }
+
+    @GetMapping("/opcoes-publicas")
+    public ResponseEntity<List<ChatAutoAtendimentoConfigDTO>> listarOpcoesPublicas() {
+        return ResponseEntity.ok(chatService.listarOpcoesPublicas());
+    }
+
+    @PostMapping("/iniciar-atendimento")
+    public ResponseEntity<ChatConversaDetalheResponse> iniciarAtendimento(
+            @Valid @RequestBody IniciarAtendimentoChatRequest request,
+            @AuthenticationPrincipal UserDetailsImpl usuario
+    ) {
+        return ResponseEntity.ok(chatService.iniciarAtendimentoGuiado(request, usuario.getId()));
+    }
+
+    @PostMapping("/conversas/{conversaId}/reabrir")
+    public ResponseEntity<ChatConversaDetalheResponse> reabrirConversa(
+            @PathVariable Long conversaId,
+            @AuthenticationPrincipal UserDetailsImpl usuario
+    ) {
+        return ResponseEntity.ok(chatService.reabrirConversa(conversaId, usuario.getId()));
     }
 
     @GetMapping("/contexto/{tipo}/{contextoId}")

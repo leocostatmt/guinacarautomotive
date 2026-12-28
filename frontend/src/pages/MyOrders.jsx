@@ -313,6 +313,23 @@ export default function MyOrders() {
     fetchOrders()
   }, [fetchOrders])
 
+  // Reage a ?pedido=ID (ex.: ao clicar em "Ver Pedido" no chat ou em uma notificação)
+  useEffect(() => {
+    if (!highlightedOrderId) return
+    setStatusFilter('TODOS')
+    setExpandedTimelines((prev) => ({ ...prev, [highlightedOrderId]: true }))
+    if (openChatParam) {
+      setChatOrderId(highlightedOrderId)
+    } else {
+      setChatOrderId(null)
+    }
+    const timer = setTimeout(() => {
+      const el = document.getElementById(`order-card-${highlightedOrderId}`)
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 180)
+    return () => clearTimeout(timer)
+  }, [highlightedOrderId, openChatParam, orders.length])
+
   const handleReorder = (order) => {
     order.itens.forEach((item) => {
       addToCart(

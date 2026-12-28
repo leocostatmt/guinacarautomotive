@@ -6,6 +6,7 @@ import { EASE_AUTO } from './components/MotionPrimitives'
 import Navbar from './components/Navbar'
 import Footer from './components/Footer'
 import ScrollToTop from './components/ScrollToTop'
+import SupportChatWidget from './components/chat/SupportChatWidget'
 
 // Importação dos Contextos (Providers)
 import { CartProvider } from './context/CartContext'
@@ -338,6 +339,7 @@ export default function App() {
 
           {!isFullscreenStandalone && <Footer />}
           {!isFullscreenStandalone && <ScrollToTop />}
+          {!isFullscreenStandalone && <SupportChatWidget />}
 
           <Toaster
             position="bottom-right"

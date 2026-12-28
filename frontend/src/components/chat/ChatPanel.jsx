@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
   FaPaperPlane,
@@ -16,9 +16,11 @@ import {
   FaWrench,
   FaBoxOpen,
   FaChevronRight,
+  FaHeadset,
+  FaRedo,
 } from 'react-icons/fa'
 import UserAvatar, { resolveAvatarUrl } from '../UserAvatar'
-import { API_BASE_URL } from '../../services/api'
+import { adminFetch, adminUploadFile } from '../../services/adminApi'
 import './ChatWidget.css'
 
 function formatMsgTime(iso) {
@@ -42,10 +44,13 @@ export default function ChatPanel({
   perspective = 'CLIENTE', // 'CLIENTE' | 'EQUIPE'
   onClose,
   onConversationUpdated,
+  onStartNew,
 }) {
+  const navigate = useNavigate()
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
+  const [togglingStatus, setTogglingStatus] = useState(false)
   const [uploadingImg, setUploadingImg] = useState(false)
   const [text, setText] = useState('')
   const [anexoUrl, setAnexoUrl] = useState('')
@@ -79,99 +84,87 @@ export default function ChatPanel({
     }
   }, [])
 
-  const buildBaseUrl = useCallback(() => {
-    if (conversaId) return `${API_BASE_URL}/api/chat/conversas/${conversaId}`
-    return `${API_BASE_URL}/api/chat/contexto/${contextoTipo}/${contextoId}`
+  const buildBasePath = useCallback(() => {
+    if (conversaId) return `/api/chat/conversas/${conversaId}`
+    return `/api/chat/contexto/${contextoTipo}/${contextoId}`
   }, [conversaId, contextoTipo, contextoId])
 
   const loadChat = useCallback(
-    async (silent = false, signal = undefined) => {
+    async (silent = false) => {
       if (!conversaId && (!contextoTipo || !contextoId)) return
       const seq = ++requestSeqRef.current
       if (!silent) setLoading(true)
       try {
-        const token = localStorage.getItem('token')
-        const res = await fetch(buildBaseUrl(), {
-          headers: { Authorization: `Bearer ${token}` },
-          signal,
-        })
-        if (seq !== requestSeqRef.current) return
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({}))
-          if (!silent) toast.error(err.message || 'Não foi possível abrir o chat.')
-          return
-        }
-        const payload = await res.json()
+        const payload = await adminFetch(buildBasePath())
         if (seq !== requestSeqRef.current) return
         setData(payload)
-        notifyConversationIfChanged(payload.conversa)
+        notifyConversationIfChanged(payload?.conversa)
       } catch (err) {
-        if (err?.name === 'AbortError') return
         if (!silent && seq === requestSeqRef.current) {
-          toast.error('Erro de conexão ao carregar mensagens.')
+          toast.error(err?.message || 'Não foi possível abrir o chat.')
         }
       } finally {
         if (!silent && seq === requestSeqRef.current) setLoading(false)
       }
     },
-    [buildBaseUrl, conversaId, contextoTipo, contextoId, notifyConversationIfChanged]
+    [buildBasePath, conversaId, contextoTipo, contextoId, notifyConversationIfChanged]
   )
 
   useEffect(() => {
-    const controller = new AbortController()
     prevMsgCountRef.current = 0
     lastNotifiedSigRef.current = ''
     setShowOptions(true)
-    loadChat(false, controller.signal)
+    loadChat(false)
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') {
         loadChat(true)
       }
-    }, 5500)
+    }, 4000)
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        loadChat(true)
+      }
+    }
+    window.addEventListener('focus', onFocusOrVisible)
+    document.addEventListener('visibilitychange', onFocusOrVisible)
     return () => {
-      controller.abort()
+      requestSeqRef.current += 1
       clearInterval(timer)
+      window.removeEventListener('focus', onFocusOrVisible)
+      document.removeEventListener('visibilitychange', onFocusOrVisible)
     }
   }, [loadChat])
 
-  // Auto-scroll suave somente quando chegam novas mensagens
+  // Auto-scroll suave quando carrega, quando chegam novas mensagens ou quando a conversa é encerrada
   useEffect(() => {
     const count = data?.mensagens?.length || 0
-    if (count > prevMsgCountRef.current && bodyRef.current) {
+    if (!loading && bodyRef.current && count > prevMsgCountRef.current) {
       bodyRef.current.scrollTop = bodyRef.current.scrollHeight
     }
     prevMsgCountRef.current = count
-  }, [data?.mensagens?.length])
+  }, [data?.mensagens?.length, data?.conversa?.status, loading])
 
   const sendPayload = async ({ conteudo = '', opcaoId = '', fotoUrl = '' }) => {
     if (!conteudo.trim() && !opcaoId && !fotoUrl) return
     setSending(true)
     try {
-      const token = localStorage.getItem('token')
-      const res = await fetch(`${buildBaseUrl()}/mensagens`, {
+      const updated = await adminFetch(`${buildBasePath()}/mensagens`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
+        body: {
           conteudo: conteudo.trim() || null,
           opcaoId: opcaoId || null,
           anexoUrl: fotoUrl || null,
-        }),
+        },
       })
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}))
-        toast.error(err.message || 'Não foi possível enviar a mensagem.')
-        return
-      }
-      const updated = await res.json()
       setData(updated)
       setText('')
       setAnexoUrl('')
-      notifyConversationIfChanged(updated.conversa)
-    } catch {
-      toast.error('Erro ao enviar mensagem.')
+      notifyConversationIfChanged(updated?.conversa)
+    } catch (err) {
+      toast.error(err?.message || 'Não foi possível enviar a mensagem.')
+      if (String(err?.message || '').toLowerCase().includes('encerrado')) {
+        loadChat(true)
+      }
     } finally {
       setSending(false)
     }
@@ -190,24 +183,11 @@ export default function ChatPanel({
     }
     setUploadingImg(true)
     try {
-      const token = localStorage.getItem('token')
-      const fd = new FormData()
-      fd.append('file', file)
-      const res = await fetch(`${API_BASE_URL}/api/chat/upload-anexo`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: fd,
-      })
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}))
-        toast.error(err.message || 'Não foi possível anexar a foto.')
-        return
-      }
-      const json = await res.json()
+      const json = await adminUploadFile('/api/chat/upload-anexo', file)
       setAnexoUrl(json.url)
       toast.success('Foto anexada! Escreva uma legenda ou clique em Enviar.')
-    } catch {
-      toast.error('Erro ao enviar imagem.')
+    } catch (err) {
+      toast.error(err?.message || 'Não foi possível anexar a foto.')
     } finally {
       setUploadingImg(false)
       if (fileRef.current) fileRef.current.value = ''
@@ -215,41 +195,73 @@ export default function ChatPanel({
   }
 
   const handleToggleClosed = async () => {
-    if (!data?.conversa?.id) return
+    if (!data?.conversa?.id || togglingStatus) return
     const nextStatus = data.conversa.status === 'ENCERRADA' ? 'ABERTA' : 'ENCERRADA'
+    setTogglingStatus(true)
     try {
-      const token = localStorage.getItem('token')
-      const res = await fetch(`${API_BASE_URL}/api/admin/chat/conversas/${data.conversa.id}/status`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ status: nextStatus }),
+      const updatedResumo = await adminFetch(`/api/admin/chat/conversas/${data.conversa.id}/status`, {
+        method: 'PUT',
+        body: { status: nextStatus },
+        retryOnNetworkError: true,
       })
-      if (res.ok) {
-        toast.success(nextStatus === 'ENCERRADA' ? 'Atendimento encerrado.' : 'Conversa reaberta!')
-        loadChat(true)
-      }
-    } catch {
-      toast.error('Erro ao atualizar status da conversa.')
+      setData((prev) => (prev ? { ...prev, conversa: updatedResumo } : prev))
+      notifyConversationIfChanged(updatedResumo)
+      toast.success(
+        nextStatus === 'ENCERRADA'
+          ? 'Atendimento encerrado! O cliente já foi notificado.'
+          : 'Conversa reaberta!'
+      )
+      await loadChat(true)
+    } catch (err) {
+      toast.error(err?.message || 'Erro ao atualizar status da conversa.')
+    } finally {
+      setTogglingStatus(false)
+    }
+  }
+
+  const handleReopenByClient = async () => {
+    if (!data?.conversa?.id || togglingStatus) return
+    setTogglingStatus(true)
+    try {
+      const updated = await adminFetch(`/api/chat/conversas/${data.conversa.id}/reabrir`, {
+        method: 'POST',
+        body: {},
+        retryOnNetworkError: true,
+      })
+      setData(updated)
+      notifyConversationIfChanged(updated?.conversa)
+      toast.success('Conversa reaberta! Pode enviar sua mensagem.')
+    } catch (err) {
+      toast.error(err?.message || 'Não foi possível reabrir a conversa.')
+    } finally {
+      setTogglingStatus(false)
     }
   }
 
   const conversa = data?.conversa
-  const isOficina = (conversa?.contextoTipo || contextoTipo) === 'ORDEM_SERVICO'
+  const tipoAtual = conversa?.contextoTipo || contextoTipo
+  const isOficina = tipoAtual === 'ORDEM_SERVICO' || tipoAtual === 'ATENDIMENTO_OFICINA'
+  const isAtendimentoGeral = tipoAtual === 'ATENDIMENTO_LOJA' || tipoAtual === 'ATENDIMENTO_OFICINA'
   const isStaffView = perspective === 'EQUIPE'
+  const isClosed = conversa?.status === 'ENCERRADA'
   const statusInfo = STATUS_META[conversa?.status] || STATUS_META.ABERTA
 
-  const contextLink = conversa
-    ? isStaffView
-      ? isOficina
-        ? `/admin/oficina/ordens?osId=${conversa.contextoId}`
-        : `/admin/pedidos`
-      : isOficina
-      ? `/minha-oficina`
-      : `/meus-pedidos?pedido=${conversa.contextoId}`
-    : null
+  const contextLink =
+    conversa && !isAtendimentoGeral && conversa.contextoId
+      ? isStaffView
+        ? isOficina
+          ? `/admin/oficina/ordens?osId=${conversa.contextoId}`
+          : `/admin/pedidos?pedido=${conversa.contextoId}`
+        : isOficina
+          ? `/minha-oficina?tab=SERVICOS&os=${conversa.contextoId}`
+          : `/meus-pedidos?pedido=${conversa.contextoId}`
+      : null
+
+  const handleOpenContext = () => {
+    if (!contextLink) return
+    onClose?.()
+    navigate(contextLink)
+  }
 
   return (
     <div className="gc-chat-panel">
@@ -281,8 +293,14 @@ export default function ChatPanel({
                   : 'Chat com a Loja GuinaCar'}
               </strong>
               <span className={`gc-chat-status-pill mono ${isOficina ? 'is-oficina' : 'is-pedido'}`}>
-                {isOficina ? <FaWrench size={10} /> : <FaBoxOpen size={10} />}
-                {conversa?.referenciaCodigo || (isOficina ? 'Oficina' : 'Pedido')}
+                {isAtendimentoGeral ? (
+                  <FaHeadset size={10} />
+                ) : isOficina ? (
+                  <FaWrench size={10} />
+                ) : (
+                  <FaBoxOpen size={10} />
+                )}
+                {conversa?.referenciaCodigo || (isOficina ? 'Oficina' : 'Loja')}
               </span>
               {conversa && (
                 <span className={`gc-chat-status-pill mono ${statusInfo.cls}`}>{statusInfo.label}</span>
@@ -296,22 +314,24 @@ export default function ChatPanel({
 
         <div className="gc-chat-head-actions">
           {contextLink && (
-            <Link
-              to={contextLink}
+            <button
+              type="button"
               className="gc-chat-icon-btn"
-              title={isOficina ? 'Abrir Ordem de Serviço' : 'Abrir Pedido'}
+              onClick={handleOpenContext}
+              title={isOficina ? 'Ver Ordem de Serviço' : 'Ver Pedido'}
             >
               <FaExternalLinkAlt size={13} />
-            </Link>
+            </button>
           )}
           {isStaffView && conversa && (
             <button
               type="button"
               className="gc-chat-icon-btn"
               onClick={handleToggleClosed}
-              title={conversa.status === 'ENCERRADA' ? 'Reabrir conversa' : 'Encerrar atendimento'}
+              disabled={togglingStatus}
+              title={isClosed ? 'Reabrir conversa' : 'Encerrar atendimento'}
             >
-              {conversa.status === 'ENCERRADA' ? <FaUnlock size={13} /> : <FaLock size={13} />}
+              {isClosed ? <FaUnlock size={13} /> : <FaLock size={13} />}
             </button>
           )}
           {onClose && (
@@ -328,7 +348,7 @@ export default function ChatPanel({
           <FaClock size={12} />
           {data?.horarioAtendimento || 'Seg a Sex das 08h às 18h · Sáb das 08h às 13h'}
         </span>
-        {!isStaffView && data?.opcoesAtendimento?.length > 0 && (
+        {!isStaffView && !isClosed && data?.opcoesAtendimento?.length > 0 && (
           <button
             type="button"
             onClick={() => setShowOptions((v) => !v)}
@@ -407,7 +427,7 @@ export default function ChatPanel({
             })}
 
             {/* Opções interativas do Primeiro Atendimento (estilo Mercado Livre) */}
-            {!isStaffView && showOptions && data?.autoAtendimentoAtivo && data?.opcoesAtendimento?.length > 0 && (
+            {!isStaffView && !isClosed && showOptions && data?.autoAtendimentoAtivo && data?.opcoesAtendimento?.length > 0 && (
               <div className="gc-chat-options-box">
                 <div className="gc-chat-options-title mono">
                   <FaBolt size={11} style={{ color: isOficina ? '#fbbf24' : '#e0122a' }} />
@@ -434,7 +454,7 @@ export default function ChatPanel({
       </div>
 
       {/* Respostas Rápidas da Equipe (1 clique) */}
-      {isStaffView && data?.respostasRapidasEquipe?.length > 0 && (
+      {isStaffView && !isClosed && data?.respostasRapidasEquipe?.length > 0 && (
         <div className="gc-chat-quick-bar">
           <span className="gc-chat-quick-label mono">
             <FaBolt size={11} style={{ color: '#fbbf24' }} /> Rápidas:
@@ -453,8 +473,42 @@ export default function ChatPanel({
         </div>
       )}
 
-      {/* Caixa de digitação + anexo */}
-      <form className="gc-chat-composer" onSubmit={handleSubmit}>
+      {/* Caixa de digitação + anexo OU faixa de conversa encerrada */}
+      {isClosed ? (
+        <div className="gc-chat-closed-footer">
+          <div className="gc-chat-closed-info">
+            <FaLock size={14} style={{ color: '#a1a1aa', flexShrink: 0 }} />
+            <div>
+              <strong>Atendimento encerrado</strong>
+              <span>
+                {isStaffView
+                  ? 'Esta conversa foi finalizada. Reabra se precisar enviar uma nova mensagem ao cliente.'
+                  : 'Este atendimento foi finalizado pela equipe GuinaCar. Precisa de mais ajuda?'}
+              </span>
+            </div>
+          </div>
+          <div className="gc-chat-closed-actions">
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              disabled={togglingStatus}
+              onClick={isStaffView ? handleToggleClosed : handleReopenByClient}
+            >
+              <FaRedo size={11} /> {togglingStatus ? 'Reabrindo...' : 'Reabrir conversa'}
+            </button>
+            {!isStaffView && onStartNew && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={onStartNew}
+              >
+                Novo atendimento
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <form className="gc-chat-composer" onSubmit={handleSubmit}>
         {anexoUrl && (
           <div className="gc-chat-attach-preview">
             <img src={resolveAvatarUrl(anexoUrl)} alt="Prévia do anexo" />
@@ -517,6 +571,7 @@ export default function ChatPanel({
           </button>
         </div>
       </form>
+      )}
 
       {/* Lightbox simples de imagem do chat */}
       {lightboxImg && (

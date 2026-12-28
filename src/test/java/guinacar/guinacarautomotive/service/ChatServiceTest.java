@@ -2,9 +2,12 @@ package guinacar.guinacarautomotive.service;
 
 import guinacar.guinacarautomotive.dto.chat.ChatAutoAtendimentoConfigDTO;
 import guinacar.guinacarautomotive.dto.chat.ChatConversaDetalheResponse;
+import guinacar.guinacarautomotive.dto.chat.ChatConversaResumoResponse;
 import guinacar.guinacarautomotive.dto.chat.ChatOpcaoMenuDTO;
 import guinacar.guinacarautomotive.dto.chat.ChatRespostaRapidaDTO;
 import guinacar.guinacarautomotive.dto.chat.EnviarMensagemChatRequest;
+import guinacar.guinacarautomotive.dto.chat.IniciarAtendimentoChatRequest;
+import guinacar.guinacarautomotive.exception.RegraNegocioException;
 import guinacar.guinacarautomotive.model.ChatAutoAtendimentoConfig;
 import guinacar.guinacarautomotive.model.ChatOpcaoAutoAtendimento;
 import guinacar.guinacarautomotive.model.ConversaChat;
@@ -267,6 +270,118 @@ class ChatServiceTest {
         assertEquals(2, saved.opcoes().size());
         assertEquals("Rastreio", saved.opcoes().get(0).titulo());
         assertEquals(1, saved.respostasRapidas().size());
+    }
+
+    @Test
+    @DisplayName("Encerramento pelo Admin: grava mensagem de encerramento, notifica cliente, bloqueia envio e permite reabertura")
+    void deveEncerrarConversaNotificarClienteBloquearEnvioEPermitirReabertura() {
+        ChatAutoAtendimentoConfig cfg = criarConfigFake(TipoContextoChat.PEDIDO);
+        ConversaChat conversa = new ConversaChat();
+        conversa.setId(900L);
+        conversa.setContextoTipo(TipoContextoChat.PEDIDO);
+        conversa.setContextoId(42L);
+        conversa.setReferenciaCodigo("Pedido #0042");
+        conversa.setCliente(cliente);
+        conversa.setStatus(StatusConversaChat.RESPONDIDA);
+
+        List<MensagemChat> salvas = new ArrayList<>();
+        when(conversaRepository.findById(900L)).thenReturn(Optional.of(conversa));
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(admin));
+        when(usuarioRepository.findById(10L)).thenReturn(Optional.of(cliente));
+        when(usuarioRepository.findById(99L)).thenReturn(Optional.of(outroCliente));
+        when(configRepository.findByContextoTipo(TipoContextoChat.PEDIDO)).thenReturn(Optional.of(cfg));
+        when(conversaRepository.save(any(ConversaChat.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(mensagemRepository.save(any(MensagemChat.class))).thenAnswer(inv -> {
+            MensagemChat m = inv.getArgument(0);
+            m.setId((long) (salvas.size() + 1));
+            salvas.add(m);
+            return m;
+        });
+        when(mensagemRepository.findByConversaIdComRemetente(900L)).thenReturn(salvas);
+
+        // 1. Admin encerra o atendimento -> grava mensagem de sistema e notifica cliente
+        ChatConversaResumoResponse encerrada = chatService.alterarStatusConversa(900L, "ENCERRADA", 1L);
+        assertEquals("ENCERRADA", encerrada.status());
+        assertEquals(1, encerrada.naoLidasCliente());
+        assertTrue(salvas.stream().anyMatch(m -> m.getConteudo().contains("Atendimento encerrado por Carlos Dono")));
+        verify(notificacaoService).notificarMensagemChatCliente(
+                eq(cliente), contains("Atendimento encerrado"), contains("Carlos Dono"), contains("/meus-pedidos?pedido=42"), eq("CHAT-CLOSE:900"));
+
+        // 2. Cliente tenta enviar mensagem com conversa encerrada -> bloqueado com orientação clara
+        RegraNegocioException ex = assertThrows(RegraNegocioException.class, () ->
+                chatService.enviarMensagemPorConversaId(900L, new EnviarMensagemChatRequest("Oi?", null, null), 10L));
+        assertTrue(ex.getMessage().toLowerCase().contains("encerrado"));
+
+        // 3. Outro cliente jamais pode reabrir conversa de terceiro
+        assertThrows(AccessDeniedException.class, () -> chatService.reabrirConversa(900L, 99L));
+
+        // 4. Próprio cliente reabre a conversa em 1 clique -> status volta para ABERTA e pode voltar a enviar
+        ChatConversaDetalheResponse reaberta = chatService.reabrirConversa(900L, 10L);
+        assertEquals("ABERTA", reaberta.conversa().status());
+        assertTrue(reaberta.mensagens().stream().anyMatch(m -> m.conteudo().contains("Atendimento reaberto por João da Silva")));
+    }
+
+    @Test
+    @DisplayName("Atendimento Guiado (Widget): inicia chat direto Loja/Oficina sem pedido/OS e responde automaticamente")
+    void deveIniciarAtendimentoGuiadoLojaEOficinaComRespostaAutomatica() {
+        ChatAutoAtendimentoConfig cfgLoja = criarConfigFake(TipoContextoChat.PEDIDO);
+        when(usuarioRepository.findById(10L)).thenReturn(Optional.of(cliente));
+        when(conversaRepository.findAbertasClientePorTipo(10L, TipoContextoChat.ATENDIMENTO_LOJA)).thenReturn(List.of());
+        when(conversaRepository.findMaxContextoIdByTipo(TipoContextoChat.ATENDIMENTO_LOJA)).thenReturn(0L);
+        when(configRepository.findByContextoTipo(TipoContextoChat.PEDIDO)).thenReturn(Optional.of(cfgLoja));
+        when(conversaRepository.save(any(ConversaChat.class))).thenAnswer(inv -> {
+            ConversaChat c = inv.getArgument(0);
+            if (c.getId() == null) c.setId(950L);
+            return c;
+        });
+
+        List<MensagemChat> salvas = new ArrayList<>();
+        when(mensagemRepository.save(any(MensagemChat.class))).thenAnswer(inv -> {
+            MensagemChat m = inv.getArgument(0);
+            m.setId((long) (salvas.size() + 1));
+            salvas.add(m);
+            return m;
+        });
+        when(mensagemRepository.findByConversaIdComRemetente(950L)).thenReturn(salvas);
+
+        ChatConversaDetalheResponse resp = chatService.iniciarAtendimentoGuiado(
+                new IniciarAtendimentoChatRequest("LOJA", null, null, "opt-1", "Prazo de entrega", "Vocês entregam hoje em Barueri?"),
+                10L
+        );
+
+        assertEquals("ATENDIMENTO_LOJA", resp.conversa().contextoTipo());
+        assertEquals("ATD-LOJA-0001", resp.conversa().referenciaCodigo());
+        assertEquals("AGUARDANDO_EQUIPE", resp.conversa().status());
+        // Boas-vindas + mensagem do cliente + resposta automática da opção escolhida
+        assertEquals(3, resp.mensagens().size());
+        assertEquals("Vocês entregam hoje em Barueri?", resp.mensagens().get(1).conteudo());
+        assertEquals("Nossa equipe já vai conferir o prazo!", resp.mensagens().get(2).conteudo());
+        verify(notificacaoService).notificarMensagemChatEquipe(contains("ATD-LOJA-0001"), anyString(), contains("950"), eq("CHAT:950"));
+    }
+
+    @Test
+    @DisplayName("Filtro Admin: aba Pedidos Loja agrupa PEDIDO + ATENDIMENTO_LOJA e Oficina agrupa ORDEM_SERVICO + ATENDIMENTO_OFICINA")
+    void deveAgruparFiltrosDeAtendimentoGeralNaInboxAdmin() {
+        ConversaChat cPed = new ConversaChat();
+        cPed.setId(1L); cPed.setContextoTipo(TipoContextoChat.PEDIDO); cPed.setContextoId(1L);
+        cPed.setReferenciaCodigo("Pedido #0001"); cPed.setCliente(cliente); cPed.setStatus(StatusConversaChat.ABERTA);
+
+        ConversaChat cLoja = new ConversaChat();
+        cLoja.setId(2L); cLoja.setContextoTipo(TipoContextoChat.ATENDIMENTO_LOJA); cLoja.setContextoId(1L);
+        cLoja.setReferenciaCodigo("ATD-LOJA-0001"); cLoja.setCliente(cliente); cLoja.setStatus(StatusConversaChat.ABERTA);
+
+        ConversaChat cOfc = new ConversaChat();
+        cOfc.setId(3L); cOfc.setContextoTipo(TipoContextoChat.ATENDIMENTO_OFICINA); cOfc.setContextoId(1L);
+        cOfc.setReferenciaCodigo("ATD-OFC-0001"); cOfc.setCliente(cliente); cOfc.setStatus(StatusConversaChat.ABERTA);
+
+        when(conversaRepository.findAllComClienteOrderByPrioridade()).thenReturn(List.of(cPed, cLoja, cOfc));
+
+        List<ChatConversaResumoResponse> lojaList = chatService.listarConversasAdmin("PEDIDO", null, false, null);
+        List<ChatConversaResumoResponse> oficinaList = chatService.listarConversasAdmin("ORDEM_SERVICO", null, false, null);
+
+        assertEquals(2, lojaList.size());
+        assertEquals(1, oficinaList.size());
+        assertEquals("ATD-OFC-0001", oficinaList.get(0).referenciaCodigo());
     }
 
     private ChatAutoAtendimentoConfig criarConfigFake(TipoContextoChat tipo) {

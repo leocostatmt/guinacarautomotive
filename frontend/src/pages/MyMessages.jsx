@@ -59,7 +59,8 @@ export default function MyMessages() {
   }, [loadConversas])
 
   const filtered = conversas.filter((c) => {
-    if (filterTipo !== 'TODOS' && c.contextoTipo !== filterTipo) return false
+    if (filterTipo === 'PEDIDO' && c.contextoTipo !== 'PEDIDO' && c.contextoTipo !== 'ATENDIMENTO_LOJA') return false
+    if (filterTipo === 'ORDEM_SERVICO' && c.contextoTipo !== 'ORDEM_SERVICO' && c.contextoTipo !== 'ATENDIMENTO_OFICINA') return false
     if (!busca.trim()) return true
     const q = busca.toLowerCase()
     return (
@@ -137,7 +138,7 @@ export default function MyMessages() {
 
             <div className="gc-inbox-items">
               {filtered.map((c) => {
-                const isOs = c.contextoTipo === 'ORDEM_SERVICO'
+                const isOs = c.contextoTipo === 'ORDEM_SERVICO' || c.contextoTipo === 'ATENDIMENTO_OFICINA'
                 return (
                   <button
                     key={c.id}

@@ -108,6 +108,19 @@ const HERO_SLIDES = [
     imageAlt: 'Porsche 911 GT3 RS em garagem esportiva profissional',
     badge: 'CONSULTORIA TÉCNICA',
   },
+  {
+    id: '06',
+    shortLabel: 'Linha Honda & JDM',
+    eyebrow: 'Performance de Rua · Linha Honda & Multimarcas',
+    title: 'Peças selecionadas para quem exige resposta e confiabilidade.',
+    subtitle:
+      'Componentes de motor, suspensão e freios com aplicação exata para o seu veículo, prontos para entrega ou instalação na oficina.',
+    primaryCta: { label: 'Peças Honda', to: '/marcas/honda' },
+    secondaryCta: { label: 'Explorar Catálogo', to: '/catalogo' },
+    image: '/images/hero/hero-civic-si-rolling.jpg',
+    imageAlt: 'Honda Civic Si prata i-VTEC em movimento na rodovia',
+    badge: 'RUA & PISTA',
+  },
 ]
 
 const SHOWCASE_TILES = [

@@ -91,6 +91,12 @@ const OFICINA_HERO_IMAGES = [
     alt: 'Motor Honda i-VTEC com iluminação escura de precisão',
     pos: 'center center',
   },
+  {
+    id: 'ofc-08',
+    image: '/images/oficina-hero/oficina-hero-08.jpg',
+    alt: 'Honda Civic Si prata i-VTEC em movimento',
+    pos: 'center 58%',
+  },
 ]
 
 function shuffleHeroDeck(items, avoidFirstId = null) {

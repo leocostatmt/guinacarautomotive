@@ -47,9 +47,82 @@
 
 .account-user-meta {
   min-width: 0;
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 3px;
+}
+
+.account-mobile-nav-toggle {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--white);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.account-mobile-nav-toggle em {
+  font-style: normal;
+  margin-left: 0;
+}
+
+.account-mobile-chevron {
+  font-size: 0.7rem;
+  transition: transform 0.2s ease;
+}
+
+.account-mobile-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+/* Abas internas limpas da Minha Conta */
+.account-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.account-subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--gray);
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  transition: all 0.18s ease;
+}
+
+.account-subtab:hover {
+  color: var(--white);
+  background: var(--surface-2);
+}
+
+.account-subtab.is-active {
+  color: var(--white);
+  background: var(--surface-2);
+  border-color: var(--red);
+  box-shadow: 0 4px 14px rgba(224, 18, 42, 0.16);
+}
+
+.account-subtab.is-active svg {
+  color: var(--red);
 }
 
 .account-user-meta strong {
@@ -1105,35 +1178,56 @@
 @media (max-width: 960px) {
   .account-layout {
     grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
   }
 
   .account-sidebar {
     position: static;
+    padding: 14px 16px;
+  }
+
+  .account-user-card {
+    padding-bottom: 0;
+    margin-bottom: 0;
+    border-bottom: none;
+  }
+
+  .account-sidebar.is-mobile-open .account-user-card {
+    padding-bottom: 14px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .account-mobile-nav-toggle {
+    display: inline-flex;
   }
 
   .account-nav {
-    flex-direction: row;
-    flex-wrap: wrap;
+    display: none;
+    flex-direction: column;
+  }
+
+  .account-sidebar.is-mobile-open .account-nav {
+    display: flex;
   }
 
   .account-nav-link {
-    width: auto;
-    flex: 1 1 auto;
-    justify-content: center;
-  }
-
-  .account-nav-logout {
-    margin-top: 0;
-    padding-top: 12px;
-    border-top: none;
+    width: 100%;
+    justify-content: flex-start;
   }
 
   .account-stats {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .account-form-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .account-stats {
+    grid-template-columns: 1fr;
   }
 }
 

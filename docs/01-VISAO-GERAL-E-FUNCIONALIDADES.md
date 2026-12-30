@@ -1,6 +1,7 @@
-# 01 — Visão Geral e Funcionalidades do Sistema
+# 01 — Visão Geral e Funcionalidades do Sistema (Versão 4.2)
 
-> **Sistema:** GuinaCar Autopeças — Plataforma Omnichannel (E-commerce, PDV de Balcão Multi-Terminal, Central Admin ERP & Fiscal)  
+> **Versão da Documentação:** `v4.2` · Dezembro/2026  
+> **Sistema:** GuinaCar Autopeças — Plataforma Omnichannel (E-commerce, PDV de Balcão Multi-Terminal, Central Admin ERP, Oficina Mecânica & Fiscal)  
 > **Razão Social / CNPJ:** GuinaCar Autopeças · `24.642.205/0001-39`  
 > **Endereço Físico:** Rua Iguape, 7 — Jardim Maria Helena, Barueri/SP (CEP `06417-010`)  
 > **Fuso Horário Oficial:** Horário de Brasília (`America/Sao_Paulo`) com relógio em tempo real em todo o sistema  
@@ -25,9 +26,10 @@ O sistema possui **3 perfis** aplicados no backend (Spring Security + JWT) e no 
 
 | Perfil (`Role`) | Quem usa | O que pode acessar |
 | :--- | :--- | :--- |
-| **`USER`** | Clientes e oficinas | Vitrine, catálogo veicular, carrinho, checkout, Minha Conta, Meus Pedidos (com solicitação de devolução), Favoritos, Notificações e Clube GuinaCar. |
-| **`FUNCIONARIO`** | Operadores de caixa, balcão e estoque | Tudo do cliente + **PDV de Balcão (`/pdv`)** (desconto até 5%; acima exige senha de gerente `ADMIN`), **Pedidos & Envios (`/admin/pedidos`)**, **Produtos (`/admin/produtos` — exceto exclusão)** e **Monitoramento Fiscal (`/admin/notas-fiscais` — emissão, pré-validação, consulta e correção de pendências; sem cancelamento/inutilização)**. |
-| **`ADMIN`** | Donos / Diretoria | **Acesso irrestrito:** Dashboard executivo, Resumo & Gestão PDV (Consistência, Relatório de Operadores, Caixas e Auditoria), Fornecedores, Promoções/Clube GuinaCar/Cupons, Clientes, Funcionários, Cancelamento/Inutilização/Lote XML `.zip`, Relatórios & Exportação de Planilhas `.xlsx` e exclusão de registros. |
+| **`USER`** | Clientes e oficinas | Vitrine, catálogo veicular unificado (com chips de 1 clique da **Minha Garagem**), carrinho, checkout animado em 4 etapas, Minha Conta organizada em 3 abas (*Perfil & Foto*, *Endereços* e *Senha & Segurança*), Meus Pedidos, Central Global de Atendimento (Chat guiado em 4 etapas), Favoritos, Notificações e Clube GuinaCar. |
+| **`FUNCIONARIO` *(Loja / Caixa / Estoque)*** | Operadores de caixa, balcão e estoque | Ao entrar, é direcionado ao **Painel da Loja (`/admin/pedidos`)**. Acessa tudo do cliente + **PDV de Balcão (`/pdv`)** com barra contextual limpa, **Pedidos & Envios**, **Atendimento & Chat**, **Produtos** (exceto exclusão), **Oficina** e **Monitoramento Fiscal** (emissão, pré-validação e correção; sem cancelamento/inutilização). |
+| **`FUNCIONARIO` *(com `mecanico = true`)*** | Mecânicos e técnicos do Centro Automotivo | Ao entrar, é direcionado automaticamente ao **Painel da Oficina (`/admin/oficina` — Carros na Oficina)**! Gerencia Pátio/Kanban de Boxes, Agendamentos Online, Ordens de Serviço (Linha do Tempo de 5 etapas, Inspeção Semáforo, peças e fotos), Veículos e Chat com Clientes. |
+| **`ADMIN`** | Donos / Diretoria | Ao entrar, cai no **Dashboard Executivo (`/admin`)**. **Acesso irrestrito:** Resumo & Gestão PDV, Fornecedores, Promoções/Clube GuinaCar/Cupons, Clientes PF/CNPJ, Funcionários/Mecânicos, Tabela de Serviços da Oficina, Cancelamento/Inutilização/Lote XML `.zip`, Relatórios da Loja e da Oficina e Exportação `.xlsx`. |
 
 ---
 

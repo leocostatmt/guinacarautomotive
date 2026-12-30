@@ -28,6 +28,7 @@ import {
 } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import AdminExportButtons from '../../components/AdminExportButtons'
+import { AnimatedSwitchPanel } from '../../components/MotionPrimitives'
 import { adminFetch } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
 import { printCashCloseReport, printPdvReceipt, printReducaoZReport } from '../../utils/pdvReceipt'
@@ -560,6 +561,7 @@ export default function AdminPdvAudit() {
       </div>
 
       {/* ==================== ABA 0: LOG DE VENDAS, ROTINA DIÁRIA & CONSISTÊNCIA POR DATA ==================== */}
+      <AnimatedSwitchPanel activeKey={tab}>
       {tab === 'CONSISTENCIA' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
           <div className="admin-toolbar panel" style={{ justifyContent: 'space-between' }}>
@@ -2394,6 +2396,7 @@ export default function AdminPdvAudit() {
           </div>
         </>
       )}
+      </AnimatedSwitchPanel>
 
       {/* ==================== MODAL SESSÃO DE CAIXA (#ID): VENDAS + MOVIMENTAÇÕES ==================== */}
       {selectedCaixa && (

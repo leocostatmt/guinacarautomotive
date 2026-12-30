@@ -1,31 +1,133 @@
-.catalog-vehicle-bar {
+.catalog-unified-bar {
   padding: 20px 22px;
-  margin: 24px 0 14px;
+  margin: 20px 0 16px;
   border-left: 3px solid var(--red);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
-.catalog-vehicle-bar-head {
+.catalog-garage-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.catalog-garage-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: #fbbf24;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.catalog-garage-chip {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  background: rgba(245, 158, 11, 0.08);
+  color: #fde68a;
+  font-size: 0.78rem;
+  font-weight: 600;
+  transition: all 0.16s ease;
+}
+
+.catalog-garage-chip:hover {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.18);
+}
+
+.catalog-garage-chip.is-active {
+  border-color: #f59e0b;
+  background: #d97706;
+  color: #ffffff;
+}
+
+.catalog-primary-row {
+  display: grid;
+  grid-template-columns: 1.8fr 1fr 0.9fr auto;
+  gap: 14px;
+  align-items: end;
+}
+
+.catalog-primary-row .form-field {
+  margin-bottom: 0;
+}
+
+.catalog-vehicle-toggle-col {
+  display: flex;
+  align-items: flex-end;
+}
+
+.catalog-vehicle-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 45px;
+  padding: 0 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--white);
+  font-family: var(--font-display);
+  font-size: 0.86rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: all 0.18s ease;
+}
+
+.catalog-vehicle-toggle:hover {
+  border-color: var(--red);
+}
+
+.catalog-vehicle-toggle.is-active {
+  border-color: var(--red);
+  background: rgba(224, 18, 42, 0.14);
+  color: #fca5a5;
+}
+
+.catalog-vehicle-toggle svg:first-child {
+  color: var(--red);
+}
+
+.catalog-chevron {
+  font-size: 0.72rem;
+  transition: transform 0.2s ease;
+}
+
+.catalog-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.catalog-vehicle-drawer {
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.catalog-vehicle-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.catalog-vehicle-grid .form-field {
+  margin-bottom: 0;
+}
+
+.catalog-status-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  margin-bottom: 14px;
-}
-
-.catalog-vehicle-bar-head strong {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--font-display);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  font-size: 0.95rem;
-  color: var(--white);
-}
-
-.catalog-vehicle-bar-head strong svg {
-  color: var(--red);
+  margin-bottom: 18px;
 }
 
 .catalog-clear-btn {
@@ -36,8 +138,9 @@
   border: 1px solid var(--line);
   border-radius: var(--radius);
   color: var(--gray);
-  padding: 5px 10px;
-  font-size: 0.72rem;
+  min-height: 34px;
+  padding: 5px 12px;
+  font-size: 0.76rem;
   text-transform: uppercase;
   cursor: pointer;
   transition: all 0.18s ease;
@@ -46,28 +149,6 @@
 .catalog-clear-btn:hover {
   border-color: var(--red);
   color: var(--white);
-}
-
-.catalog-vehicle-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.catalog-vehicle-grid .form-field {
-  margin-bottom: 0;
-}
-
-.catalog-filters {
-  display: grid;
-  grid-template-columns: 2fr 1fr 1fr;
-  gap: 18px;
-  padding: 20px 22px;
-  margin: 0 0 20px;
-}
-
-.catalog-filters .form-field {
-  margin-bottom: 0;
 }
 
 /* Botão de Voltar */
@@ -85,7 +166,7 @@
   letter-spacing: 0.03em;
   cursor: pointer;
   padding: 0;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
   transition: color 0.2s ease, transform 0.2s ease;
 }
 
@@ -96,14 +177,16 @@
 
 .catalog-count {
   color: var(--gray);
-  font-size: 0.82rem;
-  margin-bottom: 20px;
+  font-size: 0.88rem;
+  margin: 0;
 }
 
 .catalog-empty {
-  padding: 40px;
+  padding: 56px 24px;
   text-align: center;
   color: var(--gray);
+  font-size: 1rem;
+  border: 1px dashed var(--line);
 }
 
 .catalog-load-more {
@@ -112,19 +195,32 @@
   margin-top: 32px;
 }
 
-@media (max-width: 900px) {
-  .catalog-vehicle-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .catalog-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.catalog-load-more .btn {
+  min-width: 240px;
+  min-height: 48px;
+}
+
+@media (max-width: 1024px) {
+  .catalog-primary-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .catalog-search-field {
+    grid-column: 1 / -1;
+  }
+  .catalog-vehicle-toggle-col {
+    grid-column: 1 / -1;
+  }
+  .catalog-vehicle-toggle {
+    width: 100%;
+  }
+  .catalog-vehicle-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 560px) {
-  .catalog-vehicle-grid,
-  .catalog-filters { grid-template-columns: minmax(0, 1fr); }
+  .catalog-primary-row,
+  .catalog-vehicle-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
-
-/* ---- Refinamentos: filtros legíveis e botões de toque ---- */
-.catalog-clear-btn { min-height: 36px; padding: 6px 12px; font-size: 0.78rem; }
-.catalog-count { font-size: 0.9rem; }
-.catalog-empty { padding: 56px 24px; font-size: 1rem; border: 1px dashed var(--line); border-radius: 8px; }
-.catalog-load-more .btn { min-width: 240px; min-height: 48px; }
-.catalog-filters { align-items: end; }

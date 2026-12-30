@@ -30,6 +30,7 @@ import {
   FaCalendarCheck,
   FaComments,
   FaUserCircle,
+  FaBars,
 } from 'react-icons/fa'
 import { useAuth } from '../context/AuthContext'
 import LiveClock from './LiveClock'
@@ -619,6 +620,7 @@ const OFICINA_MENU_SECTIONS = [
             label: 'Novo Serviço',
             to: '/admin/oficina/servicos?acao=NOVO',
             match: { acao: 'NOVO' },
+            roles: ['ADMIN'],
             isAction: true,
             keywords: 'cadastrar mao de obra',
           },
@@ -716,6 +718,11 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
 
   const [menuQuery, setMenuQuery] = useState('')
   const [chatBadges, setChatBadges] = useState({ total: 0, oficina: 0 })
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+
+  useEffect(() => {
+    setMobileMenuOpen(false)
+  }, [location.pathname, location.search])
 
   useEffect(() => {
     let active = true
@@ -844,7 +851,7 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
   return (
     <div className="page admin-page">
       <div className="admin-shell">
-        <aside className={`admin-sidebar panel ${isOficinaEnv ? 'is-oficina-mode' : ''}`}>
+        <aside className={`admin-sidebar panel ${isOficinaEnv ? 'is-oficina-mode' : ''} ${mobileMenuOpen ? 'is-mobile-open' : ''}`}>
           <div className="admin-brand-box">
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               <Link to="/minha-conta" title="Editar minha conta e foto de perfil">
@@ -873,6 +880,21 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
                   {user?.email}
                 </small>
               </div>
+              <button
+                type="button"
+                className="admin-mobile-menu-toggle"
+                onClick={() => setMobileMenuOpen((v) => !v)}
+                aria-expanded={mobileMenuOpen}
+                aria-label="Alternar menu lateral do painel"
+              >
+                {mobileMenuOpen ? <FaTimes /> : <FaBars />}
+                <span>Menu</span>
+                {(isOficinaEnv ? chatBadges.oficina : chatBadges.total) > 0 && (
+                  <em className="admin-nav-unread mono">
+                    {isOficinaEnv ? chatBadges.oficina : chatBadges.total}
+                  </em>
+                )}
+              </button>
             </div>
           </div>
 
@@ -918,6 +940,7 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
             </button>
           </div>
 
+          <div className="admin-sidebar-collapsible">
           {/* Busca rápida no menu ERP */}
           <div className="admin-menu-search">
             <FaSearch className="admin-menu-search-icon" />
@@ -1050,6 +1073,7 @@ export default function AdminLayout({ eyebrow = 'Central do Vendedor', title, su
               <FaSignOutAlt className="admin-nav-ico" />
               <span className="admin-nav-text">Sair</span>
             </button>
+          </div>
           </div>
         </aside>
 

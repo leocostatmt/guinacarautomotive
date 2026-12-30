@@ -25,9 +25,11 @@ import {
   FaRobot,
   FaSearch,
   FaBolt,
+  FaFileInvoice,
 } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import AdminExportButtons from '../../components/AdminExportButtons'
+import { AnimatedSwitchPanel } from '../../components/MotionPrimitives'
 import { useAuth } from '../../context/AuthContext'
 import { adminFetch, adminUpload, adminUploadFile } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
@@ -1673,7 +1675,7 @@ export default function AdminProducts() {
                 className={`product-modal-tab ${activeTab === 'GERAL' ? 'is-active' : ''}`}
                 onClick={() => setActiveTab('GERAL')}
               >
-                <FaBoxOpen /> Dados Gerais
+                <FaBoxOpen /> Essencial &amp; Preço
               </button>
 
               <button
@@ -1705,10 +1707,21 @@ export default function AdminProducts() {
                 <FaCar /> Aplicações
                 <span className="product-tab-count mono">{form.compatibilidades.length}</span>
               </button>
+
+              <button
+                type="button"
+                role="tab"
+                className={`product-modal-tab ${activeTab === 'FISCAL' ? 'is-active' : ''}`}
+                onClick={() => setActiveTab('FISCAL')}
+              >
+                <FaFileInvoice /> Fiscal &amp; Frete
+                <span className="product-tab-count mono">{form.ncm?.replace(/\D/g, '').length === 8 ? '✓' : '•'}</span>
+              </button>
             </div>
 
             <form onSubmit={handleSubmit}>
-              {/* ABA 1: DADOS GERAIS */}
+              <AnimatedSwitchPanel activeKey={activeTab}>
+              {/* ABA 1: ESSENCIAL & PREÇO (ENXUTA PARA O DIA A DIA) */}
               {activeTab === 'GERAL' && (
                 <div className="admin-form-grid">
                   <div className="form-field admin-form-full">
@@ -1745,22 +1758,6 @@ export default function AdminProducts() {
                       {categories.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="form-field admin-form-full">
-                    <label htmlFor="p-fornecedor">Fornecedor</label>
-                    <select
-                      id="p-fornecedor"
-                      value={form.fornecedorId}
-                      onChange={(e) => setForm((p) => ({ ...p, fornecedorId: e.target.value }))}
-                    >
-                      <option value="">Sem fornecedor vinculado (opcional)</option>
-                      {suppliers.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.nome}{s.cnpj ? ` — ${s.cnpj}` : ''}
                         </option>
                       ))}
                     </select>
@@ -1924,7 +1921,71 @@ export default function AdminProducts() {
                     </div>
                   </div>
 
-                  {/* SEÇÃO 3: DADOS FISCAIS (NFC-e / NF-e) */}
+                  <div className="form-field admin-form-full">
+                    <label htmlFor="p-desc">Descrição Comercial</label>
+                    <textarea
+                      id="p-desc"
+                      value={form.description}
+                      onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
+                      placeholder="Detalhes da peça, benefícios, recomendações de instalação e garantia..."
+                    />
+                  </div>
+
+                  <div className="form-field admin-form-full">
+                    <label
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 8,
+                        cursor: 'pointer',
+                        color: 'var(--white)',
+                        textTransform: 'none',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={form.active}
+                        onChange={(e) => setForm((p) => ({ ...p, active: e.target.checked }))}
+                        style={{ accentColor: 'var(--red)', width: 16, height: 16 }}
+                      />
+                      Produto ativo e visível no catálogo
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              {/* ABA 5: FISCAL, FRETE & FORNECEDOR (SEPARADA PARA NÃO POLUIR O CADASTRO RÁPIDO) */}
+              {activeTab === 'FISCAL' && (
+                <div className="admin-form-grid">
+                  <div className="form-field">
+                    <label htmlFor="p-fornecedor">Fornecedor vinculado</label>
+                    <select
+                      id="p-fornecedor"
+                      value={form.fornecedorId}
+                      onChange={(e) => setForm((p) => ({ ...p, fornecedorId: e.target.value }))}
+                    >
+                      <option value="">Sem fornecedor vinculado (opcional)</option>
+                      {suppliers.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.nome}{s.cnpj ? ` — ${s.cnpj}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="form-field">
+                    <label htmlFor="p-slug">Slug / Código URL (opcional — gerado do nome)</label>
+                    <input
+                      id="p-slug"
+                      className="mono"
+                      value={form.slug}
+                      onChange={(e) => setForm((p) => ({ ...p, slug: e.target.value }))}
+                      placeholder="pastilha-freio-bosch"
+                    />
+                  </div>
+
+                  {/* SEÇÃO FISCAL (NFC-e / NF-e) */}
                   <div className="admin-form-full prod-section-card is-fiscal">
                     <div className="prod-section-head">
                       <strong>Dados Fiscais (NFC-e / NF-e)</strong>
@@ -2104,49 +2165,6 @@ export default function AdminProducts() {
                         />
                       </div>
                     </div>
-                  </div>
-
-                  <div className="form-field admin-form-full">
-                    <label htmlFor="p-slug">Slug / Código URL (opcional — gerado do nome)</label>
-                    <input
-                      id="p-slug"
-                      className="mono"
-                      value={form.slug}
-                      onChange={(e) => setForm((p) => ({ ...p, slug: e.target.value }))}
-                      placeholder="pastilha-freio-bosch"
-                    />
-                  </div>
-
-                  <div className="form-field admin-form-full">
-                    <label htmlFor="p-desc">Descrição Comercial</label>
-                    <textarea
-                      id="p-desc"
-                      value={form.description}
-                      onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
-                      placeholder="Detalhes da peça, benefícios, recomendações de instalação e garantia..."
-                    />
-                  </div>
-
-                  <div className="form-field admin-form-full">
-                    <label
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 8,
-                        cursor: 'pointer',
-                        color: 'var(--white)',
-                        textTransform: 'none',
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={form.active}
-                        onChange={(e) => setForm((p) => ({ ...p, active: e.target.checked }))}
-                        style={{ accentColor: 'var(--red)', width: 16, height: 16 }}
-                      />
-                      Produto ativo e visível no catálogo
-                    </label>
                   </div>
                 </div>
               )}
@@ -2888,6 +2906,7 @@ export default function AdminProducts() {
                   )}
                 </div>
               )}
+              </AnimatedSwitchPanel>
 
               <div className="admin-modal-footer">
                 <button

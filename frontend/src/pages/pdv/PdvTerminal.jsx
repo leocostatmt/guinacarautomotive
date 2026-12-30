@@ -46,13 +46,16 @@ import {
   FaEyeSlash,
   FaShoppingCart,
   FaWrench,
+  FaChevronDown,
 } from 'react-icons/fa'
 import { useAuth } from '../../context/AuthContext'
 import LiveClock from '../../components/LiveClock'
+import { AnimatedSwitchPanel } from '../../components/MotionPrimitives'
 import PdvOficinaModal from '../oficina/PdvOficinaModal'
 import { adminFetch } from '../../services/adminApi'
 import { API_BASE_URL } from '../../services/api'
 import { formatCurrency } from '../../utils/formatCurrency'
+import { getStaffHomePath, getStaffHomeLabel } from '../../utils/staffHome'
 import { printPdvReceipt, printCashCloseReport, printPdvQuote, printReducaoZReport, buildQuoteWhatsAppUrl } from '../../utils/pdvReceipt'
 import { isPdvSoundEnabled, setPdvSoundEnabled, playBeepSuccess, playBeepError, playBeepCash } from '../../utils/pdvSound'
 import './PdvTerminal.css'
@@ -182,6 +185,19 @@ export default function PdvTerminal() {
   const searchInputRef = useRef(null)
   const discountInputRef = useRef(null)
   const consultInputRef = useRef(null)
+  const toolsMenuRef = useRef(null)
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false)
+
+  useEffect(() => {
+    if (!toolsMenuOpen) return undefined
+    const handleOutside = (e) => {
+      if (toolsMenuRef.current && !toolsMenuRef.current.contains(e.target)) {
+        setToolsMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [toolsMenuOpen])
 
   const [selectedTerminal, setSelectedTerminal] = useState(() => {
     try {
@@ -1581,60 +1597,145 @@ export default function PdvTerminal() {
         <div className="pdv-topbar-actions">
           <button
             type="button"
-            className="pdv-top-btn"
-            onClick={toggleSound}
-            title={soundEnabled ? 'Desativar som' : 'Ativar som'}
-          >
-            {soundEnabled ? <FaVolumeUp style={{ color: '#4ade80' }} /> : <FaVolumeMute />}
-          </button>
-          <button
-            type="button"
             className="pdv-top-btn is-consult"
             onClick={openEmptyScannerConsult}
             title="Consultar preço, estoque, fotos, localização e aplicações bipando com o leitor [F3]"
           >
             <FaBarcode /> Consultar Peça [F3]
           </button>
-          <button type="button" className="pdv-top-btn" onClick={() => setStockModalOpen(true)}>
-            <FaBoxes /> Estoque [F9]
-          </button>
-          <button
-            type="button"
-            className="pdv-top-btn"
-            onClick={() => {
-              setPickupsModalOpen(true)
-              loadPickups(pickupsSearch)
-            }}
-          >
-            <FaShoppingBag /> Retiradas ({pickupsList.length}) [F10]
-          </button>
-          <button type="button" className="pdv-top-btn" onClick={() => setQuotesModalOpen(true)}>
-            <FaFileAlt /> Orçamentos [F7]
-          </button>
-          <button
-            type="button"
-            className="pdv-top-btn"
-            style={
-              oficinaPendentesCount > 0
-                ? { borderColor: 'rgba(245, 158, 11, 0.7)', color: '#fde68a', background: 'rgba(245, 158, 11, 0.14)' }
-                : undefined
-            }
-            onClick={() => setOficinaModalOpen(true)}
-            title="Receber Ordens de Serviço da Oficina Mecânica no caixa do PDV"
-          >
-            <FaWrench style={{ color: '#f59e0b' }} /> OS Oficina ({oficinaPendentesCount})
-          </button>
-          {sessao && (
+
+          {(sessao || oficinaPendentesCount > 0) && (
+            <button
+              type="button"
+              className="pdv-top-btn"
+              style={
+                oficinaPendentesCount > 0
+                  ? { borderColor: 'rgba(245, 158, 11, 0.7)', color: '#fde68a', background: 'rgba(245, 158, 11, 0.14)' }
+                  : undefined
+              }
+              onClick={() => setOficinaModalOpen(true)}
+              title="Receber Ordens de Serviço da Oficina Mecânica no caixa do PDV"
+            >
+              <FaWrench style={{ color: '#f59e0b' }} /> OS Oficina ({oficinaPendentesCount})
+            </button>
+          )}
+
+          {sessao && heldSales.length > 0 && (
+            <button
+              type="button"
+              className="pdv-top-btn"
+              style={{ borderColor: 'rgba(59, 130, 246, 0.55)', color: '#93c5fd' }}
+              onClick={handleHoldCurrentSale}
+              title="Ver ou pausar vendas em espera [F5]"
+            >
+              <FaPauseCircle /> Em Espera ({heldSales.length}) [F5]
+            </button>
+          )}
+
+          {sessao ? (
             <>
-              <button type="button" className="pdv-top-btn" onClick={handleHoldCurrentSale}>
-                <FaPauseCircle /> Espera ({heldSales.length}) [F5]
-              </button>
-              <button type="button" className="pdv-top-btn" onClick={() => setMovModalOpen(true)}>
-                <FaExchangeAlt /> Sangria / Suprimento
-              </button>
-              <button type="button" className="pdv-top-btn" onClick={openTurnSalesModal}>
-                <FaReceipt /> Vendas ({sessao.quantidadeVendas})
-              </button>
+              <div ref={toolsMenuRef} className="pdv-tools-menu-wrap">
+                <button
+                  type="button"
+                  className={`pdv-top-btn ${toolsMenuOpen ? 'is-active' : ''}`}
+                  onClick={() => setToolsMenuOpen((v) => !v)}
+                  aria-expanded={toolsMenuOpen}
+                >
+                  <FaClipboardList /> Mais Funções
+                  {(pickupsList.length > 0) && (
+                    <span className="pdv-tools-badge mono">{pickupsList.length}</span>
+                  )}
+                  <FaChevronDown size={10} style={{ transform: toolsMenuOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.18s ease' }} />
+                </button>
+
+                {toolsMenuOpen && (
+                  <div className="pdv-tools-dropdown panel">
+                    <button
+                      type="button"
+                      className="pdv-tools-item"
+                      onClick={() => {
+                        setToolsMenuOpen(false)
+                        setStockModalOpen(true)
+                      }}
+                    >
+                      <FaBoxes />
+                      <span>Consultar Estoque &amp; Prateleiras</span>
+                      <kbd className="mono">F9</kbd>
+                    </button>
+                    <button
+                      type="button"
+                      className="pdv-tools-item"
+                      onClick={() => {
+                        setToolsMenuOpen(false)
+                        setPickupsModalOpen(true)
+                        loadPickups(pickupsSearch)
+                      }}
+                    >
+                      <FaShoppingBag />
+                      <span>Retiradas do Site ({pickupsList.length})</span>
+                      <kbd className="mono">F10</kbd>
+                    </button>
+                    <button
+                      type="button"
+                      className="pdv-tools-item"
+                      onClick={() => {
+                        setToolsMenuOpen(false)
+                        setQuotesModalOpen(true)
+                      }}
+                    >
+                      <FaFileAlt />
+                      <span>Orçamentos de Balcão</span>
+                      <kbd className="mono">F7</kbd>
+                    </button>
+                    <button
+                      type="button"
+                      className="pdv-tools-item"
+                      onClick={() => {
+                        setToolsMenuOpen(false)
+                        handleHoldCurrentSale()
+                      }}
+                    >
+                      <FaPauseCircle />
+                      <span>Pausar / Vendas em Espera ({heldSales.length})</span>
+                      <kbd className="mono">F5</kbd>
+                    </button>
+                    <div className="pdv-tools-divider" />
+                    <button
+                      type="button"
+                      className="pdv-tools-item"
+                      onClick={() => {
+                        setToolsMenuOpen(false)
+                        openTurnSalesModal()
+                      }}
+                    >
+                      <FaReceipt />
+                      <span>Vendas deste Turno ({sessao.quantidadeVendas})</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="pdv-tools-item"
+                      onClick={() => {
+                        setToolsMenuOpen(false)
+                        setMovModalOpen(true)
+                      }}
+                    >
+                      <FaExchangeAlt />
+                      <span>Sangria / Suprimento de Gaveta</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="pdv-tools-item"
+                      onClick={() => {
+                        toggleSound()
+                      }}
+                    >
+                      {soundEnabled ? <FaVolumeUp style={{ color: '#4ade80' }} /> : <FaVolumeMute />}
+                      <span>Som do Leitor: {soundEnabled ? 'Ativado' : 'Silencioso'}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <button
                 type="button"
                 className="pdv-top-btn is-danger"
@@ -1647,8 +1748,7 @@ export default function PdvTerminal() {
                 <FaLock /> Saída / Troca Turno
               </button>
             </>
-          )}
-          {!sessao && (
+          ) : (
             <button
               type="button"
               className="pdv-top-btn"
@@ -1664,8 +1764,9 @@ export default function PdvTerminal() {
               <FaExchangeAlt /> Trocar Operador
             </button>
           )}
-          <Link to={isAdmin ? '/admin' : '/admin/pedidos'} className="pdv-top-btn">
-            <FaArrowLeft /> Painel Admin
+
+          <Link to={getStaffHomePath(user)} className="pdv-top-btn">
+            <FaArrowLeft /> {getStaffHomeLabel(user)}
           </Link>
         </div>
       </header>
@@ -1778,6 +1879,7 @@ export default function PdvTerminal() {
             )}
 
             {/* ==================== PASSO 1: ESCOLHER QUAL PDV ==================== */}
+            <AnimatedSwitchPanel activeKey={`${wizardStep}-${rotinaDia?.status || 'INIT'}-${ocupadoPorOutro ? 'BUSY' : 'FREE'}`}>
             {wizardStep === 'TERMINAL' && (
               <div className="panel pdv-wizard-card">
                 <div className="pdv-wizard-heading">
@@ -2180,6 +2282,7 @@ export default function PdvTerminal() {
                 )}
               </div>
             )}
+            </AnimatedSwitchPanel>
 
             {/* MODAL OPCIONAL DE HISTÓRICO DE TURNOS (SEM POLUIR A TELA PRINCIPAL) */}
             {historyModalOpen && (

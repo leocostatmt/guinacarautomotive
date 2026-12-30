@@ -1,5 +1,6 @@
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { getStaffHomePath } from '../utils/staffHome'
 
 export default function AdminRoute({ children, allowedRoles = ['ADMIN', 'FUNCIONARIO'] }) {
   const { isLoggedIn, user, loadingUser } = useAuth()
@@ -20,11 +21,8 @@ export default function AdminRoute({ children, allowedRoles = ['ADMIN', 'FUNCION
   }
 
   if (!allowedRoles.includes(user.role)) {
-    // Se for funcionário tentando abrir rota exclusiva de ADMIN, envia para Pedidos
-    if (user.role === 'FUNCIONARIO') {
-      return <Navigate to="/admin/pedidos" replace />
-    }
-    return <Navigate to="/" replace />
+    // Redireciona funcionário/mecânico direto para o seu ambiente operacional principal
+    return <Navigate to={getStaffHomePath(user)} replace />
   }
 
   return children

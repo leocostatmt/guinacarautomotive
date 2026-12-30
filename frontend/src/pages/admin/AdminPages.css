@@ -31,6 +31,33 @@
   gap: 18px;
 }
 
+.admin-sidebar-collapsible {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.admin-mobile-menu-toggle {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--white);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.admin-mobile-menu-toggle em {
+  font-style: normal;
+  margin-left: 0;
+}
+
 .admin-menu-search {
   position: relative;
   display: flex;
@@ -1903,6 +1930,22 @@
     position: static;
     max-height: none;
     overflow-y: visible;
+    padding: 14px 16px;
+    gap: 12px;
+  }
+
+  .admin-mobile-menu-toggle {
+    display: inline-flex;
+  }
+
+  .admin-sidebar-collapsible {
+    display: none;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .admin-sidebar.is-mobile-open .admin-sidebar-collapsible {
+    display: flex;
   }
 
   .admin-nav {

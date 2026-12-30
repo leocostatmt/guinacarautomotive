@@ -24,6 +24,7 @@ import {
 } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import AdminExportButtons from '../../components/AdminExportButtons'
+import { AnimatedSwitchPanel } from '../../components/MotionPrimitives'
 import { adminFetch } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
 
@@ -681,6 +682,7 @@ export default function AdminPromotions() {
       </div>
 
       {/* ABA 1: PROMOÇÕES EM PRODUTOS */}
+      <AnimatedSwitchPanel activeKey={`${activeTab}-${somenteClube ? 'CLUBE' : 'ALL'}`}>
       {activeTab === 'PROMOCOES' && (
         <div className="admin-card panel">
           <div className="admin-card-head" style={{ flexWrap: 'wrap', gap: 10 }}>
@@ -1055,6 +1057,7 @@ export default function AdminPromotions() {
           )}
         </div>
       )}
+      </AnimatedSwitchPanel>
 
       {/* MODAL CRIAR / EDITAR PROMOÇÃO */}
       {promoModalOpen && (

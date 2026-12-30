@@ -1,12 +1,15 @@
-# 10 — Módulo Centro Automotivo (Oficina Mecânica)
+# 10 — Módulo Centro Automotivo (Oficina Mecânica) — Versão 4.2
+
+> **Versão da Documentação:** `v4.2` · Dezembro/2026
 
 Documentação oficial do módulo de **Oficina Mecânica / Centro Automotivo** integrado à **GuinaCar Automotive** — compartilhando a mesma base de dados PostgreSQL, clientes, equipe de funcionários, estoque de peças, armazenamento de fotos (Cloudflare R2) e Caixa PDV.
 
 ---
 
-## 1. Acesso e Alternância de Ambiente (`AUTOPEÇAS` ⇄ `OFICINA`)
+## 1. Acesso Direto por Perfil e Alternância de Ambiente (`AUTOPEÇAS` ⇄ `OFICINA`)
 
-No topo do menu lateral da Central Admin ([AdminLayout.jsx](../frontend/src/components/AdminLayout.jsx)), foi adicionado o **Seletor de Ambiente (Switch)** com 1 clique:
+- **Roteamento Automático para Mecânicos:** colaboradores cadastrados com `role = FUNCIONARIO` e `mecanico = true` são direcionados automaticamente para **`/admin/oficina` (Carros na Oficina)** assim que fazem login ou clicam em **Painel da Oficina** na barra superior ou no PDV.
+- **Seletor de Ambiente (Switch):** no topo do menu lateral ([AdminLayout.jsx](../frontend/src/components/AdminLayout.jsx)), qualquer membro da equipe alterna em 1 clique entre **Autopeças** e **Oficina** (em tablets e celulares, o menu lateral fica recolhido no botão compacto **Menu** para exibir os carros do pátio logo no topo da tela):
 - **Autopeças (`/admin`)**: gestão da loja online, estoque, PDV, fornecedores, notas fiscais e relatórios de vendas.
 - **Oficina (`/admin/oficina`)**: ambiente completo do Centro Automotivo com identidade visual unificada (tema escuro com destaque âmbar/vermelho).
 

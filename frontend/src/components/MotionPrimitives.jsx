@@ -110,6 +110,28 @@ export function StaggerItem({ children, className = '', style, onClick }) {
 }
 
 /**
+ * Expansão/recolhimento suave para filtros opcionais e menus recolhíveis.
+ */
+export function AnimatedCollapse({ open, children, className = '' }) {
+  return (
+    <AnimatePresence initial={false}>
+      {open && (
+        <motion.div
+          className={className}
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: 'auto' }}
+          exit={{ opacity: 0, height: 0 }}
+          transition={{ duration: 0.22, ease: EASE_AUTO }}
+          style={{ overflow: 'hidden' }}
+        >
+          {children}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+}
+
+/**
  * Lightbox animado com zoom elástico e fundo com blur suave.
  */
 export function AnimatedLightbox({ url, onClose, alt = 'Foto ampliada' }) {

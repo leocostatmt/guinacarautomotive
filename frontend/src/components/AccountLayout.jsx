@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
-import { FaUser, FaBoxOpen, FaHeart, FaSignOutAlt, FaBell, FaHistory, FaWrench, FaComments } from 'react-icons/fa'
+import { FaUser, FaBoxOpen, FaHeart, FaSignOutAlt, FaBell, FaHistory, FaWrench, FaComments, FaBars, FaChevronDown } from 'react-icons/fa'
 import Breadcrumb from './Breadcrumb'
 import UserAvatar from './UserAvatar'
+import { EASE_AUTO } from './MotionPrimitives'
 import { useAuth } from '../context/AuthContext'
 import { useFavorites } from '../context/FavoritesContext'
 import { useNotifications } from '../context/NotificationsContext'
@@ -15,7 +17,13 @@ export default function AccountLayout({ eyebrow, title, subtitle, breadcrumbLabe
   const { favoritesCount } = useFavorites()
   const { unreadCount } = useNotifications()
   const [chatUnread, setChatUnread] = useState(0)
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const navigate = useNavigate()
+  const location = useLocation()
+
+  useEffect(() => {
+    setMobileNavOpen(false)
+  }, [location.pathname])
 
   useEffect(() => {
     let active = true
@@ -48,6 +56,8 @@ export default function AccountLayout({ eyebrow, title, subtitle, breadcrumbLabe
     navigate('/')
   }
 
+  const totalAlerts = chatUnread + unreadCount
+
   return (
     <div className="page">
       <div className="container page-section">
@@ -60,7 +70,7 @@ export default function AccountLayout({ eyebrow, title, subtitle, breadcrumbLabe
         </div>
 
         <div className="account-layout">
-          <aside className="account-sidebar panel">
+          <aside className={`account-sidebar panel ${mobileNavOpen ? 'is-mobile-open' : ''}`}>
             <div className="account-user-card">
               <UserAvatar
                 name={user?.nome || 'Cliente GuinaCar'}
@@ -72,6 +82,17 @@ export default function AccountLayout({ eyebrow, title, subtitle, breadcrumbLabe
                 <strong>{user?.nome || 'Cliente GuinaCar'}</strong>
                 <span>{user?.email || 'Carregando dados...'}</span>
               </div>
+              <button
+                type="button"
+                className="account-mobile-nav-toggle"
+                onClick={() => setMobileNavOpen((v) => !v)}
+                aria-expanded={mobileNavOpen}
+              >
+                <FaBars />
+                <span>Menu</span>
+                {totalAlerts > 0 && <em className="account-nav-badge mono">{totalAlerts}</em>}
+                <FaChevronDown className={`account-mobile-chevron ${mobileNavOpen ? 'is-open' : ''}`} />
+              </button>
             </div>
 
             <nav className="account-nav" aria-label="Navegação da conta">
@@ -147,7 +168,15 @@ export default function AccountLayout({ eyebrow, title, subtitle, breadcrumbLabe
             </nav>
           </aside>
 
-          <section className="account-content">{children}</section>
+          <motion.section
+            key={location.pathname}
+            className="account-content"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.22, ease: EASE_AUTO }}
+          >
+            {children}
+          </motion.section>
         </div>
       </div>
     </div>

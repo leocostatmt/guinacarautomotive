@@ -26,6 +26,7 @@ import {
   FaPlay,
 } from 'react-icons/fa'
 import CarThumbnail from '../components/CarThumbnail'
+import { AnimatedSwitchPanel } from '../components/MotionPrimitives'
 import { useAuth } from '../context/AuthContext'
 import { adminFetch } from '../services/adminApi'
 import { formatCurrency } from '../utils/formatCurrency'
@@ -645,6 +646,7 @@ export default function CentroAutomotivo() {
         </div>
 
         {/* ==================== ABA 1: TABELA DE SERVIÇOS & VALORES ==================== */}
+        <AnimatedSwitchPanel activeKey={activeTab}>
         {activeTab === 'TABELA' && (
           <div>
             <div className="ca-filter-bar panel">
@@ -1279,6 +1281,7 @@ export default function CentroAutomotivo() {
             </aside>
           </form>
         )}
+        </AnimatedSwitchPanel>
       </div>
     </div>
   )

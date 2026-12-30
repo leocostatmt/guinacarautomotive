@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
   FaMinus,
   FaPlus,
@@ -9,9 +10,11 @@ import {
   FaTicketAlt,
   FaTimes,
   FaTruck,
+  FaChevronDown,
 } from 'react-icons/fa'
 import toast from 'react-hot-toast'
 import Breadcrumb from '../components/Breadcrumb'
+import { AnimatedCollapse, EASE_AUTO } from '../components/MotionPrimitives'
 import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
 import { validateCoupon, quoteShipping } from '../services/productsApi'
@@ -51,6 +54,8 @@ export default function Cart() {
   const [shippingQuotes, setShippingQuotes] = useState([])
   const [shippingLoading, setShippingLoading] = useState(false)
   const [shippingError, setShippingError] = useState('')
+  const [showCouponBox, setShowCouponBox] = useState(false)
+  const [showShippingBox, setShowShippingBox] = useState(false)
 
   // Limpa cotação de frete exibida se a seleção de itens mudar
   const selectedKey = selectedItems.map((i) => `${i.id}:${i.quantity}`).join('|')
@@ -227,11 +232,17 @@ export default function Cart() {
                 </span>
               </div>
 
+              <AnimatePresence initial={false}>
               {items.map((item) => {
                 const checked = isItemSelected(item.id)
                 return (
-                  <div
+                  <motion.div
                     key={item.id}
+                    layout
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.97 }}
+                    transition={{ duration: 0.18, ease: EASE_AUTO }}
                     className={`cart-item panel ${checked ? '' : 'is-unselected'}`}
                   >
                     <label
@@ -263,105 +274,160 @@ export default function Cart() {
                     <button className="cart-item-remove" onClick={() => removeFromCart(item.id)} aria-label="Remover item">
                       <FaTrash />
                     </button>
-                  </div>
+                  </motion.div>
                 )
               })}
+              </AnimatePresence>
             </div>
 
             <aside className="cart-summary panel">
               <h3>Resumo do pedido</h3>
 
               <div className="cart-coupon-box">
-                <label htmlFor="cart-coupon-input" className="cart-coupon-label mono">
-                  <FaTicketAlt /> Cupom de desconto
-                </label>
-                {appliedCoupon ? (
-                  <div className="cart-coupon-applied">
-                    <div className="cart-coupon-applied-info">
-                      <strong className="mono">{appliedCoupon.codigo}</strong>
-                      <span>
-                        {appliedCoupon.descricao ||
-                          `Desconto de ${formatCurrency(couponDiscount)}`}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className="cart-coupon-remove"
-                      onClick={handleRemoveCoupon}
-                      aria-label="Remover cupom"
-                      title="Remover cupom"
-                    >
-                      <FaTimes />
-                    </button>
+                <button
+                  type="button"
+                  className="cart-coupon-label mono"
+                  style={{
+                    width: '100%',
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    cursor: 'pointer',
+                  }}
+                  onClick={() => setShowCouponBox((v) => !v)}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                    <FaTicketAlt /> {appliedCoupon ? `Cupom aplicado: ${appliedCoupon.codigo}` : 'Tem cupom de desconto?'}
+                  </span>
+                  <FaChevronDown
+                    size={11}
+                    style={{
+                      transform: showCouponBox || appliedCoupon ? 'rotate(180deg)' : 'none',
+                      transition: 'transform 0.2s ease',
+                    }}
+                  />
+                </button>
+                <AnimatedCollapse open={Boolean(showCouponBox || appliedCoupon)}>
+                  <div style={{ paddingTop: 10 }}>
+                    {appliedCoupon ? (
+                      <div className="cart-coupon-applied">
+                        <div className="cart-coupon-applied-info">
+                          <strong className="mono">{appliedCoupon.codigo}</strong>
+                          <span>
+                            {appliedCoupon.descricao ||
+                              `Desconto de ${formatCurrency(couponDiscount)}`}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="cart-coupon-remove"
+                          onClick={handleRemoveCoupon}
+                          aria-label="Remover cupom"
+                          title="Remover cupom"
+                        >
+                          <FaTimes />
+                        </button>
+                      </div>
+                    ) : (
+                      <form className="cart-coupon-form" onSubmit={handleApplyCoupon}>
+                        <input
+                          id="cart-coupon-input"
+                          type="text"
+                          className="mono"
+                          style={{ textTransform: 'uppercase' }}
+                          value={couponInput}
+                          onChange={(e) => {
+                            setCouponInput(e.target.value)
+                            setCouponError('')
+                          }}
+                          placeholder="Digite seu cupom"
+                          maxLength={40}
+                        />
+                        <button
+                          type="submit"
+                          className="btn btn-outline btn-sm"
+                          disabled={couponLoading}
+                        >
+                          {couponLoading ? '...' : 'Aplicar'}
+                        </button>
+                      </form>
+                    )}
+                    {couponError && <span className="cart-coupon-error">{couponError}</span>}
                   </div>
-                ) : (
-                  <form className="cart-coupon-form" onSubmit={handleApplyCoupon}>
-                    <input
-                      id="cart-coupon-input"
-                      type="text"
-                      className="mono"
-                      style={{ textTransform: 'uppercase' }}
-                      value={couponInput}
-                      onChange={(e) => {
-                        setCouponInput(e.target.value)
-                        setCouponError('')
-                      }}
-                      placeholder="Digite seu cupom"
-                      maxLength={40}
-                    />
-                    <button
-                      type="submit"
-                      className="btn btn-outline btn-sm"
-                      disabled={couponLoading}
-                    >
-                      {couponLoading ? '...' : 'Aplicar'}
-                    </button>
-                  </form>
-                )}
-                {couponError && <span className="cart-coupon-error">{couponError}</span>}
+                </AnimatedCollapse>
               </div>
 
               <div className="cart-coupon-box">
-                <label htmlFor="cart-cep-input" className="cart-coupon-label mono">
-                  <FaTruck /> Simular frete (Melhor Envio)
-                </label>
-                <form className="cart-coupon-form" onSubmit={handleQuoteShipping}>
-                  <input
-                    id="cart-cep-input"
-                    type="text"
-                    className="mono"
-                    value={cepInput}
-                    onChange={(e) => {
-                      setCepInput(formatCepMask(e.target.value))
-                      setShippingError('')
+                <button
+                  type="button"
+                  className="cart-coupon-label mono"
+                  style={{
+                    width: '100%',
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    cursor: 'pointer',
+                  }}
+                  onClick={() => setShowShippingBox((v) => !v)}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                    <FaTruck /> Simular frete e prazo
+                  </span>
+                  <FaChevronDown
+                    size={11}
+                    style={{
+                      transform: showShippingBox || shippingQuotes.length > 0 ? 'rotate(180deg)' : 'none',
+                      transition: 'transform 0.2s ease',
                     }}
-                    placeholder="00000-000"
-                    maxLength={9}
                   />
-                  <button
-                    type="submit"
-                    className="btn btn-outline btn-sm"
-                    disabled={shippingLoading}
-                  >
-                    {shippingLoading ? '...' : 'Calcular'}
-                  </button>
-                </form>
-                {shippingError && <span className="cart-coupon-error">{shippingError}</span>}
-                {shippingQuotes.length > 0 && (
-                  <ul className="cart-shipping-quotes">
-                    {shippingQuotes.slice(0, 3).map((opt) => (
-                      <li key={opt.id}>
-                        <span>
-                          <strong>{opt.nome}</strong>
-                          <small>{opt.prazoTexto}</small>
-                        </span>
-                        <span className={`mono ${Number(opt.valor) === 0 ? 'is-free' : ''}`}>
-                          {Number(opt.valor) === 0 ? 'Grátis' : formatCurrency(Number(opt.valor))}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                </button>
+                <AnimatedCollapse open={Boolean(showShippingBox || shippingQuotes.length > 0)}>
+                  <div style={{ paddingTop: 10 }}>
+                    <form className="cart-coupon-form" onSubmit={handleQuoteShipping}>
+                      <input
+                        id="cart-cep-input"
+                        type="text"
+                        className="mono"
+                        value={cepInput}
+                        onChange={(e) => {
+                          setCepInput(formatCepMask(e.target.value))
+                          setShippingError('')
+                        }}
+                        placeholder="00000-000"
+                        maxLength={9}
+                      />
+                      <button
+                        type="submit"
+                        className="btn btn-outline btn-sm"
+                        disabled={shippingLoading}
+                      >
+                        {shippingLoading ? '...' : 'Calcular'}
+                      </button>
+                    </form>
+                    {shippingError && <span className="cart-coupon-error">{shippingError}</span>}
+                    {shippingQuotes.length > 0 && (
+                      <ul className="cart-shipping-quotes">
+                        {shippingQuotes.slice(0, 3).map((opt) => (
+                          <li key={opt.id}>
+                            <span>
+                              <strong>{opt.nome}</strong>
+                              <small>{opt.prazoTexto}</small>
+                            </span>
+                            <span className={`mono ${Number(opt.valor) === 0 ? 'is-free' : ''}`}>
+                              {Number(opt.valor) === 0 ? 'Grátis' : formatCurrency(Number(opt.valor))}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </AnimatedCollapse>
               </div>
 
               <div className="cart-summary-row">

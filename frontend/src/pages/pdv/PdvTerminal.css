@@ -129,6 +129,91 @@
   color: #fff;
 }
 
+.pdv-top-btn.is-active {
+  border-color: var(--red);
+  background: rgba(224, 18, 42, 0.15);
+  color: #ffffff;
+}
+
+/* Menu Limpo de Ferramentas Secundárias do Caixa */
+.pdv-tools-menu-wrap {
+  position: relative;
+}
+
+.pdv-tools-badge {
+  background: var(--red);
+  color: #ffffff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.pdv-tools-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 90;
+  min-width: 285px;
+  padding: 8px;
+  background: #151518;
+  border: 1px solid #2e2e36;
+  border-radius: 10px;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.pdv-tools-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: #e4e4e7;
+  font-size: 0.82rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.pdv-tools-item svg {
+  color: var(--gray);
+  flex-shrink: 0;
+}
+
+.pdv-tools-item span {
+  flex: 1;
+}
+
+.pdv-tools-item kbd {
+  font-size: 0.68rem;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #a1a1aa;
+}
+
+.pdv-tools-item:hover {
+  background: rgba(224, 18, 42, 0.14);
+  color: #ffffff;
+}
+
+.pdv-tools-item:hover svg {
+  color: var(--red);
+}
+
+.pdv-tools-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  margin: 4px 6px;
+}
+
 /* ---- Wizard Guiado Passo-a-Passo do PDV ---- */
 .pdv-wizard-shell {
   flex: 1;

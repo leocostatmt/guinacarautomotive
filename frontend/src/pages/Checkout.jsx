@@ -26,6 +26,7 @@ import {
   FaExternalLinkAlt,
 } from 'react-icons/fa'
 import Breadcrumb from '../components/Breadcrumb'
+import { AnimatedSwitchPanel } from '../components/MotionPrimitives'
 import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
 import { validateCoupon, quoteShipping, fetchPaymentConfig } from '../services/productsApi'
@@ -891,6 +892,7 @@ export default function Checkout() {
         </div>
 
         {/* Step 4: Confirmação e Validação do Pagamento */}
+        <AnimatedSwitchPanel activeKey={`checkout-stage-${step === 4 ? 'confirm' : 'steps'}`}>
         {step === 4 && createdOrder ? (
           <div className="confirmation-wrap">
             <div className="confirmation-hero panel">
@@ -1057,6 +1059,7 @@ export default function Checkout() {
         ) : (
           <div className="checkout-layout">
             <div className="checkout-main">
+              <AnimatedSwitchPanel activeKey={`checkout-step-${step}`}>
               {/* STEP 1 — ENTREGA */}
               {step === 1 && (
                 <div className="checkout-card panel">
@@ -1721,6 +1724,7 @@ export default function Checkout() {
                   </div>
                 </div>
               )}
+              </AnimatedSwitchPanel>
             </div>
 
             {/* Resumo Lateral Persistente */}
@@ -1839,6 +1843,7 @@ export default function Checkout() {
             </aside>
           </div>
         )}
+        </AnimatedSwitchPanel>
       </div>
     </div>
   )

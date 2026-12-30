@@ -20,6 +20,7 @@ import {
 } from 'react-icons/fa'
 import AccountLayout from '../components/AccountLayout'
 import UserAvatar from '../components/UserAvatar'
+import { AnimatedSwitchPanel } from '../components/MotionPrimitives'
 import { useAuth } from '../context/AuthContext'
 import { useFavorites } from '../context/FavoritesContext'
 import { useCart } from '../context/CartContext'
@@ -65,6 +66,7 @@ export default function MyAccount() {
   const { user, setUser, loadingUser, logout } = useAuth()
   const { favoritesCount } = useFavorites()
   const { itemCount } = useCart()
+  const [accountTab, setAccountTab] = useState('PERFIL') // 'PERFIL' | 'ENDERECOS' | 'SEGURANCA'
 
   const [profileForm, setProfileForm] = useState({ nome: '', telefone: '' })
   const [profileErrors, setProfileErrors] = useState({})
@@ -528,6 +530,40 @@ export default function MyAccount() {
         </Link>
       </div>
 
+      {/* Abas enxutas para navegação limpa sem rolagem longa */}
+      <div className="account-subtabs" role="tablist" aria-label="Seções da Minha Conta">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={accountTab === 'PERFIL'}
+          className={`account-subtab ${accountTab === 'PERFIL' ? 'is-active' : ''}`}
+          onClick={() => setAccountTab('PERFIL')}
+        >
+          <FaUserEdit /> Perfil &amp; Foto
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={accountTab === 'ENDERECOS'}
+          className={`account-subtab ${accountTab === 'ENDERECOS' ? 'is-active' : ''}`}
+          onClick={() => setAccountTab('ENDERECOS')}
+        >
+          <FaMapMarkerAlt /> Endereços ({addresses.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={accountTab === 'SEGURANCA'}
+          className={`account-subtab ${accountTab === 'SEGURANCA' ? 'is-active' : ''}`}
+          onClick={() => setAccountTab('SEGURANCA')}
+        >
+          <FaLock /> Senha &amp; Segurança
+        </button>
+      </div>
+
+      <AnimatedSwitchPanel activeKey={accountTab}>
+      {accountTab === 'PERFIL' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
       {/* Foto de Perfil (Disponível para Clientes, Funcionários, Mecânicos e Administradores) */}
       <div
         className={`account-card panel profile-photo-dropzone ${draggingPhoto ? 'is-dragging' : ''}`}
@@ -674,8 +710,11 @@ export default function MyAccount() {
           </form>
         )}
       </div>
+        </div>
+      )}
 
       {/* Endereços de Entrega */}
+      {accountTab === 'ENDERECOS' && (
       <div className="account-card panel">
         <div className="account-card-head">
           <h2>
@@ -937,8 +976,10 @@ export default function MyAccount() {
           </div>
         )}
       </div>
+      )}
 
       {/* Segurança / Alterar Senha */}
+      {accountTab === 'SEGURANCA' && (
       <div className="account-card panel">
         <div className="account-card-head">
           <h2>
@@ -1039,6 +1080,8 @@ export default function MyAccount() {
           </div>
         </form>
       </div>
+      )}
+      </AnimatedSwitchPanel>
     </AccountLayout>
   )
 }

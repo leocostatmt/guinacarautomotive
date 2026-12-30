@@ -1,6 +1,8 @@
-# GuinaCar Autopeças — Plataforma Omnichannel (E-commerce, PDV de Balcão & ERP Fiscal)
+# GuinaCar Automotive — Plataforma Omnichannel (E-commerce, PDV de Balcão, Oficina Mecânica & ERP Fiscal)
 
-Plataforma completa de **E-commerce de Autopeças**, **PDV de Balcão Multi-Terminal (Web + `.exe` Windows)**, **Central Admin ERP** e **Monitoramento Fiscal SEFAZ-SP** da **GuinaCar Autopeças** (`CNPJ 24.642.205/0001-39` — Barueri/SP), construída com **Spring Boot 4.1 (Java 17)**, **React 19 + Vite**, **Electron (PDV Desktop)**, **PostgreSQL 17 (Neon)** e **Cloudflare R2**.
+> **Documentação Oficial:** `Versão 4.2` (Dezembro/2026)
+
+Plataforma completa de **E-commerce de Autopeças**, **Centro Automotivo / Oficina Mecânica**, **PDV de Balcão Multi-Terminal (Web + `.exe` Windows)**, **Central Admin ERP**, **Chat de Atendimento estilo Mercado Livre** e **Monitoramento Fiscal SEFAZ-SP** da **GuinaCar Autopeças** (`CNPJ 24.642.205/0001-39` — Barueri/SP), construída com **Spring Boot 4.1 (Java 17)**, **React 19 + Vite**, **Electron (PDV Desktop)**, **PostgreSQL 17 (Neon)** e **Cloudflare R2**.
 
 - **Loja Online & Central Admin (Vercel):** https://guinacarautomotive.vercel.app
 - **PDV de Balcão (Web / `.exe`):** https://guinacarautomotive.vercel.app/pdv
@@ -32,7 +34,9 @@ Toda a documentação operacional, arquitetural e técnica para **Desenvolvedore
 | **[06 — Manual Operacional (Donos e Funcionários)](./docs/06-MANUAL-OPERACIONAL-DONOS-E-FUNCIONARIOS.md)** | Passo a passo do Menu ERP, Cadastro c/ IA, Importação XML NF-e, Rotina do PDV 1/2, Painel Fiscal e Go-Live | Donos & Funcionários |
 | **[07 — Arquitetura Omnichannel (PDV & Mobile)](./docs/07-ARQUITETURA-OMNICHANNEL-MOBILE-E-PDV.md)** | Implementação atual do PDV Web + Desktop `.exe` e roadmap do App Mobile (React Native + Expo) | Devs & Donos |
 | **[08 — Módulo Fiscal & Monitoramento SEFAZ](./docs/08-MODULO-FISCAL-E-MONITORAMENTO-SEFAZ.md)** | Motor antifalhas, pré-validação, tratamento de rejeições, inutilização, guarda de XML no PostgreSQL e testes JUnit | Todos |
-| **[Manual Prático do Usuário (PDF — Normas ABNT)](./docs/manual-usuario/Manual-do-Usuario-GuinaCar-Autopecas-ABNT.pdf)** | Manual ilustrado passo a passo em linguagem simples para Donos e Operadores (PDV 1/2, Estoque, XML, Financeiro e Cartão de Atalhos imprimível) | Cliente / Equipe |
+| **[09 — Segurança & Blindagem Cibernética](./docs/09-SEGURANCA-E-BLINDAGEM-CIBERNETICA.md)** | Blindagem JWT, RBAC/IDOR, Magic Bytes, XXE, HMAC, CSP/HSTS, LGPD e Electron Sandbox | Devs & Segurança |
+| **[10 — Módulo Centro Automotivo (Oficina Mecânica)](./docs/10-MODULO-OFICINA-CENTRO-AUTOMOTIVO.md)** | Switch Autopeças ⇄ Oficina, Kanban de Boxes, Linha do Tempo de 5 Etapas, OS em 4 Passos, Semáforo e Agendamento Online | Todos |
+| **[Manual Prático do Usuário (PDF — Normas ABNT)](./docs/manual-usuario/Manual-do-Usuario-GuinaCar-Autopecas-ABNT.pdf)** | Manual ilustrado passo a passo em linguagem simples para Donos e Operadores (PDV 1/2, Estoque, XML, Oficina, Chat e Cartão de Atalhos) | Cliente / Equipe |
 
 ---
 

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { motion } from 'framer-motion'
 import Breadcrumb from '../components/Breadcrumb'
 import ProductCard from '../components/ProductCard'
 import ProductCardSkeleton from '../components/ProductCardSkeleton'
-import { FaArrowLeft, FaCar, FaTimes } from 'react-icons/fa'
+import { AnimatedCollapse, EASE_AUTO } from '../components/MotionPrimitives'
+import { FaArrowLeft, FaCar, FaTimes, FaSearch, FaChevronDown } from 'react-icons/fa'
 import { fetchCatalogProducts, fetchPublicVehicles } from '../services/productsApi'
 import { trackSearchQuery } from '../services/userActivityApi'
 import { useAuth } from '../context/AuthContext'
@@ -41,6 +43,13 @@ export default function Catalog() {
   const modelFilter = searchParams.get('modelo') || ''
   const yearFilter = searchParams.get('ano') || ''
   const sort = searchParams.get('ordenar') || ''
+
+  const hasVehicleFilter = Boolean(brandFilter || modelFilter || yearFilter)
+  const [vehiclePanelOpen, setVehiclePanelOpen] = useState(() => hasVehicleFilter)
+
+  useEffect(() => {
+    if (hasVehicleFilter) setVehiclePanelOpen(true)
+  }, [hasVehicleFilter])
 
   useEffect(() => {
     let active = true
@@ -152,7 +161,6 @@ export default function Catalog() {
     return list
   }, [products, term, categoryFilter, brandFilter, modelFilter, yearFilter, sort])
 
-  // Registra buscas relevantes no histórico do usuário autenticado (com debounce)
   useEffect(() => {
     if (loading) return
     const cleanTerm = term.trim()
@@ -169,6 +177,7 @@ export default function Catalog() {
   }, [loading, term, categoryFilter, brandFilter, filtered.length])
 
   const visible = filtered.slice(0, visibleCount)
+  const activeVehicleSummary = [selectedBrandObj?.name, modelFilter, yearFilter].filter(Boolean).join(' · ')
 
   return (
     <div className="page">
@@ -181,25 +190,15 @@ export default function Catalog() {
         <span className="eyebrow">Catálogo completo</span>
         <h1 className="section-heading">Todas as peças</h1>
         <p className="section-sub">
-          Filtre por nome, categoria ou selecione seu veículo (montadora, modelo e ano) para ver peças compatíveis.
+          Busque pelo nome da peça ou filtre pelo seu veículo para encontrar apenas peças compatíveis.
         </p>
 
-        {/* Barra de Busca Inteligente por Veículo */}
-        <div className="catalog-vehicle-bar panel">
-          <div className="catalog-vehicle-bar-head">
-            <strong>
-              <FaCar /> Buscar por veículo compatível
-            </strong>
-            {hasActiveFilters && (
-              <button type="button" className="catalog-clear-btn mono" onClick={clearFilters}>
-                <FaTimes /> Limpar filtros
-              </button>
-            )}
-          </div>
+        {/* Central Unificada de Busca & Filtro por Veículo (sem poluição de 2 caixas empilhadas) */}
+        <div className="catalog-unified-bar panel">
           {myGarageCars.length > 0 && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-              <span className="mono" style={{ fontSize: '0.74rem', color: '#fbbf24' }}>
-                Minha Garagem (1 clique):
+            <div className="catalog-garage-strip">
+              <span className="mono catalog-garage-label">
+                <FaCar /> Minha Garagem:
               </span>
               {myGarageCars.map((car) => {
                 const bSlug = slugifyText(car.montadora)
@@ -210,122 +209,163 @@ export default function Catalog() {
                   <button
                     key={car.id}
                     type="button"
-                    className="btn btn-outline btn-sm"
-                    style={
-                      isCarActive
-                        ? { borderColor: '#f59e0b', background: 'rgba(245,158,11,0.18)', color: '#fef3c7' }
-                        : { fontSize: '0.76rem', padding: '5px 11px' }
-                    }
+                    className={`catalog-garage-chip ${isCarActive ? 'is-active' : ''}`}
                     onClick={() => {
                       const next = new URLSearchParams(searchParams)
-                      next.set('marca', bSlug)
-                      next.set('modelo', car.modelo)
-                      if (car.anoModelo) next.set('ano', String(car.anoModelo))
-                      else next.delete('ano')
+                      if (isCarActive) {
+                        next.delete('marca')
+                        next.delete('modelo')
+                        next.delete('ano')
+                      } else {
+                        next.set('marca', bSlug)
+                        next.set('modelo', car.modelo)
+                        if (car.anoModelo) next.set('ano', String(car.anoModelo))
+                        else next.delete('ano')
+                      }
                       setSearchParams(next)
                     }}
                   >
-                    <FaCar /> {car.montadora} {car.modelo} {car.anoModelo || ''}
+                    {car.montadora} {car.modelo} {car.anoModelo || ''}
                   </button>
                 )
               })}
             </div>
           )}
-          <div className="catalog-vehicle-grid">
+
+          <div className="catalog-primary-row">
+            <div className="form-field catalog-search-field">
+              <label htmlFor="busca">O que seu carro precisa?</label>
+              <div style={{ position: 'relative' }}>
+                <FaSearch
+                  style={{
+                    position: 'absolute',
+                    left: 13,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    color: 'var(--gray)',
+                    pointerEvents: 'none',
+                  }}
+                />
+                <input
+                  id="busca"
+                  type="text"
+                  style={{ paddingLeft: 38 }}
+                  placeholder="Ex: pastilha de freio, filtro de óleo, Bosch, Onix..."
+                  value={term}
+                  onChange={(e) => updateParam('busca', e.target.value)}
+                />
+              </div>
+            </div>
+
             <div className="form-field">
-              <label htmlFor="marca">Montadora</label>
+              <label htmlFor="categoria">Categoria</label>
               <select
-                id="marca"
-                value={brandFilter}
-                onChange={(e) => updateParam('marca', e.target.value)}
+                id="categoria"
+                value={categoryFilter}
+                onChange={(e) => updateParam('categoria', e.target.value)}
               >
-                <option value="">Todas as montadoras</option>
-                {brandOptions.map((b) => (
-                  <option key={b.slug} value={b.slug}>
-                    {b.name}
+                <option value="">Todas as categorias</option>
+                {categories.map((c) => (
+                  <option key={c.slug} value={c.slug}>
+                    {c.name}
                   </option>
                 ))}
               </select>
             </div>
 
             <div className="form-field">
-              <label htmlFor="modelo">Modelo</label>
+              <label htmlFor="ordenar">Ordenar</label>
               <select
-                id="modelo"
-                value={modelFilter}
-                disabled={!brandFilter || modelOptions.length === 0}
-                onChange={(e) => updateParam('modelo', e.target.value)}
+                id="ordenar"
+                value={sort}
+                onChange={(e) => updateParam('ordenar', e.target.value)}
               >
-                <option value="">
-                  {brandFilter ? 'Todos os modelos' : 'Selecione a montadora'}
-                </option>
-                {modelOptions.map((m) => (
-                  <option key={m.id || m.nome} value={m.nome}>
-                    {m.nome}
-                  </option>
-                ))}
+                <option value="">Mais relevantes</option>
+                <option value="menor-preco">Menor preço</option>
+                <option value="maior-preco">Maior preço</option>
               </select>
             </div>
 
-            <div className="form-field">
-              <label htmlFor="ano">Ano do veículo</label>
-              <select
-                id="ano"
-                value={yearFilter}
-                onChange={(e) => updateParam('ano', e.target.value)}
+            <div className="catalog-vehicle-toggle-col">
+              <button
+                type="button"
+                className={`catalog-vehicle-toggle ${hasVehicleFilter ? 'is-active' : ''}`}
+                onClick={() => setVehiclePanelOpen((v) => !v)}
+                aria-expanded={vehiclePanelOpen}
               >
-                <option value="">Todos os anos</option>
-                {YEAR_LIST.map((y) => (
-                  <option key={y} value={String(y)}>
-                    {y}
-                  </option>
-                ))}
-              </select>
+                <FaCar />
+                <span>{activeVehicleSummary || 'Filtrar por carro'}</span>
+                <FaChevronDown className={`catalog-chevron ${vehiclePanelOpen ? 'is-open' : ''}`} />
+              </button>
             </div>
           </div>
+
+          <AnimatedCollapse open={vehiclePanelOpen}>
+            <div className="catalog-vehicle-drawer">
+              <div className="catalog-vehicle-grid">
+                <div className="form-field">
+                  <label htmlFor="marca">Montadora</label>
+                  <select
+                    id="marca"
+                    value={brandFilter}
+                    onChange={(e) => updateParam('marca', e.target.value)}
+                  >
+                    <option value="">Todas as montadoras</option>
+                    {brandOptions.map((b) => (
+                      <option key={b.slug} value={b.slug}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor="modelo">Modelo</label>
+                  <select
+                    id="modelo"
+                    value={modelFilter}
+                    disabled={!brandFilter || modelOptions.length === 0}
+                    onChange={(e) => updateParam('modelo', e.target.value)}
+                  >
+                    <option value="">
+                      {brandFilter ? 'Todos os modelos' : 'Selecione a montadora'}
+                    </option>
+                    {modelOptions.map((m) => (
+                      <option key={m.id || m.nome} value={m.nome}>
+                        {m.nome}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor="ano">Ano do veículo</label>
+                  <select
+                    id="ano"
+                    value={yearFilter}
+                    onChange={(e) => updateParam('ano', e.target.value)}
+                  >
+                    <option value="">Todos os anos</option>
+                    {YEAR_LIST.map((y) => (
+                      <option key={y} value={String(y)}>
+                        {y}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+          </AnimatedCollapse>
         </div>
 
-        <div className="catalog-filters panel">
-          <div className="form-field">
-            <label htmlFor="busca">Buscar por peça ou fabricante</label>
-            <input
-              id="busca"
-              type="text"
-              placeholder="Ex: pastilha de freio, Bosch, Onix..."
-              value={term}
-              onChange={(e) => updateParam('busca', e.target.value)}
-            />
-          </div>
-          <div className="form-field">
-            <label htmlFor="categoria">Categoria</label>
-            <select
-              id="categoria"
-              value={categoryFilter}
-              onChange={(e) => updateParam('categoria', e.target.value)}
-            >
-              <option value="">Todas</option>
-              {categories.map((c) => (
-                <option key={c.slug} value={c.slug}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="form-field">
-            <label htmlFor="ordenar">Ordenar por preço</label>
-            <select
-              id="ordenar"
-              value={sort}
-              onChange={(e) => updateParam('ordenar', e.target.value)}
-            >
-              <option value="">Mais recentes</option>
-              <option value="menor-preco">Menor preço</option>
-              <option value="maior-preco">Maior preço</option>
-            </select>
-          </div>
+        <div className="catalog-status-row">
+          <p className="catalog-count mono">{filtered.length} produto(s) encontrado(s)</p>
+          {hasActiveFilters && (
+            <button type="button" className="catalog-clear-btn mono" onClick={clearFilters}>
+              <FaTimes /> Limpar filtros
+            </button>
+          )}
         </div>
-
-        <p className="catalog-count mono">{filtered.length} produto(s) encontrado(s)</p>
 
         {loading ? (
           <div className="grid-auto">
@@ -344,11 +384,17 @@ export default function Catalog() {
           </div>
         ) : (
           <>
-            <div className="grid-auto">
+            <motion.div
+              key={`${categoryFilter}|${brandFilter}|${modelFilter}|${yearFilter}|${sort}`}
+              className="grid-auto"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22, ease: EASE_AUTO }}
+            >
               {visible.map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}
-            </div>
+            </motion.div>
             {visibleCount < filtered.length && (
               <div className="catalog-load-more">
                 <button

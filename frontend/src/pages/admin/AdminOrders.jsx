@@ -5,6 +5,7 @@ import { FaTruck, FaBoxOpen, FaEye, FaTimes, FaPaperPlane, FaPrint, FaUndo, FaCh
 import AdminLayout from '../../components/AdminLayout'
 import AdminExportButtons from '../../components/AdminExportButtons'
 import ChatModal from '../../components/chat/ChatModal'
+import { AnimatedSwitchPanel } from '../../components/MotionPrimitives'
 import { useAuth } from '../../context/AuthContext'
 import { adminFetch } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
@@ -385,6 +386,7 @@ export default function AdminOrders() {
         )}
       </div>
 
+      <AnimatedSwitchPanel activeKey={tab}>
       <div className="admin-card panel">
         {loading ? (
           <div className="skeleton" style={{ height: 260 }} />
@@ -555,6 +557,7 @@ export default function AdminOrders() {
           </>
         )}
       </div>
+      </AnimatedSwitchPanel>
 
       {/* Modal de Despacho */}
       {dispatchOrder && (

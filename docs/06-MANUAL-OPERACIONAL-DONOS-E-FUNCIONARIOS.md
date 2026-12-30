@@ -1,14 +1,19 @@
-# 06 — Manual Operacional: Donos da GuinaCar e Funcionários
+# 06 — Manual Operacional: Donos da GuinaCar, Funcionários e Mecânicos (Versão 4.2)
 
-> **Público deste documento:** Proprietários (`ADMIN`) e Equipe de Balcão, Caixa, Estoque e Expedição (`FUNCIONARIO`)  
+> **Versão da Documentação:** `v4.2` · Dezembro/2026  
+> **Público deste documento:** Proprietários (`ADMIN`), Equipe de Balcão/Caixa/Estoque (`FUNCIONARIO`) e Mecânicos (`FUNCIONARIO` com flag `Mecânico`)  
 > **Endereço do Sistema:** `https://guinacarautomotive.vercel.app` · **PDV Balcão:** `/pdv` (ou aplicativo `.exe` instalado nos caixas)
 
 ---
 
 ## 1. Acesso, Menu ERP e Permissões
 
-1. Faça login em `/login` com sua conta individual (**nunca compartilhe a senha do Admin**).
-2. **Navegação Padrão ERP:** o menu lateral esquerdo organiza todas as telas em grupos expansíveis (**Operação & Vendas**, **Catálogo & Comercial**, **Pessoas & Acesso**, **Fiscal & Relatórios**).
+1. Faça login em `/login` com sua conta individual (**nunca compartilhe a senha do Admin**):
+   - **Donos (`ADMIN`)** entram direto no **Dashboard Geral (`/admin`)**.
+   - **Funcionários de Loja (`FUNCIONARIO`)** entram direto no **Painel da Loja (`/admin/pedidos`)**.
+   - **Mecânicos (`FUNCIONARIO` marcado como Mecânico)** entram direto no **Painel da Oficina (`/admin/oficina` — Carros na Oficina)**.
+2. **Navegação Padrão ERP (Desktop, Tablet e Celular):** o menu lateral esquerdo organiza todas as telas em grupos expansíveis (**Operação & Vendas**, **Catálogo & Comercial**, **Pessoas & Acesso**, **Fiscal & Relatórios**) e permite alternar em 1 clique entre **`Autopeças` ⇄ `Oficina`**.
+   - Em **tablets e celulares** (ex.: mecânico no box), o menu lateral recolhe automaticamente em um botão compacto **"Menu"** no topo para que o pátio e as Ordens de Serviço apareçam imediatamente sem rolagem longa.
    - Use a caixa **"Buscar tela ou função..."** no topo do menu para encontrar qualquer tela em segundos (ex.: digite `xml`, `clube`, `rejeição`, `caixa`, `fornecedor`).
    - O topo de cada tela exibe o **caminho de localização (breadcrumb)** (`Central Admin › Módulo › Subaba`) e o **relógio ao vivo de Brasília**.
 
@@ -35,7 +40,7 @@ O PDV opera com **2 terminais independentes** (`PDV 1` e `PDV 2`) e guia o opera
 3. **Etapa 2 — Entrada de Operador:** informe o **Fundo de Troco inicial em dinheiro** na gaveta manual e abra seu turno.
 4. **Etapa 3 — Operação de Vendas & Troca de Turno:**
    - **Bipar para vender:** passe o leitor de código de barras ou busque por nome/SKU/código.
-   - **Consultar Peça sem lançar na venda (`[F3]`):** abra a lupa de consulta e bipe o produto para ver foto, estoque exato, localização na prateleira, preço, especificações e aplicações.
+   - **Barra Superior Enxuta (`Mais Funções`):** no topo do PDV ficam visíveis apenas as ações imediatas do balcão (**Consultar Peça `[F3]`**, **OS Oficina** e **Saída / Troca Turno**). Todas as ferramentas complementares (*Estoque `[F9]`*, *Retiradas do Site `[F10]`*, *Orçamentos `[F7]`*, *Vendas em Espera `[F5]`*, *Vendas deste Turno*, *Sangria / Suprimento* e *Som do Leitor*) ficam agrupadas no menu rápido **`Mais Funções ▾`** (e continuam respondendo aos atalhos `F2`–`F12`).
    - **Prévia Completa:** clique no olho do item para visualizar custo, margem, fotos e aplicações em pop-up (somente leitura).
    - **Desconto:** aplique desconto no item individual ou no total (selecionando um motivo pré-cadastrado; acima de 5% para funcionários solicita senha de um `ADMIN`).
    - **Pagamento (`[F12]`):** Dinheiro (com cálculo de troco), PIX Dinâmico (QR Code Mercado Pago), Cartão Débito/Crédito ou **Pagamento Misto**.
@@ -50,7 +55,10 @@ O PDV opera com **2 terminais independentes** (`PDV 1` e `PDV 2`) e guia o opera
 ### 3.1 Cadastro com IA + Markup sobre Custo
 1. Clique em **+ Novo Produto** (ou atalho no menu ERP).
 2. Na barra azul de **Preenchimento Inteligente**, digite o nome/código OEM da peça (ex.: *Pastilha de Freio Cobreq N-1234*) e clique em **Preencher com IA**: o sistema consulta o **Google Gemini (Free Tier)** ou o **Motor Local de Autopeças** para sugerir **NCM, CEST, CFOP, CSOSN, especificações técnicas, descrição e aplicações veiculares**.
-3. **Precificação por Markup sobre Custo:** preencha **Preço de Custo** + **Markup (%)** (ou escolha um atalho `30%`, `50%`, `60%`, `100%`) e o preço de venda é calculado limpo em 2 casas decimais (sem valores quebrados).
+3. **Cadastro Organizado em 5 Abas Limpas:**
+   - **Essencial & Preço:** apenas o que você usa todo dia (Nome, Fabricante, Categoria, Custo + Markup `%` → Preço de Venda automático em 2 casas, Estoque/Localização, Código de Barras EAN/SKU e Descrição).
+   - **Fotos, Especificações e Aplicações:** foto de capa automática em 1 clique (ou `Ctrl+V`), specs técnicas e veículos compatíveis.
+   - **Fiscal & Frete:** dados tributários (`NCM`, `CEST`, `CFOP`, `CSOSN`, `Origem`, `Unidade`) já pré-preenchidos ou sugeridos pela IA, peso/dimensões do Melhor Envio e fornecedor — separados para não poluir o cadastro rápido.
 4. **Trava Fiscal Automática:** o sistema valida NCM (8 dígitos), CEST (7 dígitos quando ST), CFOP, CSOSN e Origem no momento de salvar, impedindo cadastros quebrados.
 
 ### 3.2 Importação de XML NF-e de Compra (Caixas → Unidades)

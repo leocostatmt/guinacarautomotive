@@ -20,6 +20,7 @@ import {
 import AdminLayout from '../../components/AdminLayout'
 import ChatPanel from '../../components/chat/ChatPanel'
 import UserAvatar from '../../components/UserAvatar'
+import { AnimatedSwitchPanel } from '../../components/MotionPrimitives'
 import { useAuth } from '../../context/AuthContext'
 import { adminFetch } from '../../services/adminApi'
 import '../../components/chat/ChatWidget.css'
@@ -289,6 +290,7 @@ export default function AdminChatCenter() {
       </div>
 
       {/* ==================== ABA 1: INBOX UNIFICADA ==================== */}
+      <AnimatedSwitchPanel activeKey={tab}>
       {tab === 'INBOX' && (
         <div className="gc-inbox-shell">
           <div className="gc-inbox-list-panel">
@@ -719,6 +721,7 @@ export default function AdminChatCenter() {
           )}
         </div>
       )}
+      </AnimatedSwitchPanel>
     </AdminLayout>
   )
 }

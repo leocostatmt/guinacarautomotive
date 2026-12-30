@@ -25,6 +25,7 @@ import {
 } from 'react-icons/fa'
 import AccountLayout from '../components/AccountLayout'
 import ChatModal from '../components/chat/ChatModal'
+import { AnimatedSwitchPanel } from '../components/MotionPrimitives'
 import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
 import { API_BASE_URL } from '../services/api'
@@ -468,6 +469,7 @@ export default function MyOrders() {
         ))}
       </div>
 
+      <AnimatedSwitchPanel activeKey={statusFilter}>
       {loading ? (
         <div className="orders-list">
           <div className="skeleton" style={{ height: 180 }} />
@@ -917,6 +919,7 @@ export default function MyOrders() {
           })}
         </div>
       )}
+      </AnimatedSwitchPanel>
 
       {/* Modal estilo Mercado Livre: Cancelar Compra ou Solicitar Devolução Grátis */}
       {actionModal && (

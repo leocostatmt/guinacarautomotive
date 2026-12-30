@@ -24,7 +24,7 @@ import AccountLayout from '../components/AccountLayout'
 import CarThumbnail from '../components/CarThumbnail'
 import ServiceStageTimeline from '../components/oficina/ServiceStageTimeline'
 import ChatModal from '../components/chat/ChatModal'
-import { AnimatedLightbox } from '../components/MotionPrimitives'
+import { AnimatedLightbox, AnimatedSwitchPanel } from '../components/MotionPrimitives'
 import { adminFetch } from '../services/adminApi'
 import { formatCurrency } from '../utils/formatCurrency'
 import {
@@ -291,7 +291,7 @@ export default function MinhaOficina() {
       {loading ? (
         <div className="skeleton" style={{ height: 280, borderRadius: 14 }} />
       ) : (
-        <>
+        <AnimatedSwitchPanel activeKey={activeTab}>
           {/* ==================== ABA 1: SERVIÇOS AO VIVO ==================== */}
           {activeTab === 'SERVICOS' && (
             <div>
@@ -838,7 +838,7 @@ export default function MinhaOficina() {
               </div>
             </div>
           )}
-        </>
+        </AnimatedSwitchPanel>
       )}
 
       {/* MODAL ADICIONAR VEÍCULO NA MINHA GARAGEM */}

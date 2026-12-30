@@ -10,6 +10,7 @@ import {
   FaSyncAlt,
 } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
+import { AnimatedSwitchPanel } from '../../components/MotionPrimitives'
 import { adminFetch, adminDownload } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
 import { OS_STATUS_META, formatPlaca, fmtDateTime } from '../../utils/oficinaUtils'
@@ -231,6 +232,7 @@ export default function OficinaRelatorios() {
             </div>
           </div>
 
+          <AnimatedSwitchPanel activeKey={tabParam}>
           {tabParam === 'RESUMO' && (
             <>
               <div className="admin-card panel" style={{ marginBottom: 20 }}>
@@ -404,6 +406,7 @@ export default function OficinaRelatorios() {
               )}
             </div>
           )}
+          </AnimatedSwitchPanel>
         </>
       )}
     </AdminLayout>

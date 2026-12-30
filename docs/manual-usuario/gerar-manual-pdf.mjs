@@ -909,7 +909,7 @@ const html = `<!DOCTYPE html>
         <strong>Endereço:</strong> Rua Iguape, 7 — Jardim Maria Helena, Barueri/SP · CEP 06417-010<br/>
         <strong>Endereço do Sistema:</strong> https://guinacarautomotive.vercel.app<br/>
         <strong>Endereço Direto do Caixa (PDV):</strong> https://guinacarautomotive.vercel.app/pdv<br/>
-        <strong>Versão do Manual:</strong> 4.1 — Edição Visual Completa com 13 Prints Reais Anotados Passo a Passo (Foto de Perfil + Chat &amp; Auto-Atendimento)
+        <strong>Versão do Manual:</strong> 4.2 — Edição Visual Completa com 13 Prints Reais Anotados Passo a Passo (Telas Simplificadas, Roteamento Direto por Perfil, Foto de Perfil &amp; Chat)
       </div>
     </div>
 
@@ -1182,7 +1182,7 @@ const html = `<!DOCTYPE html>
     legend: [
       { num: '1', label: 'Campo E-MAIL', desc: 'Clique aqui e digite o seu e-mail cadastrado na loja.' },
       { num: '2', label: 'Campo SENHA', desc: 'Digite a sua senha. Se quiser conferir se digitou certo, clique no ícone de olho à direita.' },
-      { num: '3', label: 'Botão ENTRAR', desc: 'Aperte o botão vermelho ENTRAR (ou a tecla Enter do teclado) para abrir o sistema.' },
+      { num: '3', label: 'Botão ENTRAR', desc: 'Aperte ENTRAR: Donos abrem direto o Painel Geral, Funcionários da loja abrem Pedidos e Mecânicos abrem direto Carros na Oficina!' },
     ],
   })}
 
@@ -1540,8 +1540,8 @@ const html = `<!DOCTYPE html>
   <h2>4.2 Cadastrando uma peça nova com preenchimento inteligente e Markup</h2>
   <p>
     Para cadastrar uma peça nova sem perder tempo digitando tudo na mão, clique em
-    <strong>Produtos → + Novo Produto</strong>. A tela de cadastro abre grande e organizada em
-    <strong>4 abas</strong> (Dados Gerais, Fotos, Especificações e Aplicações):
+    <strong>Produtos → + Novo Produto</strong>. A tela de cadastro abre grande, limpa e organizada em
+    <strong>5 abas</strong> (<strong>Essencial &amp; Preço</strong>, <strong>Fotos</strong>, <strong>Especificações</strong>, <strong>Aplicações</strong> e <strong>Fiscal &amp; Frete</strong>):
   </p>
 
   <ol class="step-list">
@@ -1568,9 +1568,9 @@ const html = `<!DOCTYPE html>
     <li class="step-item">
       <span class="step-num">3</span>
       <div class="step-body">
-        <strong>Informe Estoque, Fornecedor e Localização:</strong> coloque quantas peças chegaram,
-        selecione o <strong>Fornecedor</strong> e anote a prateleira (ex.: <em>"Corredor B · Prat. 3"</em>)
-        para qualquer funcionário achar a peça rápido.
+        <strong>Informe Estoque e Localização (e Fornecedor se quiser):</strong> coloque quantas peças chegaram
+        e anote a prateleira (ex.: <em>"Corredor B · Prat. 3"</em>) na primeira aba. Dados fiscais, peso de frete
+        e fornecedor ficam guardados na aba <strong>Fiscal &amp; Frete</strong> já pré-preenchidos para não atrapalhar!
       </div>
     </li>
     <li class="step-item">

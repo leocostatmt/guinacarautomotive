@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { NavLink, Link, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { FaShoppingCart, FaBars, FaTimes, FaUser, FaUserPlus, FaSignOutAlt, FaRegUserCircle, FaBoxOpen, FaHeart, FaShieldAlt, FaBell, FaHistory, FaWrench } from 'react-icons/fa'
+import { FaShoppingCart, FaBars, FaTimes, FaUser, FaUserPlus, FaSignOutAlt, FaRegUserCircle, FaBoxOpen, FaHeart, FaShieldAlt, FaBell, FaHistory, FaWrench, FaComments } from 'react-icons/fa'
 import Logo from './Logo'
 import SearchBar from './SearchBar'
 import NotificationBell from './NotificationBell'
@@ -9,6 +9,7 @@ import UserAvatar from './UserAvatar'
 import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
 import { useNotifications } from '../context/NotificationsContext'
+import { getStaffHomePath, getStaffHomeLabel } from '../utils/staffHome'
 import './Navbar.css'
 
 const links = [
@@ -53,7 +54,8 @@ export default function Navbar() {
   const primeiroNome = user?.nome ? user.nome.trim().split(' ')[0] : '';
   const showUserMenu = isLoggedIn && Boolean(primeiroNome);
   const isStaff = user?.role === 'ADMIN' || user?.role === 'FUNCIONARIO';
-  const adminHome = user?.role === 'ADMIN' ? '/admin' : '/admin/pedidos';
+  const adminHome = getStaffHomePath(user);
+  const adminHomeLabel = getStaffHomeLabel(user);
 
   return (
     <>
@@ -105,8 +107,8 @@ export default function Navbar() {
                 {/* Menu que aparece no Hover (desktop) ou Toque (mobile/tablet) */}
                 <div className="user-dropdown-menu" onClick={() => setUserMenuOpen(false)}>
                   {isStaff && (
-                    <Link to={adminHome} style={{ color: '#e0122a', fontWeight: 700 }}>
-                      Central Admin
+                    <Link to={adminHome} style={{ color: user?.mecanico ? '#d97706' : '#e0122a', fontWeight: 700 }}>
+                      {adminHomeLabel}
                     </Link>
                   )}
                   <Link to="/minha-conta">Minha Conta</Link>
@@ -185,9 +187,9 @@ export default function Navbar() {
             ) : (
               <>
                 {isStaff && (
-                  <NavLink to={adminHome} onClick={close} className="sidebar-auth-link" style={{ color: 'var(--red)' }}>
+                  <NavLink to={adminHome} onClick={close} className="sidebar-auth-link" style={{ color: user?.mecanico ? '#fbbf24' : 'var(--red)' }}>
                     <FaShieldAlt />
-                    <span>Central Admin</span>
+                    <span>{adminHomeLabel}</span>
                   </NavLink>
                 )}
                 <NavLink to="/minha-conta" onClick={close} className="sidebar-auth-link">
@@ -201,6 +203,10 @@ export default function Navbar() {
                 <NavLink to="/meus-pedidos" onClick={close} className="sidebar-auth-link">
                   <FaBoxOpen />
                   <span>Meus Pedidos</span>
+                </NavLink>
+                <NavLink to="/minhas-mensagens" onClick={close} className="sidebar-auth-link">
+                  <FaComments />
+                  <span>Mensagens / Chat</span>
                 </NavLink>
                 <NavLink to="/notificacoes" onClick={close} className="sidebar-auth-link">
                   <FaBell />

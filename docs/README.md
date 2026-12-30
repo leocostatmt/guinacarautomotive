@@ -1,4 +1,6 @@
-# Documentação Oficial — GuinaCar Autopeças
+# Documentação Oficial — GuinaCar Autopeças (Versão 4.2)
+
+> **Versão da Documentação:** `v4.2` (Atualizada em Dezembro/2026) — inclui roteamento inteligente por perfil (Mecânico direto no Pátio da Oficina), interface enxuta com revelação progressiva (PDV contextual, Cadastro de Produto em 5 abas com *Essencial & Preço* separado de *Fiscal & Frete*, Minha Conta em 3 abas, Busca Unificada no Catálogo), menu ERP/Conta recolhível em tablets/celulares e transições fluidas em todas as telas operacionais.
 
 Bem-vindo à documentação completa do ecossistema **GuinaCar Automotive** (**E-commerce Full-Stack**, **PDV de Balcão Multi-Terminal Web + `.exe`**, **Central Admin ERP**, **Centro Automotivo / Oficina Mecânica** e **Monitoramento Fiscal SEFAZ-SP**).
 
@@ -7,7 +9,7 @@ Bem-vindo à documentação completa do ecossistema **GuinaCar Automotive** (**E
 ## Guia Rápido por Público
 
 ### Para os Donos da GuinaCar (`ADMIN`)
-- **Imprima ou compartilhe com a equipe:** **[Manual Prático do Usuário em PDF — Versão 4.1 (Edição Visual ABNT com 13 Prints Reais)](./manual-usuario/Manual-do-Usuario-GuinaCar-Autopecas-ABNT.pdf)** — guia passo a passo ilustrado com **prints reais das telas oficiais e marcadores numerados (`1`, `2`, `3`, `4`)** em linguagem simples (sem termos técnicos), cobrindo Login, Foto de Perfil, Autopeças, PDV 1/2, Estoque/XML, Clientes PF/CNPJ, Financeiro, **Chat estilo Mercado Livre & Mensagens Automáticas**, **Oficina Mecânica completa (Kanban de Boxes, Linha do Tempo de 5 Etapas, OS em 4 passos, Inspeção Semáforo, Portal do Cliente com Agendamento Online & Minha Garagem)** e cartão de atalhos imprimível.
+- **Imprima ou compartilhe com a equipe:** **[Manual Prático do Usuário em PDF — Versão 4.2 (Edição Visual ABNT com 13 Prints Reais)](./manual-usuario/Manual-do-Usuario-GuinaCar-Autopecas-ABNT.pdf)** — guia passo a passo ilustrado com **prints reais das telas oficiais e marcadores numerados (`1`, `2`, `3`, `4`)** em linguagem simples (sem termos técnicos), cobrindo Login com roteamento direto por perfil, Foto de Perfil, Autopeças, PDV 1/2 com barra simplificada, Estoque/XML (5 abas enxutas), Clientes PF/CNPJ, Financeiro, **Chat estilo Mercado Livre & Mensagens Automáticas**, **Oficina Mecânica completa (Kanban de Boxes, Linha do Tempo de 5 Etapas, OS em 4 passos, Inspeção Semáforo, Portal do Cliente com Agendamento Online & Minha Garagem)** e cartão de atalhos imprimível.
 - Leia o **[01 — Visão Geral e Funcionalidades](./01-VISAO-GERAL-E-FUNCIONALIDADES.md)** para conhecer todos os módulos (E-commerce, PDV 1/2, ERP, Clube GuinaCar, IA e Exportações Excel).
 - Use o **[06 — Manual Operacional: Donos e Funcionários](./06-MANUAL-OPERACIONAL-DONOS-E-FUNCIONARIOS.md)** para rotina diária de PDV (Abertura → Turnos → Redução Z), cadastro com IA, importação de XML de compra, gestão de fornecedores e Checklist de Go-Live.
 - Consulte o **[08 — Módulo Fiscal & Monitoramento SEFAZ](./08-MODULO-FISCAL-E-MONITORAMENTO-SEFAZ.md)** para acompanhar notas em tempo real, tratar rejeições, inutilizar numeração e baixar lotes `.zip` de XMLs para o contador.

@@ -4,6 +4,7 @@ import toast from 'react-hot-toast'
 import { motion } from 'framer-motion'
 import { useAuth } from '../context/AuthContext'
 import { API_BASE_URL } from '../services/api'
+import { getStaffHomePath } from '../utils/staffHome'
 import { FaEye, FaEyeSlash } from 'react-icons/fa' // Importação dos ícones
 import './AuthPages.css'
 
@@ -58,12 +59,8 @@ export default function Login() {
         toast.success('Login realizado com sucesso!')
         if (redirectTo) {
           navigate(redirectTo, { replace: true })
-        } else if (data.usuario?.role === 'ADMIN') {
-          navigate('/admin', { replace: true })
-        } else if (data.usuario?.role === 'FUNCIONARIO') {
-          navigate('/admin/pedidos', { replace: true })
         } else {
-          navigate('/', { replace: true })
+          navigate(getStaffHomePath(data.usuario), { replace: true })
         }
       } else {
         const errData = await response.json().catch(() => null)

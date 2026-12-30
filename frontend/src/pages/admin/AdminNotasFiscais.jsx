@@ -28,6 +28,7 @@ import {
 } from 'react-icons/fa'
 import AdminLayout from '../../components/AdminLayout'
 import AdminExportButtons from '../../components/AdminExportButtons'
+import { AnimatedSwitchPanel } from '../../components/MotionPrimitives'
 import { useAuth } from '../../context/AuthContext'
 import { adminFetch, adminDownload } from '../../services/adminApi'
 import { formatCurrency } from '../../utils/formatCurrency'
@@ -940,6 +941,7 @@ export default function AdminNotasFiscais() {
       </div>
 
       {/* ==================== ABA 1: MONITOR EM TEMPO REAL ==================== */}
+      <AnimatedSwitchPanel activeKey={tab}>
       {tab === 'MONITOR' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div className="admin-toolbar panel">
@@ -1787,6 +1789,7 @@ export default function AdminNotasFiscais() {
           </div>
         </div>
       )}
+      </AnimatedSwitchPanel>
 
       {/* ==================== MODAL: TRATAMENTO DE REJEIÇÃO & PRÉ-VALIDAÇÃO ==================== */}
       {resolveModal && (
